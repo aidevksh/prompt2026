@@ -1,0 +1,91 @@
+{
+  "checked_on": "2026-11-19",
+  "timezone": "Asia/Seoul",
+  "method": "Unauthenticated read of the public metadata endpoint used by the PlayMCP catalog frontend. No MCP tool execution.",
+  "source_url": "https://playmcp.kakao.com/api/v1/mcps/58367713495527550",
+  "catalog_url": "https://playmcp.kakao.com/mcp/58367713495527550",
+  "raw_response_sha256": "0670a8a1c24a513263df66124eb0f712d39ddf0f8c53328d9a4fc208d9d37986",
+  "name": "서울 관광 (Seoul Tourism)",
+  "publisher": "나무기술 AI",
+  "auth_config_summary": {
+    "type": "NONE"
+  },
+  "tools": [
+    {
+      "name": "search_contents",
+      "parameters": [
+        {
+          "name": "category_group",
+          "type": "\"festival\" | \"attraction\" | \"restaurant\" | \"shopping\" | \"accommodation\"",
+          "required": true
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "start_date",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "end_date",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "region",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "language",
+          "type": "\"ko\" | \"en\" | \"ja\" | \"zh-CN\" | \"zh-TW\" | \"ru\" | \"ms\"",
+          "required": false
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "get_content_detail",
+      "parameters": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "language",
+          "type": "\"ko\" | \"en\" | \"ja\" | \"zh-CN\" | \"zh-TW\" | \"ru\" | \"ms\"",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "get_sync_status",
+      "parameters": [
+        {
+          "name": "source",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "category",
+          "type": "\"festival\" | \"attraction\" | \"restaurant\" | \"shopping\" | \"accommodation\"",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "No endpoint/transport returned in this public metadata response.",
+    "Metadata is not a successful tools/list or tools/call test.",
+    "No actual tourism records, response schema, latency, quota, license or per-record completeness were verified.",
+    "authConfigSummary NONE does not establish unrestricted standalone access."
+  ]
+}
