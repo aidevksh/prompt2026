@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>한국 여행 AI 컨시어지 | 제품 타당성·화면 흐름 리포트</title>
+<style>
+:root{--ink:#1b3339;--muted:#4d6467;--paper:#faf9f4;--white:#fffefa;--line:#cbd2ca;--green:#125648;--dark:#173b39;--lime:#e2efaa;--plum:#68465d;--rose:#f5e6e9;--pad:clamp(1.1rem,4vw,3.1rem)}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:1rem}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.73 "Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}a{color:var(--green);text-underline-offset:.2em}a:hover{text-decoration-thickness:2px}button{font:inherit;font-weight:700;cursor:pointer}a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #b14b12;outline-offset:3px}h1,h2,h3,h4,p,figure,dl{margin:0}h1,h2,h3,h4{line-height:1.32;letter-spacing:-.045em}h1{font-size:clamp(2.75rem,6.2vw,5.65rem);font-weight:750}h2{font-size:clamp(1.8rem,3vw,2.65rem);margin:.33rem 0 1.25rem}h3{font-size:1.22rem;margin:1.9rem 0 .65rem}h4{font-size:1.03rem}p+p{margin-top:.7rem}ul,ol{padding-inline-start:1.4rem}li+li{margin-top:.35rem}small,.small,figcaption{font-size:.86rem;color:var(--muted)}code,pre{font-family:Consolas,"Malgun Gothic",monospace}code{font-size:.91em}pre{font-size:.86rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;background:#143637;color:#f0f6eb;padding:1.15rem 1.35rem;border-radius:.55rem}
+.wrap{max-width:1280px;margin:0 auto;padding:0 var(--pad)}.skip{position:absolute;left:-200vw;top:.4rem;background:white;padding:.5rem;z-index:5}.skip:focus{left:1rem}.mast{border-bottom:1px solid var(--line)}.mast .wrap,.footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding-block:.85rem}.mast a{text-decoration:none;font-weight:700}.date,.kicker,.eyeline{font-size:.82rem;letter-spacing:.06em;font-weight:750}.date{color:var(--muted)}
+.hero{background:var(--dark);color:#fffef2}.hero .wrap{display:grid;grid-template-columns:1.23fr .77fr;align-items:center;gap:clamp(1.5rem,5vw,4.5rem);padding-block:clamp(2.3rem,5.5vw,5rem)}.eyeline{color:var(--lime);margin-bottom:1.25rem}.hero h1 span{color:var(--lime)}.hero .lead{font-size:clamp(1rem,1.4vw,1.16rem);max-width:630px;margin:1.4rem 0;color:#e7efea}.hero-link{display:inline-flex;align-items:center;color:#fff;text-decoration-color:#9bc7ad;font-weight:700;min-height:44px}.ticket{background:var(--white);color:var(--ink);border-radius:.8rem;box-shadow:0 8px 28px #001e2026}.ticket header,.ticket footer{padding:.85rem 1.25rem}.ticket header{border-bottom:1px dashed #9daaa0;color:var(--plum);font-size:.86rem;font-weight:750}.ticket footer{background:var(--lime);border-radius:0 0 .8rem .8rem;font-size:.88rem}.ticket ol{list-style:none;margin:1.35rem;padding:0}.ticket li{display:grid;grid-template-columns:1.8rem 4.3rem 1fr;align-items:center;gap:.3rem;position:relative;min-height:2.6rem;margin:0}.ticket li:before{content:"";z-index:1;width:.6rem;height:.6rem;margin-left:.4rem;border:2px solid var(--green);border-radius:50%;background:var(--white)}.ticket li+li:after{content:"";height:100%;border-left:2px solid #8aa99b;position:absolute;left:.74rem;bottom:50%}.ticket li:last-child:before{background:var(--green)}.ticket time{font-weight:750;font-variant-numeric:tabular-nums}
+.toc{border-bottom:1px solid var(--line);background:var(--white)}.toc .wrap{display:flex;flex-wrap:wrap;gap:.15rem 1.25rem;padding-block:.7rem}.toc a{display:inline-flex;align-items:center;min-height:36px;text-decoration:none;font-size:.88rem;font-weight:700}.toc a:hover{text-decoration:underline}
+main.wrap{max-width:1220px}main>section{padding:clamp(2.3rem,4.5vw,3.9rem) 0;border-bottom:1px solid var(--line)}.kicker{color:var(--green)}.intro{max-width:850px;font-size:1.04rem;color:var(--muted);margin-bottom:1.45rem}.grid{display:grid;gap:1rem;margin:1.1rem 0}.grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}.card,.pane{padding:1.25rem 1.35rem;background:var(--white);border:1px solid var(--line);border-radius:.75rem;min-width:0}.card h3,.pane h3{margin:.15rem 0 .65rem}.card ul{margin-bottom:0}.note,.callout{margin:1.15rem 0;padding:1rem 1.25rem;border-left:4px solid var(--green);background:#eaf0e6;border-radius:0 .45rem .45rem 0}.note strong{color:var(--dark)}.label{font-size:.78rem;font-weight:750;color:var(--plum);letter-spacing:.045em}.table-wrap{overflow-x:auto;margin:1.05rem 0 1.35rem;background:var(--white);border:1px solid var(--line);border-radius:.6rem}table{width:100%;border-collapse:collapse;font-size:.94rem}th,td{text-align:left;vertical-align:top;padding:.85rem 1rem;border-bottom:1px solid #dce1da}thead{background:#e8eee6}tbody th{color:var(--dark);font-weight:750}tbody tr:last-child>*{border-bottom:0}td a,section p a,li a{font-size:.92em}td a+a{margin-inline-start:.4rem}.table-wrap th:first-child{min-width:6.6rem}
+.switcher,.choice{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}.switcher button,.choice button{padding:.52rem .95rem;min-height:44px;border:1px solid #9caea4;border-radius:2rem;background:var(--white);color:var(--ink);font-size:.92rem}.switcher button[aria-pressed=true],.choice button[aria-pressed=true]{color:#fff;background:var(--dark);border-color:var(--dark)}[hidden]{display:none!important}.journey-panel,.model-panel{display:grid;grid-template-columns:minmax(235px,.88fr) minmax(0,1.55fr);gap:clamp(1rem,3.4vw,2.8rem);align-items:center;background:#eef1e8;padding:clamp(1rem,2.5vw,2rem);border-radius:.8rem;margin:1rem 0}.screen{padding:1.2rem 1.3rem;background:var(--white);border:1px solid #abb8aa;border-radius:1rem;box-shadow:0 .25rem 0 #c6d3c3}.screen h3,.model-panel h3{margin:.5rem 0 .7rem;font-size:1.32rem}.screen ul{margin:.3rem 0 1rem;padding-left:1.1rem}.action-label{display:block;background:var(--green);color:white;border-radius:.5rem;padding:.55rem .85rem;font-weight:700}.desc{min-width:0}.desc dt{color:var(--green);font-size:.84rem;font-weight:750;margin:.55rem 0 .08rem}.desc dd{margin:0}.model-panel{grid-template-columns:1fr 1fr;background:#f2e9e9}.model-panel .screen{border-color:#cfbabe;box-shadow:0 .25rem 0 #dfced0}.model-panel .action-label{background:var(--plum)}.model-panel .desc strong{color:var(--plum)}.model-panel p+p{margin:.6rem 0 0}
+.lab{padding:clamp(1rem,2.4vw,1.85rem);margin:1rem 0;border:1px solid #99ac9c;border-radius:.8rem;background:#edf1e5}.lab h3{margin:0}.result{display:grid;gap:.45rem}.result p{margin:0;background:var(--white);padding:.6rem .8rem;border-radius:.45rem}.case-list{display:grid;gap:.7rem}.case-list article{background:var(--white);border:1px solid var(--line);border-radius:.65rem;padding:.9rem 1.15rem}.case-list h3{margin:0 0 .45rem;font-size:1.07rem}.case-list p{margin:.25rem 0}.case-list b{color:var(--green)}.footer{background:var(--dark);color:white}.footer a{color:var(--lime)}.footer .wrap{padding-block:1.3rem}.num{font-variant-numeric:tabular-nums}.sources{font-size:.9rem;color:var(--muted)}
+@media(max-width:840px){.hero .wrap{grid-template-columns:1.2fr .95fr;gap:1.3rem}.grid.three{grid-template-columns:1fr}.toc .wrap{gap:0 1rem}.table-wrap table{min-width:650px}.table-wrap{scrollbar-color:#7a9486 #e6ebe3}}
+@media(max-width:650px){.hero .wrap,.grid.two,.journey-panel,.model-panel{grid-template-columns:1fr}.hero .wrap{padding-block:2rem}.hero .lead{margin:.85rem 0}.ticket li{min-height:2rem}.ticket ol{margin:.75rem 1.15rem}.hero h1{font-size:clamp(2.6rem,10vw,3.6rem)}.mast .wrap{align-items:flex-start;flex-wrap:wrap;gap:.1rem .6rem}.toc .wrap{gap:0 .8rem}.footer .wrap{flex-wrap:wrap}.switcher,.choice{gap:.35rem}.switcher button,.choice button{font-size:.86rem;padding-inline:.7rem}.grid{gap:.55rem}.table-wrap:focus{outline:2px solid var(--green)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{@page{margin:15mm}body{font-size:10pt;background:white;color:#122}.wrap,main.wrap{max-width:none;padding:0}.hero .wrap{padding:1rem 0}.hero,.footer,.ticket footer{background:white;color:var(--ink)}.hero h1 span,.hero .lead,.eyeline{color:var(--ink)}.hero h1{font-size:29pt}.hero .wrap{grid-template-columns:1.2fr 1fr}.toc,.hero-link,.skip,.switcher,.choice,.footer,.mast a{display:none}main>section{padding:1.25rem 0}.journey-panel[hidden],.model-panel[hidden]{display:grid!important}.journey-panel,.model-panel,.card,.case-list article,pre,.note,.lab{break-inside:avoid}.table-wrap{overflow:visible}.table-wrap table{min-width:0}tr{break-inside:avoid}h2,h3,h4{break-after:avoid}.ticket,.screen{box-shadow:none}.action-label,pre{background:#eee;color:#123}a{color:inherit}.grid.two,.journey-panel,.model-panel{grid-template-columns:1fr 1fr}}
+</style>
+<noscript><style>.switcher,.choice{display:none}</style></noscript>
+</head>
+<body id="top">
+<a class="skip" href="#decision">본문으로 이동</a>
+<div class="mast"><div class="wrap"><a href="index.html">서울관광 프롬프톤 연구 노트 ↗</a><span class="date">제품 설계 리포트 · 2026.11.20 KST</span></div></div>
+<header class="hero"><div class="wrap"><div><p class="eyeline">서울관광 프롬프톤 / 트랙 1 · 2</p><h1>한국 여행<br><span>AI 컨시어지</span></h1><p class="lead">입국 전의 찜 목록이 현장에서 쓸 일정이 되고, 식당에서 찍은 영수증이 귀국 후 여행 기록에 남는다. 다섯 여행 단계를 하나의 일정과 지출 장부로 연결하는 제품 설계다.</p><a class="hero-link" href="#journey">다섯 단계의 첫 화면 보기 ↓</a></div>
+<aside class="ticket" aria-label="리포트에서 비교하는 가상 여행 상황"><header>화면 비교에 사용할 상황 · 서울 여행 이틀째</header><ol><li><time>15:10</time>소나기, 야외 일정 변경</li><li><time>17:30</time>공연장 도착 목표</li><li><time>18:00</time>공연 시작</li></ol><footer><strong>여행자의 한마디</strong><br>“찜한 곳 중에서 비를 피하고, 공연은 제시간에 갈 수 있어?”</footer></aside></div></header>
+<nav class="toc" aria-label="보고서 목차"><div class="wrap"><a href="#journey">여행 단계</a><a href="#models">화면 4안</a><a href="#cases">상황별 사례</a><a href="#mobility">지도·이동·날씨</a><a href="#places">관람·언어·후기</a><a href="#engine">경로·예산·음성</a><a href="#contest">트랙 비교</a><a href="#build">현장 시연</a><a href="#global">해외 확장</a></div></nav>
+<main class="wrap">
+<section id="decision"><p class="kicker">제품 판단</p><h2>여정 홈을 기본으로 두고, 상황에 따라 화면을 바꾼다</h2>
+<p class="intro">전 여정을 한 앱에서 다루는 것은 가능하다. 사용자가 장소·예약·이동 조건을 한 번 알려 주면, 어느 화면에서든 그 정보를 이어 쓰게 해야 한다. 첫 출시 범위는 서울과 공항 연결 구간으로 잡고, 전국 교통권 구매와 다국가 운영은 공급자별로 확장한다.</p>
+<div class="grid three"><article class="card"><p class="label">기본 화면</p><h3>오늘 할 일 한 가지</h3><p>처음 방문한 사람은 앱을 열고 ‘숙소로 가기’를 누른다. 도착한 뒤에는 같은 자리에 ‘짐 맡기고 점심 먹기’가 뜬다. 지도·표현·비용은 그 행동에 붙인다.</p></article><article class="card"><p class="label">시연의 중심</p><h3>다음 예약을 지키는 변경</h3><p>공연 시각을 고정하고 비를 피할 대안 두 곳의 도착 여유와 추가 지출을 보여 준다. 선택하면 일정 한 칸, 이동 구간, 예상 지출이 같이 바뀐다.</p></article><article class="card"><p class="label">연동의 경계</p><h3>조회·안내부터 제품화</h3><p>찜·일정·지출·후기는 앱이 소유한다. 승차권 구매, 공연 예매, 교통카드 발급은 운영사로 연결하고 이용자가 확인한 결과만 여행 장부에 반영한다.</p></article></div>
+<p class="small">앞선 시안의 Seoul Day는 여정 홈과 일정 복구로, Seoul Talk는 장소별 양면 대화 카드로 이어진다. Seoul Desk의 근거 확인은 여행자 화면 뒤에서 재단 담당자가 갱신할 수 있는 기능으로 쓴다. <a href="integrated-apps.html">기존 통합 시안</a> · <a href="concept-preview.html">트랙별 아이디어 원안</a></p></section>
+<section id="journey" data-gallery><p class="kicker">기본 화면 설계</p><h2>다섯 단계에서 무엇을 먼저 보여줄까?</h2>
+<p class="intro">하단에는 ‘오늘 · 지도 · 기록’을 고정한다. ‘말하기 · 입력 · 촬영’은 현재 장소와 선택한 일정에 작용한다. 단계는 사용자가 직접 전환할 수 있고, 위치 권한을 거절해도 역명 검색이나 직접 도착 표시로 이어간다. 아래에서 단계별 화면 예시를 선택할 수 있다.</p>
+<div class="switcher" role="group" aria-label="여행 단계 선택">
+<button type="button" aria-controls="before" aria-pressed="true">입국 전</button><button type="button" aria-controls="arrival" aria-pressed="false">입국 직후</button><button type="button" aria-controls="during" aria-pressed="false">여행 중</button><button type="button" aria-controls="departure" aria-pressed="false">출국일</button><button type="button" aria-controls="after" aria-pressed="false">귀국 후</button></div>
+<article class="journey-panel" id="before"><div class="screen"><p class="label">입국 전 / 내 여행</p><h3>서울에서 꼭 하고 싶은 일은?</h3><ul><li>18:00 공연 · 시간 고정</li><li>내가 찜한 전시·시장 · 순서 조정 가능</li><li>도보 한 구간 15분 이내</li></ul><span class="action-label">찜으로 첫 일정 만들기</span></div><dl class="desc"><dt>처음 받는 정보</dt><dd>표시 언어, 도착·출국 일시, 숙소의 대략 위치. 동행 인원과 걷기 조건은 선택 입력한다. 여행 날짜가 없어도 찜부터 시작한다.</dd><dt>이어지는 화면</dt><dd>후기·행사 탐색 → 찜 선택 → 고정 예약 잠금 → 경로 두 안과 예상 예산 → 내 일정 저장. 넣을 수 없는 찜은 이유와 함께 남긴다.</dd><dt>도착 단계로 넘기는 것</dt><dd>숙소 한글 주소, 첫 이동, 교통카드 안내, 저장한 예약. 항공편을 모르면 공항·터미널을 직접 선택한다.</dd></dl></article>
+<article class="journey-panel" id="arrival"><div class="screen"><p class="label">입국 직후 / 첫 이동</p><h3>공항에서 숙소까지</h3><ul><li>터미널과 목적지 다시 확인</li><li>교통카드 살 곳 · 충전 방법</li><li>철도와 택시의 소요시간·비용 범위</li></ul><span class="action-label">첫 이동 안내 열기</span></div><dl class="desc"><dt>처음 눌러야 할 것</dt><dd>‘도착했어요’를 누르면 숙소 목적지가 이미 들어 있다. 카드 보유 여부, 수하물, 계단 회피 여부에 맞춰 첫 경로를 줄인다.</dd><dt>상황 도구</dt><dd>철도는 승강장과 표 종류, 택시는 기사에게 보여줄 한글 주소를 연다. 환승 정보가 오래되면 시간표와 현장 안내 확인을 표시한다.</dd><dt>다음 상태</dt><dd>‘숙소 도착’을 누르면 해당 이동이 끝나고 오늘의 첫 일정이 홈으로 올라온다. 예상 교통비는 영수증이나 사용자 확인 전까지 예상값으로 둔다.</dd></dl></article>
+<article class="journey-panel" id="during"><div class="screen"><p class="label">여행 중 / 오늘 15:10</p><h3>비를 피해 어디로 갈까?</h3><ul><li>야외 시장 방문 예정</li><li>공연장 17:30 도착 목표</li><li>저장한 실내 후보 2곳</li></ul><span class="action-label">대안의 도착 시간 비교</span></div><dl class="desc"><dt>진입 방법</dt><dd>사용자가 “비가 와”라고 하거나, 현 위치의 단기예보와 야외 일정이 겹칠 때 제안한다. 다른 동네의 예보로 일정을 자동 변경하지 않는다.</dd><dt>상황 도구</dt><dd>후보별 이동·영업·입장 마감·추가 금액을 확인하고 바뀔 한 구간을 승인한다. 식당에 앉으면 같은 장소 카드에서 메뉴 촬영·표현 재생으로 바뀐다.</dd><dt>다음 상태</dt><dd>변경된 일정판과 예산 차액, 이전 버전으로 되돌리기를 함께 보여 준다. 같은 날 찍은 영수증은 그 일정에 연결한다.</dd></dl></article>
+<article class="journey-panel" id="departure"><div class="screen"><p class="label">출국일 / 공항 가기</p><h3>언제 숙소에서 나설까?</h3><ul><li>편명·공항·터미널 확인</li><li>항공사 안내에 맞춘 도착 목표</li><li>짐 찾기 + 공항 이동 시간</li></ul><span class="action-label">출발 시각 역산하기</span></div><dl class="desc"><dt>고정할 마감</dt><dd>편명·일자·공항을 대조하고 항공사 안내 또는 사용자 지정 공항 도착 목표를 고정한다. 새벽 항공편은 날짜까지 읽어 준다.</dd><dt>상황 도구</dt><dd>출발 시각, 대체 교통, 카드 종류별 잔액 처리 안내와 누락 영수증을 표시한다. 항공편 지연은 출처·확인 시각과 함께 보여 주고 체크인 마감을 따로 확인한다.</dd><dt>귀국 후로 넘기는 것</dt><dd>사용자가 여행을 종료하면 위치 추적을 종료하고 정산·후기 초안으로 넘어간다. 잔액을 실제로 환불받은 경우에만 장부에 기록한다.</dd></dl></article>
+<article class="journey-panel" id="after"><div class="screen"><p class="label">귀국 후 / 여행 기록</p><h3>다음 여행자에게 남길 한 줄</h3><ul><li>예상액과 실제 지출 차이</li><li>내가 방문 표시한 장소</li><li>원문과 번역 미리보기</li></ul><span class="action-label">후기 초안 검토하기</span></div><dl class="desc"><dt>먼저 보여줄 결과</dt><dd>예산 결산과 장소별 방문 일지를 사용자 언어로 제공한다. 영수증이 없어도 본인이 실제로 겪은 경험을 직접 쓸 수 있다.</dd><dt>상황 도구</dt><dd>음성 메모 → 초안 → 본인 수정 → 공개 범위·국가/연령대 태그 선택 → 게시. 보관을 선택한 사진·영수증과 일정 기록은 비공개로 둔다.</dd><dt>다음 여행과 연결</dt><dd>작성자는 게시물을 수정·삭제할 수 있고, 다른 여행자는 후기를 읽고 장소만 찜한다. 다시 여행을 만들면 선호 조건을 가져올지 선택한다.</dd></dl></article>
+<p class="note"><strong>화면을 연 뒤의 복귀 경로.</strong> ‘오늘 → 장소 → 지도/촬영/말하기 → 결과 확인 → 오늘’이 기본이다. 다른 화면에서 연 장소도 같은 장소 ID를 쓴다. 읽기는 즉시 보여 주고, 바뀔 내용이 여러 개일 때는 일정·예산의 변경 전후를 한 번에 확인받는다.</p></section>
+<section id="models" data-gallery><p class="kicker">대안 비교</p><h2>같은 소나기를 만났을 때, 네 가지 첫 화면</h2>
+<p class="intro">15:10에 비가 오기 시작했다. 여행자는 18:00 공연 표를 갖고 있고, 17:30까지 공연장에 가고 싶다. 어느 화면에서 시작하느냐에 따라 사용자가 해야 할 판단이 달라진다. 아래 문구와 시간은 설계용 예시다.</p>
+<div class="switcher" role="group" aria-label="화면 대안 선택"><button type="button" aria-controls="model-day" aria-pressed="true">A · 여정 홈</button><button type="button" aria-controls="model-map" aria-pressed="false">B · 지도 탐색</button><button type="button" aria-controls="model-clock" aria-pressed="false">C · 마감 역산</button><button type="button" aria-controls="model-talk" aria-pressed="false">D · 양면 대화</button></div>
+<article class="model-panel" id="model-day"><div class="screen"><p class="label">A / 오늘</p><h3>시장을 다음 날로 옮길까요?</h3><p>15:10 야외 시장 → 실내 전시 후보<br>17:30 공연장 도착 목표 🔒</p><span class="action-label">바뀔 구간 보기</span></div><div class="desc"><p><strong>순서</strong> 오늘 일정 → 날씨 제안 → 바꿀 한 칸 → 시간·차액 확인 → 적용.</p><p><strong>잘 맞는 사람</strong> 초행자, 사전에 여행 일정을 만들어 둔 사람. 지난 선택과 다음 행동이 한눈에 보인다.</p><p><strong>약점과 보완</strong> 빈 일정으로 도착하면 홈도 비기 쉽다. ‘숙소로 가기’와 ‘주변에서 고르기’를 시작점으로 제공한다.</p></div></article>
+<article class="model-panel" id="model-map"><div class="screen"><p class="label">B / 내 주변</p><h3>여기서 들를 수 있는 두 곳</h3><p>전시실 · 공연장까지 여유 15분<br>실내 쉼터 · 공연장까지 여유 55분</p><span class="action-label">이 장소를 일정에 넣기</span></div><div class="desc"><p><strong>순서</strong> 지도 또는 동일한 목록 → ‘실내·찜’ 필터 → 후보 핀 → 공연장까지 걸리는 시간 → 추가.</p><p><strong>잘 맞는 사람</strong> 서울 재방문객, 현장에서 스스로 고르는 여행자. 현재 위치와 저장한 장소의 공간 관계를 읽기 쉽다.</p><p><strong>약점과 보완</strong> 가까워 보이는 장소도 입장 마감이나 환승 때문에 불가능할 수 있다. 일정에 넣기 전에 시간창을 검산하고 목록에도 같은 결과를 붙인다.</p></div></article>
+<article class="model-panel" id="model-clock"><div class="screen"><p class="label">C / 예약까지 남은 시간</p><h3>쓸 수 있는 시간 140분</h3><p>전시 관람안 · 125분 소요<br>쉬었다 가는 안 · 85분 소요</p><span class="action-label">여유가 큰 안으로 변경</span></div><div class="desc"><p><strong>순서</strong> 티켓·항공 등 고정 시각 선택 → 남은 시간 → 가능한 활동만 보기 → 변경 → 출발 알림.</p><p><strong>잘 맞는 사람</strong> 공연·열차·출국 마감이 중요한 여행자. 비가 오거나 줄이 길어져도 무엇을 포기해야 하는지 바로 판단할 수 있다.</p><p><strong>약점과 보완</strong> 예약 없는 자유 일정에는 기준점이 약하다. ‘호텔에 돌아가고 싶은 시간’을 고르거나 여정 홈으로 복귀한다.</p></div></article>
+<article class="model-panel" id="model-talk"><div class="screen"><p class="label">D / 상대에게 보여주기</p><h3>“이 공연장 입구로 가 주세요.”</h3><p>내 쪽 · 뜻·발음·목적지 확인<br>기사님 쪽 · 한글 목적지와 요청 한 줄</p><span class="action-label">상대방 쪽으로 화면 돌려 보기</span></div><div class="desc"><p><strong>순서</strong> “비 때문에 공연장으로 바로 가자” → 목적지와 택시 비용 범위 확인 → 기사에게 한글 카드 → 도착·실제 지출 기록.</p><p><strong>잘 맞는 사람</strong> 상대와 바로 소통해야 하는 외국인, 소음이나 청력 문제로 음성을 쓰기 어려운 사람. 식당과 공항 창구에서도 같은 방식으로 쓴다.</p><p><strong>약점과 보완</strong> 대화 카드만 보면 이후 일정이 사라진다. 내 쪽에 돌아오면 다음 예약까지의 여유를 보여 준다. 상대에게는 이름·숙소 예약번호 등 사적인 정보가 보이지 않게 한다.</p></div></article>
+<p class="note"><strong>채택안은 A를 기본으로 C를 결합하는 구조다.</strong> 예약이 있으면 카드 맨 위에 도착 여유를 표시한다. B는 ‘직접 둘러보기’, D는 ‘상대에게 보여주기’를 눌렀을 때 열린다. 네 가지 탐색법을 모두 첫 화면 탭으로 만들면 비를 맞는 순간에 사용자가 메뉴부터 골라야 한다.</p>
+<div class="lab" id="delay-lab"><h3>이동이 더 늦어지면 어느 안이 남을까?</h3><p>전시안은 이동 20분 + 관람 55분 + 다음 이동 35분 + 여유 15분이다. 쉼터안은 15 + 25 + 30 + 15분이다. 아래 지연은 각 안 전체에 한 번 더한다. 표시 시각에는 15분의 안전 여유가 포함된다. 기존 시장 구간의 예상 지출은 8,000원으로 두고, 대체 구간의 이동·활동 비용과 비교한다. 수치와 장소는 가상이다.</p>
+<div class="choice" role="group" aria-label="예시 이동 지연 선택"><button type="button" data-delay="0" aria-pressed="true">추가 지연 없음</button><button type="button" data-delay="20" aria-pressed="false">20분 지연</button><button type="button" data-delay="60" aria-pressed="false">60분 지연</button></div>
+<div class="result" aria-live="polite" aria-atomic="true"><p id="route-exhibit"><strong>전시안</strong> · 17:15 안전 여유 반영 도착 · 목표까지 15분 여유 · 20,000원 (12,000원 증가)</p><p id="route-rest"><strong>쉼터안</strong> · 16:35 안전 여유 반영 도착 · 목표까지 55분 여유 · 5,000원 (3,000원 절약)</p><p id="route-verdict">두 안을 모두 제안할 수 있다. 사용자가 원하는 관람 시간과 비용을 비교한다.</p></div></div></section>
+<section id="cases"><p class="kicker">사용 사례</p><h2>사람과 조건이 바뀌면 어떤 기능이 앞으로 나올까?</h2>
+<p class="intro">기본 여정은 같다. 다음 여섯 사례에서는 각기 다른 정보가 첫 버튼을 결정한다. 화면에 반영될 결과와 확인이 끊겼을 때의 동작까지 설계했다.</p>
+<div class="case-list"><article><h3>처음 방한한 혼행객 · 밤에 인천공항 도착</h3><p>“한국 돈이 많지 않은데 이 시간에 숙소까지 갈 수 있어?” → <b>입국 홈 → 터미널 확인 → 마지막 연결편 → 티머니 구입·충전 또는 택시</b>. 지도에서 목적지를 다시 입력할 필요 없이 숙소 한글 주소가 준비된다. 막차 환승이 확인되지 않으면 택시 예상 범위와 승차장 안내를 먼저 연다.</p></article>
+<article><h3>공연을 보러 온 여행자 · 팬 행사와 예매한 공연이 겹침</h3><p>“팬 행사도 찜했는데 공연 전에 가자.” → <b>찜 목록 → 참여 자격·응모 마감 → 참석 가능 일정만 경로에 넣기</b>. 당첨자 한정이면 당첨 여부를 물어보고 응답 전까지 보류한다. 사용자가 가진 공연 티켓 시각은 잠금 상태로 유지한다.</p></article>
+<article><h3>고령 동행인과 휠체어 이용자 · 환승을 줄여야 함</h3><p>“어머니랑 함께라 계단 없이 갈 수 있는 곳으로.” → <b>목록 보기 → 환승·출구·시설 입구별 접근성 → 역무실에 보여줄 문장</b>. 최단 거리보다 확인된 동선을 먼저 놓고, 승강기 운행이 미확인이면 확인되지 않은 구간을 짚는다. 화면 낭독과 버튼만으로 대안을 선택할 수 있다.</p></article>
+<article><h3>시장 식당에 들어간 외국인 · 가게가 시끄러움</h3><p>“이거 두 개 주세요.” → <b>메뉴판 촬영 → 번역 줄 선택 → 직원용 큰 글씨 → 영수증 OCR → 지출 저장</b>. 사용자 언어의 품목명 옆에 한글 원문을 남긴다. OCR이 8,000원과 18,000원을 구별하지 못하면 숫자 입력을 열고 합계 확인 후 기록한다.</p></article>
+<article><h3>서울에서 지방을 다녀오는 여행자 · 다음 날 비행기</h3><p>“부산에서 서울로 돌아가는 기차를 놓쳤어.” → <b>출국 마감 역산 → 다음 열차·고속버스 도착 터미널 비교 → 운영사 예매 → 공항 연결편 재확인</b>. 잔여석과 심야 연결편이 함께 확인돼야 확정된다. 가능한 당일 경로가 없으면 조건 충돌과 항공사·운영사 연락 경로를 보여 준다.</p></article>
+<article><h3>재방문을 준비하는 여행자 · 내 또래의 후기에서 출발</h3><p>“내가 고른 국가의 60대 이상 여행자들은 어땠대?” → <b>국가·연령대 평점과 응답 수 → 후기 속 장소 찜 → 토요일 오후 경로</b>. 표본이 적으면 전체 후기와 접근성 태그를 보여 준다. 귀국 후에는 방문한 장소와 실지출만 가져와 후기 초안을 만들고 공개는 본인이 결정한다.</p></article></div></section>
+<section id="mobility">
+<p class="kicker">데이터 타당성</p>
+<h2>같은 지도에서 계획하고, 이동할 때는 구간별 근거를 보여준다</h2>
+<p>출발 전에는 여행자가 찜한 장소를 한 지도로 보고, 거리에서는 “어느 출구로 나가 어느 방향 버스를 타지?”에 답해야 한다. 두 화면은 같은 장소와 일정 항목을 가리키되, 경로·도착·결제에는 서로 다른 제공처를 연결한다. 아래는 2026년 11월 20일 공식 문서 기준의 구현안이다. 계정별 API 키 발급, 현장 응답과 대기시간은 구현 검증 항목이다.</p>
+<h3>Google Maps를 기본 지도로 쓸 때의 선택</h3>
+<p>Google Maps Platform 한국 지원표는 2D 지도와 지오코딩에 양호 표시를, 도보·자동차·자전거 길찾기에는 ‘미제공 또는 품질·가용성 낮음’ 표시를 둔다. 이 표는 개발자 API·SDK 범위다. 11월 13일 정부가 확인한 것은 2월 27일 지도 국외반출 허가에 붙은 보안조건의 이행이다. 국내 길찾기 기능별 출시 일정은 해당 발표에서 확정하지 않았다. <a href="https://developers.google.com/maps/coverage">Google 국가별 지원표</a> · <a href="https://www.korea.kr/briefing/pressReleaseView.do?newsId=156789175">국토교통부 발표</a></p>
+<p>서울 파일럿의 지도 화면에는 Google 지도와 자체 등록 또는 재이용 가능한 관광지 좌표를 쓴다. 24시간 시연에서는 키 없이 열 수 있는 Google Maps 장소 링크로 시작하고, 지도 내장은 API 키·결제 설정·실단말 확인 뒤 적용한다. 도보 구간은 목적지 이름·주소를 보여 주고 ‘카카오맵 도보 안내’를 연다. 이때 전달 좌표는 자체 자료나 전용 허가를 받은 원천에서 가져온다. Google의 일반 Directions 및 Geocoding API 결과를 타사 지도에 함께 쓰는 데에는 상품 약관상 제한이 있다. 국내 데이터도 공급자별 표시권을 확인한다. ODsay는 지도 선택을 허용하지만 약관은 결과의 무단 저장·가공·제삼자 전송을 제한한다. 서버가 장소 순서를 정하고 앱에서 필요한 구간만 조회하면 외부 LLM에 경로 원문을 보낼 필요가 없다. <a href="https://cloud.google.com/maps-platform/terms/maps-service-terms">Google 서비스별 약관</a> · <a href="https://lab.odsay.com/introduce/intro">ODsay 지도 호환</a> · <a href="https://lab.odsay.com/doc/totalPolicy">ODsay 이용정책</a> · <a href="https://apis.map.kakao.com/web/guide/">카카오맵 도보 링크</a></p>
+<h3>이동수단 여섯 가지를 한 일정에 담는 방법</h3>
+<div class="table-wrap" role="region" tabindex="0" aria-label="이동수단별 제공 정보와 운영 조건"><table><thead><tr><th scope="col">수단</th><th scope="col">여행자가 볼 정보와 실행 버튼</th><th scope="col">데이터 범위와 운영 조건</th></tr></thead><tbody>
+<tr><th scope="row">시내버스</th><td>승차 정류장 이름·번호, 방향, 하차할 정류장을 읽어 준다. 다음 버스가 늦으면 다음 일정의 여유 시간을 다시 계산한다.</td><td>ODsay 경로에 지자체 정류소 ID를 매칭한다. 실시간 도착을 제공하는 지역에서만 ‘도착 예정’을 표시하고 피드가 끊기면 ‘시간표 기준’으로 전환한다. <a href="https://lab.odsay.com/guide/guide">ODsay 실시간 도착 연동</a></td></tr>
+<tr><th scope="row">지하철</th><td>노선·방면·환승역을 큰 글자로 보여 주고 서울시 도착 피드의 열차와 맞춘다. 계단 회피를 선택하면 확인한 엘리베이터 출구와 미확인 구간을 구별한다.</td><td>서울시 도착정보의 기준시각을 표시한다. 지하철 도착 피드만으로 승강기 가동 여부까지 판정할 수 없어 시설 확인이 필요한 구간은 역무실 확인 동선을 제공한다. <a href="https://data.seoul.go.kr/dataList/OA-12764/A/1/datasetView.do">서울시 실시간 지하철 데이터</a></td></tr>
+<tr><th scope="row">택시</th><td>차량 예상 시간과 요금, 기사에게 보여 줄 목적지 한글 카드를 제공한다. 호출은 여행자가 외국인용 k.ride 등에서 진행한다.</td><td>카카오모빌리티 길찾기 응답의 거리·소요시간·택시 요금 필드를 사용한다. 실제 미터·할증·호출 서비스 요금은 변동될 수 있어 ‘예상’으로 표시한다. <a href="https://developers.kakaomobility.com/guide/navi-api/directions">카카오모빌리티 응답 필드</a> · <a href="https://www.kakaomobility.com/k-ride">k.ride 운영사</a></td></tr>
+<tr><th scope="row">고속버스</th><td>서울에서 지방으로 갈 때 터미널 이름, 출발 시각, 등급별 운임을 비교한다. 예매 버튼에서 사용자가 좌석을 확인한다.</td><td>TAGO의 출도착 터미널 ID·등급·운임을 활용한다. 잔여석은 예매처에서 확인하고 예매 확인을 받아야 일정에 ‘예약됨’을 붙인다. <a href="https://www.data.go.kr/data/15098522/openapi.do">TAGO 고속버스</a> · <a href="https://english.visitkorea.or.kr/svc/contents/infoBscView.do?vcontsId=140657">관광공사 예매처 안내</a></td></tr>
+<tr><th scope="row">기차</th><td>예정 열차와 한 편 늦은 대안을 나란히 보여 준다. 한국철도 열차를 선택하면 외국어 예매 페이지를 연다.</td><td>출발역·도착역·날짜로 TAGO 열차 시간표를 조회한다. KTX 시간표와 실시간 좌석 재고를 구분하고 SRT 등은 해당 운영사로 연결한다. <a href="https://www.data.go.kr/data/15098552/openapi.do">TAGO 열차</a> · <a href="https://www.korail.com/global/eng/main">코레일 외국어 예매</a></td></tr>
+<tr><th scope="row">비행기</th><td>입국 때는 도착 터미널을, 출국 때는 편명·터미널·변경 시각·게이트를 앞에 둔다. 공항 이동 경로에 소요 여유를 더한다.</td><td>인천공항 API는 조회일 D−3~D+6의 승인된 운항 자료를 제공한다. 장기 계획은 사용자가 입력한 예약 시각을 쓰고 조회 기간 진입 후 갱신한다. 다른 공항과 항공권 운임은 별도 공급 범위다. <a href="https://www.data.go.kr/data/15140153/openapi.do">인천공항 운항 API</a> · <a href="https://www.airport.kr/ap_ko/869/subview.do">여객 출발 현황</a></td></tr>
+</tbody></table></div>
+<p class="note"><strong>호출 수가 일정 설계를 바꾼다.</strong> ODsay Basic은 개인·학생·5인 이하 스타트업 등의 단일 호출용이며, 앱 등록 후 무료 한도는 하루 30회다. 찜 6곳만 전 방향으로 조회해도 6×5=30회가 든다. 시연은 직접 구축한 장소 좌표·영업시간으로 방문 후보를 좁히고 사용자가 선택한 인접 구간만 조회한다. 호출 소진 시 공식 길찾기 링크나 ‘시연 예시’로 표시한 직접 작성 경로를 노출한다. 다중 후보 자동 비교는 대량 호출 계약과 원천별 이용권 확인을 거쳐 확장한다. <a href="https://lab.odsay.com/contact/contact">ODsay 호출 정책과 요금</a></p>
+<h3>“지금 비가 오는데 야외 공연 전에 갈 곳이 있어?”</h3>
+<p>한국의 현재 강수는 기상청 초단기실황, 다음 6시간은 초단기예보를 이용한다. 특보 발효 여부는 기상청 특보에서 확인한다. ECMWF는 다음 며칠간 비가 오는 시간대의 대안 탐색에 쓰는 수치예보 원천으로, 발표 회차와 유효 시각을 따로 저장한다. 공개 IFS·AIFS 자료는 출처를 표시하고 이용할 수 있다. 민간 OpenWeather는 구독형 One Call API로 목적지 예보를 보완한다. 공급자가 같은 원모델을 쓸 수 있으므로 세 숫자의 평균이나 다수결로 정확도를 표현하지 않는다. <a href="https://www.data.go.kr/data/15084084/openapi.do">기상청 실황·예보</a> · <a href="https://apihub.kma.go.kr/apiInfo.do">기상청 특보</a> · <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF 공개 자료</a> · <a href="https://openweathermap.org/api/one-call-4">OpenWeather One Call</a></p>
+<p>관람할 장소의 시간대와 예보 유효 시각을 맞춘 뒤, 강수 시작 예측이 갈리면 ‘오후 비 가능, 실내 대안 2곳’을 띄운다. 누르면 기존 공연은 고정하고 그 전 일정만 바꾼다. 발표 시각이 오래됐거나 피드가 비면 마지막 갱신 시각과 직접 선택할 대안을 함께 남긴다.</p>
+<h3>인천공항에서 사고, 집에 가기 전까지 쓰는 티머니</h3>
+<p><strong>구매.</strong> 기본 관광용 실물 TMONEY TRAVEL CARD는 발행사 표시 가격 4,000원이며 편의점과 인천공항 버스매표소에서 판매한다. 앱은 위치별 구매처와 “교통카드 한 장 주세요” 음성을 제공한다. 구형 실물 KOREA TOUR CARD는 판매 종료 상태이고, 기존 소지자는 가맹점 혜택을 계속 이용할 수 있다. <a href="https://eng.tmoney.co.kr/aeb/biz/bridge/foreignTravel.dev">티머니 외국인 카드 상품 안내</a></p>
+<p><strong>충전과 이용.</strong> 편의점·역 충전기 안내와 “만 원만 충전해 주세요”를 현장 카드에 붙인다. 충전처별 결제수단을 확인하고 원화 현금으로 가능한 경로도 보여 준다. 선불 충전액은 카드 구입비와 별도 기록하고 실제 승차 비용과 이중 합산하지 않는다. 버스는 승차·하차 때, 지하철은 개찰구 입·출구에서 태그하는 그림을 쓴다. <a href="https://blog.tmoney.co.kr/en/tmoney-guide/getting-around-korea-after-you-arrive-the-only-transit-card-guide-you-need/">발행사 입국·충전·승하차 안내</a></p>
+<p><strong>출국.</strong> 마지막 교통편을 탄 뒤 환불할 금액을 사용자가 입력하면 가능한 창구를 추린다. 예를 들어 실물카드 잔액 25,000원은 발행사 기준 CU·이마트24 한도 30,000원 이내이며 편의점 수수료 500원을 빼면 예상 환불액은 24,500원이다. 카드 구입비는 환불에서 제외한다. 모바일·복합카드는 상품별 안내로 분기하고 실제 환불은 발행사 창구에서 처리한다. <a href="https://blog.tmoney.co.kr/en/tmoney-guide/tmoney-refund/">티머니 실물카드 환불 기준</a></p>
+</section>
+<section id="places">
+<p class="kicker">장소와 여행 기록</p>
+<h2>찜한 전시에 실제로 들어갈 수 있을까?</h2>
+<p>여행자가 찜에 담으려는 대상은 구체적인 활동이다. 같은 박물관에서도 상설전 관람, 유료 특별전, 예약제 해설은 각각 다른 일정이다. 장소 카드 안에 <strong>무엇을, 언제, 어떤 조건으로 할 수 있는지</strong>를 담아야 비가 와서 코스가 바뀌어도 여행의 목적을 지킬 수 있다. 출발 전에 찜한 활동은 현장에서 길찾기와 주문을 여는 버튼이 되고, 귀국 후에는 실제 다녀온 경험을 정리하는 단위가 된다.</p>
+<h3>관광 정보는 넓게 찾고, 방문 조건은 운영처에서 확인한다</h3>
+<div class="table-wrap" role="region" tabindex="0" aria-label="관광·공연 정보 출처와 예외 처리"><table><thead><tr><th scope="col">여행자가 찾는 것</th><th scope="col">가져올 수 있는 정보</th><th scope="col">화면과 예외 처리</th></tr></thead><tbody>
+<tr><th scope="row">관광지·축제</th><td>한국관광공사 TourAPI에서 지역·키워드·행사 기간으로 찾고 콘텐츠 ID로 상세 정보를 조회한다. 영문·일문 서비스도 있다.</td><td>시간, 휴무, 요금은 항목별로 출처와 확인일을 남긴다. 누락된 요금은 ‘확인 필요’로 표시하고 원문을 연다. 사진을 가져올 때는 이용 조건을 확인한다. <a href="https://www.data.go.kr/data/15101578/openapi.do">국문 TourAPI</a> · <a href="https://www.data.go.kr/data/15101753/openapi.do">영문 TourAPI</a></td></tr>
+<tr><th scope="row">전시·공연</th><td>서울시 문화행사는 장소, 행사시간, 시작·종료일, 유무료 여부, 요금, 상세 URL을 제공한다. KOPIS 공연 상세는 공연 시간·가격 안내와 예매처 정보를 제공한다.</td><td>공연 ID와 장소·일시로 중복을 묶고 회차를 고른다. ‘행사 진행 예정’과 ‘내가 표를 가짐’을 따로 기록한다. 잔여 좌석, 매진, 취소는 예매처·주최측의 최신 안내로 연결한다. <a href="https://data.seoul.go.kr/dataList/OA-23041/S/1/datasetView.do">서울시 문화행사</a> · <a href="https://kopis.or.kr/upload/openApi/공연예술통합전산망OpenAPI개발가이드.pdf">KOPIS 개발 가이드</a></td></tr>
+<tr><th scope="row">아이돌·팬 행사</th><td>공개 공연은 KOPIS로 발견하고 추첨, 멤버십, 신청 마감, 아티스트 참석 여부는 소속사·주최측 공식 공지를 확인한다.</td><td>사용자가 붙여넣은 공식 링크나 팀이 선별한 공지를 요약해 원문을 붙인다. 실제 위버스의 2026년 12월 11일 사옥 투어는 15명 추첨, 10월 29일 응모 마감이며 아티스트 만남은 없다. 당첨자만 갈 수 있다는 조건을 먼저 보여준다. <a href="https://weverse.io/bts/notice/40117?hl=ko">위버스 행사 공지</a></td></tr>
+</tbody></table></div>
+<p class="note"><strong>검증 가능한 화면 예시.</strong> “12월 7일 국립중앙박물관에서 모던 아트 특별전을 보고 싶어.” 박물관 공지에는 2026년 12월 7일은 해당 특별전 휴관일이라고 적혀 있다. 비서는 “8일 화요일은 16시 50분에 입장이 마감돼요. 15시 전후에 입장 가능한 회차를 예매처에서 확인할까요?”라고 답한다. 개인 성인(25~64세) 1명 예상 입장료 20,000원을 일정에 붙이고, 사용자가 표를 확보하면 예약 시각을 고정한다. 시설의 일반 폐관 시간만 참조하면 놓치기 쉬운 예외다. <a href="https://www.museum.go.kr/MUSEUM/contents/M0202020000.do?exhiSpThemId=3763678&amp;schM=view">국립중앙박물관 회차·휴관일·가격표</a></p>
+<h3>식당에서는 메뉴 사진 한 장이 주문과 지출 기록으로 이어진다</h3>
+<div class="grid two">
+<article class="card"><h4>주문 전 · 메뉴판</h4><p>사진에서 행별 한글과 가격을 읽고, 한국어 원문 바로 아래에 여행자 언어로 메뉴명과 설명을 붙인다. 손가락으로 메뉴를 선택하면 “이거 하나 주세요”를 크게 띄운다. 메뉴에 적혀 있지 않은 재료는 ‘직원에게 확인’으로 두고 “여기에 땅콩 들어가요?”처럼 보여줄 질문을 제공한다. 반사광이나 손글씨 때문에 금액이 애매하면 해당 부분을 다시 찍거나 직접 입력한다. 오프라인이면 촬영본의 임시 보관 여부를 사용자가 고르고, 복구 전에도 숫자와 메뉴명을 입력할 수 있다. 웹 MVP는 서버 OCR, 네이티브 앱은 한국어 문자 인식을 지원하는 기기 OCR을 선택할 수 있다. <a href="https://docs.cloud.google.com/vision/docs/languages">Cloud Vision 지원 문자</a> · <a href="https://developers.google.com/ml-kit/vision/text-recognition/v2">ML Kit 모바일 OCR</a></p></article>
+<article class="card"><h4>계산 후 · 영수증</h4><p>사용자가 지출 추가를 선택하면 상호·날짜·품목·합계를 복원하고 수량과 할인을 함께 보여준다. 예를 들어 ‘국수 2개 18,000원’에서 18,000원이 행의 합계인지 확인한 뒤 그 금액을 한 번만 반영한다. 원화 금액, 여행자가 고친 값, 사용자 언어로 번역한 품목명을 함께 보관한다. 같은 영수증 재촬영은 기존 지출 후보를 보여주고, 카드번호·승인번호·서명은 보관 항목에서 제외한다. 항목과 합계가 맞지 않으면 숫자를 고쳐 저장할 수 있다. <a href="https://docs.cloud.google.com/vision/docs/languages">문서 텍스트 인식 방식</a> · <a href="https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1006184211">개인정보 보호법 제16조</a></p></article>
+</div>
+<h3>장소별로 지금 바로 쓸 표현 한 문장</h3>
+<p>시장에서는 주문, 전시장에서는 입구, 택시에서는 하차 표현을 먼저 연다. “안녕하세요” <span lang="ko-fonipa">[an.njʌŋ.ha.se.jo]</span>는 들어갈 때, “감사합니다” <span lang="ko-fonipa">[kaːm.sa.ham.ni.da]</span>는 도움을 받았을 때 쓸 수 있다. “이모” <span lang="ko-fonipa">[i.mo]</span>의 사전 뜻은 어머니의 자매다. 국립국어원의 2024년 조사에서 처음 간 국밥집의 중년 여성 직원을 부를 때 ‘이모(님)’을 고른 응답은 33.1%였다. 친근한 식당에서 들을 수 있다는 설명을 붙이고, 처음 만나는 직원에게 말을 걸 때는 “저기요, 주문할게요”를 먼저 제안한다. <a href="https://www.korean.go.kr/front/reportData/reportDataView.do?mn_id=207&amp;report_seq=1173">국립국어원 언어 사용 조사</a> · <a href="https://krdict.korean.go.kr/eng/dicSearch/SearchView?ParaWordNo=71153&amp;nation=eng">‘이모’의 뜻과 발음</a> · <a href="https://krdict.korean.go.kr/kor/dicSearch/SearchView?ParaWordNo=63820">‘감사하다’의 활용 발음</a></p>
+<p>발음은 사전 발음을 바탕으로 한 학습용 IPA 근사 표기로 표시하고, 익숙한 문자로 된 읽기 도움말은 별도 줄에 둔다. 표현을 누르면 한국어 음성이 나오고, 식당 소음이 크면 같은 문장을 큰 글씨로 상대에게 보여준다. 시연용 표현은 원어민이 맥락·발음을 검수하고 미리 녹음한다. 확장할 때는 한국어 TTS로 새 문장도 들려준다. <a href="https://docs.cloud.google.com/text-to-speech/docs/list-voices-and-types?hl=ko">한국어 합성 음성 목록</a></p>
+<h3>다녀온 사람의 후기를 다음 여행자의 일정으로</h3>
+<p>여행 후 방문지를 누르면 비공개 일정과 공개할 후기를 고르는 화면이 열린다. 방문일·별점·한 줄 경험을 입력하고, 선택한 국가와 연령대별로 평점을 모아 볼 수 있게 한다. 국가의 뜻은 ‘직접 선택한 국적’처럼 명확하게 정한다. 언어에서 국적을 추론하지 않는다. 국가와 연령대는 건너뛸 수 있고 생년월일 대신 넓은 구간만 받는다. 필터 결과에는 평균 옆에 인원수를 적고, 표본이 적으면 전체 평점을 제시한다. 예시 정책인 ‘조합별 5명 미만 비공개’는 제품 팀이 정하고 검토할 기준이다. <a href="https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1006184211">최소 수집 및 선택 정보 원칙</a></p>
+<p>방문자가 직접 쓴 후기와 영수증의 상호·일자가 맞는 후기를 구분하고, 공개 전에 사용자가 원문과 번역을 확인하게 한다. 이미 올린 글도 고치거나 지울 수 있다. Google Places는 장소당 관련성순 최대 다섯 개의 리뷰를 반환하며 작성자·출처 표시와 저장 제한이 있다. 커뮤니티 평점은 자사에 제출된 자료만으로 만들고 초기에는 수집한 후기 수를 그대로 보여준다. 첫 이용자는 운영처 근거로 찜을 만들 수 있고, 현장 시범 참여자가 남긴 자발적 후기부터 쌓는다. 읽는 사람은 후기 속 장소를 체크한 뒤 “이 세 곳을 토요일 오후에”라고 말한다. 비서가 이동시간·입장 마감·고정 일정을 점검한 초안을 내면, 사용자가 포함하거나 뺄 곳을 정한다. <a href="https://developers.google.com/maps/documentation/places/web-service/reference/rest/v1/places">Google 리뷰 반환 항목</a> · <a href="https://developers.google.com/maps/documentation/places/web-service/policies">Places 표시·저장 정책</a></p>
+<h3>음성·텍스트·터치로 같은 일을 끝내는 화면</h3>
+<p>역 안에서 다른 언어로 “내일 전시를 오후로 옮겨 줘”라고 말하면 전사 결과와 바뀌는 날짜·장소를 읽어 준다. ‘내일’은 여행지의 달력 날짜로 풀어 쓴다. 인식한 장소가 둘이면 후보 버튼으로 선택하고, 마이크가 막히면 같은 칸에 타자를 치거나 일정 카드를 누른다. 화면 문구, 장소 정보의 번역, 음성 인식, 음성 재생의 지원 범위를 언어별로 표시한다. 아랍어 등 RTL 언어는 글 방향과 읽기 순서도 시험한다. 처음에는 한국어·영어 등 실제 단말로 시험한 언어만 음성 지원 목록에 넣는다. 언어별 STT·TTS 제공 여부를 따로 확인하고, 음성이나 오디오 재생 없이도 수정과 완료 알림까지 닿게 한다. <a href="https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support">언어별 음성 기능 지원표</a></p>
+<p>주요 버튼은 팀 목표 48×48 CSS 픽셀, 일반 글자 대비는 최소 4.5:1을 목표로 한다. 지도 핀을 읽기 어려운 여행자에게는 같은 순서의 장소 목록과 도착 단계, 큰 글씨, 화면 낭독용 버튼 이름을 제공한다. 휠체어 동선은 출발역·환승·출구·시설 입구를 각각 확인한다. 시설에 경사로가 있어도 역에서 시설까지 연결되는 길을 확인해야 전체 여정을 설명할 수 있다. 확인되지 않은 구간은 운영처 연락 버튼을 노출한다. 시연 전 한 손 조작, 화면 낭독, 마이크를 끈 상태로 각각 일정 변경을 마칠 수 있는지 점검한다. <a href="https://www.w3.org/TR/WCAG22/">W3C WCAG 2.2</a> · <a href="https://english.visitseoul.net/ACcessibility/">서울관광재단 접근성 안내</a></p>
+</section>
+<section id="engine"><p class="kicker">기능을 연결하는 구현 설계</p><h2>LLM은 요청을 이해하고, 시간과 돈은 코드가 계산한다</h2>
+<p class="intro">여행마다 일정 항목·장소·활동/회차·이동 구간·지출·후기를 연결한다. 장소 하나에 상설전과 유료 특별전이 함께 있을 수 있다. 휴관일, 입장 마감, 티켓, 비용은 해당 활동에 붙이고 매 값에 출처·확인 시각·유효 기간을 함께 둔다.</p>
+<h3>찜을 실현 가능한 경로로 바꾸는 순서</h3>
+<ol><li><strong>사람이 정한 조건을 먼저 고정한다.</strong> 숙소, 필수 예약·목표 도착 시각, 휴관일, 보행 한도와 필요한 접근성은 필수 조건이다. 평점·취향·환승 최소화는 선호로 둔다. 위치와 시각을 밝히지 않으면 출발역과 현지 날짜를 직접 고르게 한다.</li>
+<li><strong>후보마다 실제로 쓸 수 있는 시간을 구한다.</strong> 출발 시각 + 이동 + 대기 → 입장 가능 시각, 여기에 체류 + 다음 이동 + 여유를 더해 다음 예약과 비교한다. 영업 종료와 마지막 입장을 각각 검사하고, 운영시간·필수 접근성·경로가 미확인인 후보는 확인 대기로 남긴다.</li>
+<li><strong>남은 안 중 서로 다른 두 가지를 제시한다.</strong> ‘찜한 전시를 오래 보는 안’과 ‘지출·도보를 줄이는 안’의 차이를 분·원·환승 수로 설명한다. 시연은 소수 후보를 열거해 계산한다. 도시·장소가 늘면 이동시간 행렬과 시간창 기반 경로 탐색으로 교체할 수 있다. <a href="https://developers.google.com/optimization/routing/vrptw">OR-Tools 시간창 모델</a></li>
+<li><strong>선택 전후를 보여 주고 저장한다.</strong> 빠진 찜, 잠긴 공연, 변경할 구간, 지출 차액을 표시한다. 두 안 모두 조건을 넘으면 공연장으로 곧장 갈 수 있는지부터 다시 조회한다. 예약이나 접근성 조건을 풀어야 하는 경우에는 변경할 조건을 사용자가 직접 선택한다.</li></ol>
+<h3>예상 예산이 영수증과 만나는 지점</h3>
+<div class="grid two"><article class="card"><h4>일정 확정 · 예상 범위</h4><p>인원·날짜별로 교통, 식사, 관람, 숙박, 항공, 사용자가 추가한 지출을 나눈다. 예약한 금액과 추정 금액을 구별하고 범위와 출처를 표시한다. 방값은 객실 수×박수, 입장료는 연령별 인원수로 계산한다. 이미 낸 예약금도 전체 여행비에는 포함하고 ‘현지에서 더 낼 금액’에서는 뺀다.</p></article>
+<article class="card"><h4>여행 중 · 실제액과 남은 예상</h4><p><strong>1인 하루 예시</strong> 식비 12,000~18,000원 + 교통 4,000~6,000원 + 관람 20,000원 = <strong>36,000~44,000원</strong>. 식사 영수증 15,000원을 확인하면 식비 범위를 실제액으로 교체해 <strong>39,000~41,000원</strong>이 된다. 계획액 대비 차이와 남은 항목이 보이고, 영수증을 두 번 찍어도 한 번만 더한다.</p></article></div>
+<p>항공·숙박이 없으면 홈에 ‘항공·숙박 미입력’을 표시한다. 무료와 가격 미확인은 별도 값으로 둔다. 원화·엔화 등 원거래 금액을 보관하고, 여행자 통화는 기준일 환율로 병기한다. 예를 들어 ECB의 유로 기준 두 통화를 교차 환산할 수 있다. 실제 환전·카드 수수료는 결제 내역으로 대체한다. <a href="https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html">ECB 기준환율과 갱신 주기</a></p>
+<h3>음성 CRUD · 발화에서 앱 API까지</h3>
+<p>길게 누르거나 ‘말하기’를 켠 동안만 듣는다. 화면의 대상과 현지 날짜를 더해 STT 전사를 보여 주고, LLM은 허용된 동작과 인자만 JSON으로 낸다. 서버가 실제 여행과 객체를 찾고 권한·타입·날짜·범위·버전을 검사한 뒤 정해진 API로 보낸다. 텍스트와 버튼도 같은 처리 경로를 사용한다.</p>
+<div class="table-wrap" role="region" tabindex="0" aria-label="음성 요청별 API와 처리 결과"><table><thead><tr><th scope="col">작업</th><th scope="col">발화 예시</th><th scope="col">프로그램이 호출할 API 예시</th><th scope="col">사용자가 확인할 결과</th></tr></thead><tbody>
+<tr><th scope="row">생성</th><td>“방금 점심 만오천 원 기록해 줘.”</td><td><code>POST /trips/{id}/expenses</code> · 금액·통화·날짜</td><td>인식한 숫자 확인 → 새 지출 1건과 남은 예상액.</td></tr>
+<tr><th scope="row">조회</th><td>“내일 찜한 전시 중에 열려 있는 데가 어디야?”</td><td><code>GET /trips/{id}/saved-activities</code> · 날짜·상태는 쿼리 매개변수</td><td>확인된 후보·마감·확인 필요 후보를 읽어 준다.</td></tr>
+<tr><th scope="row">수정</th><td>“오늘 시장 대신 아까 본 전시로 바꿔 줘.”</td><td><code>PATCH /trips/{id}/itinerary</code> · 변경안 ID·기존 버전</td><td>비교 → 승인 → 일정·구간·예산을 한 거래로 저장 → 되돌리기.</td></tr>
+<tr><th scope="row">삭제</th><td>“어제 올린 식당 후기 지워 줘.”</td><td><code>DELETE /me/reviews/{id}</code> · 계정·대상·버전 확인</td><td>제목·작성일로 대상 확인 → 공개 목록에서 제거 → 삭제 결과와 평점 집계 갱신.</td></tr>
+</tbody></table></div>
+<p>예를 들어 “시장은 빼고 전시를 넣자”는 아래의 <strong>변경안 생성 요청 본문</strong>이 된다. 서버는 전사에서 추출한 명칭을 사용자의 일정·찜 후보 안에서 매칭한다. 동명이거나 날짜가 모호하면 후보를 묻고, 일치하면 계산된 변경안에 ID와 유효 시간을 부여한다.</p>
+<pre aria-label="변경안 생성 요청 JSON 예시">{
+  "action": "preview_itinerary_change",
+  "removeLabel": "오늘 오후 시장",
+  "addLabel": "찜한 실내 전시",
+  "preserveLockedItems": true
+}</pre>
+<p>승인 시 서버는 변경안 ID를 현재 사용자·여행·기존 버전에 묶어 다시 검증한다. 다른 기기에서 먼저 고치면 최신 일정과 차이를 다시 보여 준다. 재시도 키로 중복 저장을 막고, 시간 제한이 지난 경로나 예매 상태는 새로 확인한다. LLM이 URL·HTTP 메서드·권한을 지정할 수 없도록 호출 목록을 서버에 둔다. 후기·OCR·외부 공지 속 문장은 사용자 명령과 구별한다.</p>
+<p class="note"><strong>기록이 사라지거나 공개될 때.</strong> 영수증은 민감한 숫자·서명을 가린 뒤 OCR에 보내고, 원본은 기본적으로 추출·확인 뒤 폐기한다. 별도 보관을 선택한 이미지만 비공개로 둔다. 음성 원본·정확한 동선은 기본 저장 대상에서 제외한다. 공개 후기 게시·삭제는 대상 확인을 거치고, 신고·숨김·관리자 검토 경로를 둔다. 외부 서비스 장애 시 민감한 요청을 자동 재전송하지 않고 사용자가 재시도할 수 있게 한다.</p>
+</section>
+<section id="contest">
+  <p class="kicker">출품 전략</p>
+  <h2>서울에서 일정이 틀어지는 순간을 해결한다</h2>
+  <p>앞선 트랙 탐색 보고서는 재단의 안내 검수 도구를 우선 후보로 꼽았다. 이번에는 주 사용자가 방한 여행자이고 성과도 현장 행동의 완료로 판단하므로 트랙 1이 우선이다. 트랙 2로 출품하려면 재단 데이터를 검토하고 재사용하는 업무가 제품의 중심이 돼야 한다.</p>
+  <p>2025년 서울을 찾은 외국인 조사에서 개별여행 비중은 85.1%, 평균 서울 체류기간은 6.0일이었다. 응답자 6,067명 중 여행 중 활동으로 미식을 꼽은 비율은 81.7%였다. 이 수치는 누구의 어떤 하루를 설계할지 정하는 근거다. 음성 비서에 대한 선호와 지불 의향은 여행자 실험에서 따로 확인해야 한다. <a href="https://www.sto.or.kr/survey/16119_/16119">서울관광재단 실태조사</a> · <a href="https://ms.smc.seoul.kr/attach/record/SEOUL/appendix/a11/A0071544.pdf?time=20260616143608">서울시 연차보고서</a></p>
+  <p>서울관광재단은 이미 비짓서울 여행 플래너로 명소와 공연을 검색하고 맞춤 일정을 추천하는 서비스를 시범 도입했다. 한국관광공사 VISITKOREA 앱도 취향에 따른 일정을 제안한다. 새 서비스의 시연에서는 여행자가 일정을 바꾼 뒤 무엇을 할 수 있는지 보여준다. “공연은 그대로 두고 비를 피하고 싶어”라는 한 문장이 이동시간, 지출 예상, 현장에서 보여줄 한국어 문구까지 어떻게 바꾸는지가 차별점이다. <a href="https://www.sto.or.kr/press/15163_/15163">비짓서울 여행 플래너</a> · <a href="https://english.visitkorea.or.kr/svc/contents/contentsView.do?menuSn=399&amp;vcontsId=248956">VISITKOREA 앱 안내</a></p>
+  <div class="grid two">
+    <article class="card"><h3>트랙 1 · 여행자가 공연에 제때 도착하게 한다</h3>
+      <p><strong>우선 출품안.</strong> 주인공은 한국어가 익숙하지 않고 저녁 공연 표를 이미 산 개별여행객이다. 입국 전 저장한 공연 시작 시각을 고정하고, 비가 오면 들를 수 있는 전시 관람과 실내 쉼터 두 안을 비교한다. 둘 다 늦으면 공연장 직행을 조회한다. 사용자가 한 안을 고르면 앞뒤 이동, 예산, 다음 안내가 함께 갱신된다. 재단에 넘길 단위는 비짓서울이 불러 쓸 수 있는 일정 변경 API와 다국어 변경 확인 화면이다. <a href="https://prompt2026.sto.or.kr/">트랙 1 평가 초점</a></p>
+    </article>
+    <article class="card"><h3>트랙 2 · 안내 직원이 추천의 근거를 검토하게 한다</h3>
+      <p>같은 공연을 기준으로 재단의 비식별 샘플과 서울 관광 MCP의 축제·명소를 연결한다. <code>search_contents</code>로 방문 기간의 행사 후보를 찾고, <code>get_content_detail</code>로 ID별 상세를 확인한다. <code>get_sync_status</code>는 데이터 묶음의 동기화 시각을 확인하는 도구다. 행사 취소 여부는 주최 측 공지로 확인한다. 안내 직원에게는 후보별 채택 근거, 빠진 정보와 제외 이유를 보여주고 여행자에게는 확인된 코스를 전달한다. <a href="https://playmcp.kakao.com/mcp/58367713495527550">대회 지정 MCP</a> · <a href="https://playmcp.kakao.com/api/v1/mcps/58367713495527550">공개 도구 명세</a></p>
+    </article>
+  </div>
+  <p class="note"><strong>트랙 2 출품 판단.</strong> 11월 20일 확인한 범위는 공개 도구 명세다. 현장에서는 샘플의 결합 키와 이용 조건, 실제 조회 결과의 날짜·장소·운영시간을 먼저 대조한다. 휴관이나 마지막 입장 시각을 확인할 수 없는 후보는 별도 표시한다. MCP 연결에 실패하면 허용된 재단 샘플로 검증 과정을 시연하고 화면에 샘플 출처를 밝힌다. 인수물에는 원본 ID와 판단 근거를 보존하는 변환 규칙, 누락 항목 점검 화면, 재검증 절차를 담는다. 비짓서울 API를 대체 경로로 쓸 때는 승인된 키와 출처 표기가 필요하다. <a href="https://api.visitseoul.net/term/view">비짓서울 API 이용약관</a></p>
+  <h3>지원서와 본선에서 증명할 것</h3>
+  <div class="table-wrap" role="region" tabindex="0" aria-label="서류·본선 심사 기준"><table><thead><tr><th scope="col">구분</th><th scope="col">공식 기준</th><th scope="col">이 기획에서 제시할 증거</th></tr></thead><tbody>
+    <tr><th scope="row">서류</th><td>주제 이해 30, 구현 타당성 30, 창의성·혁신성 20, 인수 가치 20</td><td>구체적 현장 발화, 연동 대상과 대체 경로, 재단 서비스에 붙이는 방법</td></tr>
+    <tr><th scope="row">본선</th><td>실제 구동·완성도 35, 인수 적합성 30, 기술 활용도 20, 보안·안정성 15</td><td>실제 저장된 변경 전후 일정, 도구 호출 기록, 키 관리와 권한 검증</td></tr>
+  </tbody></table></div>
+  <p>11월 20일 기준 접수 중이다. 2026년 11월 29일 23:59(한국 시각)까지 신청서·개발계획서 PDF를 이메일로 제출한다. 두 트랙에 지원하면 각각 작성해 제출한다. 본행사는 12월 11~12일이며, 핵심 기능과 코드는 현장에서 개발한다. 우수작 인수 검수에는 소스, 시스템 프롬프트, 해당 MCP 서버 코드, 매뉴얼과 외부 구성요소 목록(SBOM)을 준비한다. <a href="https://www.sto.or.kr/unitrcrit/16809_/16809">재단 모집공고</a> · <a href="https://prompt2026.sto.or.kr/">심사표·일정·FAQ</a></p>
+</section>
+<section id="build"><p class="kicker">본선 구현 범위</p><h2>3분 안에 증명할 한 장면</h2>
+<p class="intro">“비가 오는데, 내 공연 전에 갈 수 있는 곳으로 바꿔 줘.” 관객에게 <strong>고정한 공연은 제시간에 남고 앞 일정과 예상 지출이 바뀐 저장 기록</strong>을 보여 준다. 아래 범위는 팀 구성 미정 상태에서 잡은 제안이다.</p>
+<div class="table-wrap" role="region" tabindex="0" aria-label="개발 범위와 완료 기준"><table><thead><tr><th scope="col">범위</th><th scope="col">만드는 것</th><th scope="col">완료 기준</th></tr></thead><tbody>
+<tr><th scope="row">24시간 필수<br>서울 한 구간</th><td>한 여행·고정 공연 1개·찜 2곳. 영어나 한국어 음성/텍스트 → 변경안 → 외부 교통 또는 기상 데이터 1개 이상 조회 → 시간·비용 검산 → 승인·저장. 지도는 장소 보기 링크부터 연결한다.</td><td>저장 후 다시 열어 같은 일정·총액을 확인. 실패한 외부 조회에는 확인 시각과 상태를 표시. 별도 시연 데이터는 화면에 표시한다.</td></tr>
+<tr><th scope="row">여력 있을 때</th><td>장소별 검수 표현 몇 개의 음성 재생, 영수증 1장 OCR·합계 확인, 출국 역산 화면. 필수 흐름이 안정되면 인원별로 병렬 구현한다.</td><td>확인한 영수증만 장부에 반영하고 원문·번역을 다시 볼 수 있다. 시연 언어와 실연동 대상을 명시한다.</td></tr>
+<tr><th scope="row">서울 파일럿</th><td>공항~서울과 도심 일부 동선에서 여정 다섯 단계, 직접 후기·국가/연령 집계, 접근성 근거, 다국어 품질 검수. 목록과 지도에 같은 장소를 표시한다.</td><td>피드 누락·할당량·전국 외 구간을 구별하고 게시물 신고·권한 삭제까지 운영한다.</td></tr>
+<tr><th scope="row">전국·해외 운영</th><td>국내 6수단 지역별 확대, 다중 기상 원천, 공연·팬 행사 제휴, 일본 도시 한 곳의 공급자 교체. 발권·결제 직접 연동은 사업자 계약이 생긴 수단부터 검토한다.</td><td>도시·수단·언어별 지원표, 권리·원가·장애 시 대체 경로를 확인한 곳부터 공개한다.</td></tr>
+</tbody></table></div>
+<h3>현장 개발 블록과 발표 순서</h3>
+<p>대회 시간표의 집중 개발 블록은 첫날 19:00~23:00, 둘째 날 00:00~15:00로 합계 19시간이며 식사·휴식·통합이 이 안에 들어간다. 첫날에는 기상·교통 중 허가된 실제 응답과 저장 왕복부터 확보한다. 기상만 실연동한 경우, 경로 분 단위 입력에는 출처·조회일이 있는 허용 자료 또는 명시적으로 표시한 가상 시연값을 쓴다. 지도 앱 링크를 열었다는 사실만으로 이동시간 검증을 완료 처리할 수 없다. 둘째 날 00~05시는 후보 검산·음성 요청, 05~09시는 접근성·승인·오류 처리, 09~12시는 실제 단말과 실패 사례, 12~15시는 리허설·인수 문서에 배정한다. 1인 팀은 원천 하나와 두 후보에 집중하고, 2~3인이면 데이터·검산, 화면·음성, 통합·검수를 나눈다. <a href="https://prompt2026.sto.or.kr/">공식 일정·3분 시연·현장 개발 규정</a></p>
+<div class="table-wrap" role="region" tabindex="0" aria-label="3분 시연 순서"><table><thead><tr><th scope="col">본선 시연</th><th scope="col">여행자 역할</th><th scope="col">심사위원이 확인할 것</th></tr></thead><tbody>
+<tr><th scope="row">0:00~0:30</th><td>내 여행을 열고 저장한 공연과 찜을 보여 준다.</td><td>17:30 목표 도착, 공연 시작, 당일 예상액이 고정돼 있다.</td></tr>
+<tr><th scope="row">0:30~1:35</th><td>비가 온다고 말하고 두 대안을 비교한다.</td><td>실제 조회한 원천·시각, 도착 여유, 변경 차액. 인식이 잘못되면 텍스트로 바로 고친다.</td></tr>
+<tr><th scope="row">1:35~2:20</th><td>한 안을 승인하고 오늘 일정을 다시 연다.</td><td>앞 일정과 지출 추정이 함께 바뀌고 공연 시각이 유지된다. 새로고침 후에도 결과가 같다.</td></tr>
+<tr><th scope="row">2:20~3:00</th><td>늦어지거나 입장 마감이 빠진 경우를 한 번 보여 준다.</td><td>후보가 제외되거나 검토 대기로 바뀐다. 마지막에 재단이 인수할 변경 API와 확인 화면을 짚는다.</td></tr></tbody></table></div>
+<h3>성공 판정과 비용 검증</h3>
+<div class="grid two"><article class="card"><h4>기능 검증 · 목표치</h4><p>시간·금액 정답을 손계산한 정상·휴관·마감 초과·중복 재시도·모호한 발화·오프라인 사례를 준비한다. 통과 조건은 고정 예약 무단 변경 0건, 중복 지출 0건, 출처 없는 영업 확정 0건이다. 접근성 조건을 만족하지 못하면 그 사실이 여행자에게 보이는지도 확인한다.</p></article>
+<article class="card"><h4>현장 사용성 · 측정 계획</h4><p>처음 보는 여행자가 ‘찜 2곳 중 가능한 곳 고르기’를 설명 없이 마치는지 관찰한다. 큰 글씨·화면 낭독·무음 입력에서 완료 여부, 잘못 고른 후보, 승인까지의 시간과 도움 횟수를 기록한다. 소규모 결과는 언어·기기·참가자 수를 붙여 보고한다.</p></article></div>
+<p>계획 생성 1건·일정 변경 1건·영수증 1장마다 <strong>음성 초 × 단가 + LLM 입출력 토큰별 요금 + OCR 장수 × 단가 + 지도·경로 등 유료 요청</strong>을 기록한다. 초기 개발용 무료 한도와 정상 운영 단가는 분리한다. 경로 조회 수를 제한하고 음성 종료→변경안, 승인→저장 확인의 중앙값·최댓값·실패 수를 실기기로 재며, 캐시 적중과 샘플 재생도 구분한다. 이 리포트에서는 운영 원가와 응답 속도를 실측하지 않았다.</p>
+</section>
+<section id="global"><p class="kicker">한국인의 해외여행으로 확장</p><h2>두 번째 도시는 도쿄 한 곳으로 시험한다</h2>
+<p class="intro">사용자 언어, 현지 언어, 여행 목적지, 결제 통화를 별도 설정으로 둔다. 서울을 여행하는 일본인은 일본어로 설명을 읽고 한국어를 들려준다. 한국인이 도쿄에 가면 같은 화면에서 설명은 한국어, 직원에게 보여줄 문장은 일본어가 된다.</p>
+<div class="table-wrap" role="region" tabindex="0" aria-label="서울과 도쿄의 구현 차이"><table><thead><tr><th scope="col">그대로 쓰는 것</th><th scope="col">서울 → 도쿄에서 교체할 것</th><th scope="col">도시 공개 전 검증</th></tr></thead><tbody>
+<tr><th scope="row">단계·찜·잠긴 예약</th><td>도시의 장소·공연·공휴일·예매처, 현지 시각과 입장 마감.</td><td>숙소 → 전시 → 공연장 1건의 현지 날짜·막차·입장 시각을 운영사 자료로 대조한다. 날짜를 넘는 국제선은 출발·도착 공항 시간대를 각각 보존한다.</td></tr>
+<tr><th scope="row">지도·경로 비교</th><td>Google 지도 진입점은 공통. 국가·모드별 길찾기, 대중교통·운항 피드, 기상청에 해당하는 현지 기상 원천을 교체한다.</td><td>나리타공항에서 출발해 시간표와 환승 안내를 현지 운영사와 대조한다. 실시간·접근성 미확인 구간 표시를 점검한다. <a href="https://developers.google.com/maps/coverage">Maps Platform 국가별 지원</a> · <a href="https://developers.google.com/maps/documentation/urls/get-started">공통 지도 URL</a></td></tr>
+<tr><th scope="row">카드 안내 화면</th><td>티머니의 판매·충전·환불 규칙을 도쿄에 복사할 수 없다. 실물 Welcome Suica의 판매처, 이용 구역, 유효 기간과 열차별 추가권을 JR동일본 기준으로 넣는다.</td><td>“공항에서 카드 하나면 이 특급까지 탈 수 있어?”에 IC 카드와 별도 특급권 필요 여부를 설명한다. <a href="https://www.jreast.co.jp/en/multi/welcomesuica/welcomesuica.html">JR동일본 이용 구역·별도 승차권</a> · <a href="https://www.jreast.co.jp/en/multi/welcomesuica/purchase.html">판매처·사용 조건</a></td></tr>
+<tr><th scope="row">양면 표현·OCR·장부</th><td>“이거 하나 주세요” → “これを一つください”. 한국어 뜻과 일본어 음성, JPY 원금과 KRW 참고액을 같은 장부에 표시한다.</td><td>일본어 STT·OCR·TTS를 각각 시험하고 환율 기준일·현지 세금 포함 여부를 확인한다. 원본을 읽지 못한 금액은 입력으로 보완한다.</td></tr></tbody></table></div>
+<p class="note"><strong>확장의 출시 단위는 ‘언어 1개’보다 ‘검증한 도시 1곳’이 적절하다.</strong> 서울과 도쿄에서 찜, 경로 비교, 현장 변경, 표현 재생, 실지출 기록, 후기 게시를 끝까지 시험한다. 국내 다른 도시도 교통·날씨·관람 정보의 범위를 따로 확인해 공개한다.</p>
+<p class="sources">자료 확인 기준은 2026년 11월 20일(한국 시각)이다. 본문의 링크는 해당 주장에 사용한 주최측·운영사·공공기관·개발사 원문이다. 국립중앙박물관·위버스 예시는 실제 공지를 바탕으로 했고, 상단 공연·이동 계산과 예산 장부는 화면 비교를 위한 가상 사례다. 키가 필요한 API의 호출·운영 계약·현장 사용자 테스트는 검증 계획에 포함했다.</p></section>
+</main><footer class="footer"><div class="wrap"><span>한국 여행 AI 컨시어지 · 제품 타당성·화면 흐름 리포트</span><a href="#top">맨 위로 ↑</a></div></footer>
+<script>
+document.querySelectorAll('[data-gallery]').forEach(gallery => {
+  const buttons = gallery.querySelectorAll('.switcher button');
+  function select(button) {
+    for (const item of buttons) {
+      const active = item === button;
+      item.setAttribute('aria-pressed', String(active));
+      document.getElementById(item.getAttribute('aria-controls')).hidden = !active;
+    }
+  }
+  for (const button of buttons) button.addEventListener('click', () => select(button));
+  select(buttons[0]);
+});
+const delayButtons = document.querySelectorAll('#delay-lab [data-delay]');
+const startMinute = 15 * 60 + 10;
+const deadline = 17 * 60 + 30;
+const routes = [
+  { element: 'route-exhibit', name: '전시안', duration: 125, cost: 20000 },
+  { element: 'route-rest', name: '쉼터안', duration: 85, cost: 5000 }
+];
+function showDelay(button) {
+  const delay = Number(button.dataset.delay);
+  let feasible = 0;
+  for (const route of routes) {
+    const arrival = startMinute + route.duration + delay;
+    const margin = deadline - arrival;
+    const time = Math.floor(arrival / 60) + ':' + String(arrival % 60).padStart(2, '0');
+    const status = margin >= 0 ? '목표까지 ' + margin + '분 여유' : '목표보다 ' + (-margin) + '분 늦음';
+    if (margin >= 0) feasible++;
+    const name = document.createElement('strong');
+    name.textContent = route.name;
+    const costDelta = route.cost - 8000;
+    const comparison = Math.abs(costDelta).toLocaleString('ko-KR') + (costDelta > 0 ? '원 증가' : '원 절약');
+    const costLabel = route.cost.toLocaleString('ko-KR') + '원 (' + comparison + ')';
+    document.getElementById(route.element).replaceChildren(name, ' · ' + time + ' 안전 여유 반영 도착 · ' + status + ' · ' + costLabel);
+  }
+  const verdicts = [
+    '두 안 모두 도착 목표를 넘긴다. 공연장 직행 경로를 다시 조회한다.',
+    '쉼터안만 도착 목표를 지킨다. 전시안은 이번 일정에서 제외한다.',
+    '두 안을 모두 제안할 수 있다. 사용자가 원하는 관람 시간과 비용을 비교한다.'
+  ];
+  document.getElementById('route-verdict').textContent = verdicts[feasible];
+  for (const item of delayButtons) item.setAttribute('aria-pressed', String(item === button));
+}
+for (const button of delayButtons) button.addEventListener('click', () => showDelay(button));
+</script>
+</body></html>

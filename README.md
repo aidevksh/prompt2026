@@ -6,6 +6,7 @@
 
 | 파일 | 내용 |
 | --- | --- |
+| [한국 여행 AI 컨시어지 리포트](docs/concierge-journey.html) | 입국 전부터 귀국 후까지의 여정, 화면 4안, 기능별 데이터 타당성, 양 트랙 시연 전략과 해외 확장 |
 | [통합 앱 전체 시안](docs/integrated-apps.html) | 8개 아이디어를 Seoul Day·Seoul Talk·Seoul Desk로 통합한 54개 화면 |
 | [기존 8개 아이디어 시안](docs/concept-preview.html) | 트랙별 4개 아이디어의 개별 사용 흐름 |
 | [리서치 보고서](docs/index.html) | 공모전·트랙 분석, 후보 비교, 데이터 검증, 구현·시연 계획 |
