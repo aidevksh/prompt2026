@@ -1,0 +1,653 @@
+"use strict";
+const storageKey = "majung.travel.v1";
+function restore() {
+  try {
+    const data = JSON.parse(localStorage.getItem(storageKey));
+    if (data?.version === 1 && Array.isArray(data.itinerary) && pages.home)
+      return { ...structuredClone(initial), ...data };
+  } catch {}
+  return structuredClone(initial);
+}
+let state = restore();
+state.lang =
+  state.languageMode === "system"
+    ? systemLanguage()
+    : languageCodes.includes(state.languageMode)
+      ? state.languageMode
+      : systemLanguage();
+for (const row of Object.values(state.catalogRecords || {})) importPlace(row);
+const ui = {
+  page: "home",
+  place: "",
+  edit: "",
+  mode: 0,
+  delay: 0,
+  scan: "menu",
+  query: "",
+  age: "",
+  country: "",
+  photo: "",
+  receipt: null,
+  phrase: 0,
+  customPhrase: "",
+  menuText: state.lastMenu?.original || "",
+  menuTranslation: state.lastMenu?.translation || "",
+};
+let messageTimer,
+  confirmTask,
+  returnFocus,
+  modelReady = false,
+  nativeOCR = false,
+  speech = null;
+const shell = document.getElementById("shell"),
+  layer = document.getElementById("layer");
+function notify(s) {
+  const n = document.querySelector("#notice");
+  n.textContent = s;
+  clearTimeout(messageTimer);
+  messageTimer = setTimeout(() => (n.textContent = ""), 3500);
+}
+function persist() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(state));
+  } catch {
+    notify(t("기기 저장 공간을 확인하세요.", "Device storage unavailable."));
+  }
+}
+function render(focus = false) {
+  const activeCommand = document.activeElement?.dataset.action;
+  document.documentElement.lang = state.lang;
+  document.documentElement.dir = ["ar", "he", "fa", "ur"].includes(state.lang)
+    ? "rtl"
+    : "ltr";
+  document.body.dataset.page = ui.page;
+  document.documentElement.className = [
+    state.large ? "large" : "",
+    state.contrast ? "contrast" : "",
+  ].join(" ");
+  document.title = pair(pages[ui.page]) + " · Majung";
+  drawWorkspace(focus, activeCommand);
+}
+function route(key, params = {}) {
+  const hash =
+    "#" +
+    key +
+    (Object.keys(params).length ? "?" + new URLSearchParams(params) : "");
+  if (location.hash === hash) {
+    readRoute();
+    return;
+  }
+  location.hash = hash;
+}
+function readRoute() {
+  closeDialog(false);
+  const [raw, query] = location.hash.slice(1).split("?"),
+    params = new URLSearchParams(query);
+  ui.page = Object.hasOwn(pages, raw) ? raw : "home";
+  ui.edit = params.get("id") || "";
+  ui.place = Object.hasOwn(places, params.get("place"))
+    ? params.get("place")
+    : "";
+  if (ui.page === "place" && !ui.place) ui.place = "palace";
+  if (ui.page === "showcard")
+    ui.phrase = Math.min(
+      expressions.length - 1,
+      Math.max(0, Number(params.get("n")) || 0),
+    );
+  if (ui.page !== "scan" && ui.photo) {
+    URL.revokeObjectURL(ui.photo);
+    ui.photo = "";
+  }
+  render(true);
+  if (ui.page === "community" && location.protocol !== "file:")
+    refreshReviews();
+  if (ui.page === "weather" && !forecast && !weatherPending) refreshWeather();
+  window.scrollTo(0, 0);
+}
+function closeDialog(focus = true) {
+  if (speech) {
+    speech.abort();
+    speech = null;
+  }
+  const d = layer.querySelector("dialog");
+  if (d) {
+    d.close();
+    layer.innerHTML = "";
+    if (focus) {
+      if (returnFocus?.isConnected) returnFocus.focus();
+      else document.querySelector("#content")?.focus();
+    }
+  }
+}
+function dialog(title, html, kind) {
+  const existing = layer.querySelector("dialog");
+  if (!existing) {
+    returnFocus = document.activeElement;
+    layer.innerHTML =
+      '<dialog class="modal" aria-labelledby="dialogTitle"></dialog>';
+  }
+  const d = layer.querySelector("dialog");
+  d.dataset.kind = kind;
+  d.innerHTML =
+    '<div class="row heading"><h2 id="dialogTitle">' +
+    esc(title) +
+    '</h2><button data-action="close" class="dialog-close" aria-label="' +
+    t("닫기", "Close") +
+    '">' +
+    icon("close") +
+    "</button></div>" +
+    html;
+  if (!d.open) d.showModal();
+  d.oncancel = (e) => {
+    e.preventDefault();
+    closeDialog();
+  };
+}
+function confirmChange(title, details, run) {
+  confirmTask = run;
+  dialog(
+    title,
+    "<p>" +
+      esc(details) +
+      '</p><div class="actions">' +
+      button("confirm", t("확인", "Confirm"), "primary") +
+      button("close", t("취소", "Cancel"), "chip") +
+      "</div>",
+    "confirm",
+  );
+}
+function success(key, msg) {
+  persist();
+  closeDialog();
+  if (key) route(key);
+  else render();
+  notify(msg || t("저장했어요.", "Saved."));
+}
+function dispatch(id, onComplete) {
+  const [action, key, sub] = id.split("/");
+  if (action === "go") {
+    if (!Object.hasOwn(pages, key)) return;
+    if (["entry", "expense", "review"].includes(key)) ui.receipt = null;
+    route(key);
+    return;
+  }
+  if (action === "readimage") {
+    readImage();
+    return;
+  }
+  if (action === "back") {
+    route(
+      {
+        entry: "plan",
+        expense: "wallet",
+        place: "explore",
+        review: "community",
+        showcard: "phrases",
+      }[ui.page] || "home",
+    );
+    return;
+  }
+  if (action === "close") {
+    closeDialog();
+    return;
+  }
+  if (action === "confirm") {
+    const f = confirmTask;
+    confirmTask = null;
+    closeDialog(false);
+    if (f) f();
+    return;
+  }
+  if (action === "marker") {
+    if (Object.hasOwn(places, key)) {
+      ui.mapPlace = key;
+      render();
+    }
+    return;
+  }
+  if (action === "undoRoute") {
+    const last = state.lastRoute;
+    const item = last && getItem(state.itinerary, last.before.id);
+    if (!item || JSON.stringify(item) !== last.after) return;
+    confirmChange(
+      t("이전 일정으로 복원할까요?", "Restore the previous stop?"),
+      nameOf(last.before),
+      () => {
+        Object.assign(item, last.before);
+        delete state.lastRoute;
+        success("plan");
+      },
+    );
+    return;
+  }
+  if (action === "commitplan") {
+    confirmCandidate(buildCandidate(), onComplete);
+    return;
+  }
+  if (action === "assistant") {
+    route("home");
+    return;
+  }
+  if (action === "all") {
+    openTools();
+    return;
+  }
+  if (action === "stages") {
+    dialog(
+      t("여행 단계 선택", "Choose travel stage"),
+      '<div class="choices">' +
+        stageNames
+          .map((s, i) =>
+            button("stage/" + i, pair(s), i === state.stage ? "active" : ""),
+          )
+          .join("") +
+        "</div>",
+      "stages",
+    );
+    return;
+  }
+  if (action === "stage") {
+    state.stage = Number(key);
+    success("home", pair(stageNames[state.stage]));
+    return;
+  }
+  if (action === "freeonly") {
+    ui.freeOnly = !ui.freeOnly;
+    render();
+    return;
+  }
+  if (action === "category") {
+    ui.category = key;
+    ui.lookupState = "";
+    ui.searchResults = [];
+    render();
+    return;
+  }
+  if (action === "refreshreviews") {
+    refreshReviews();
+    return;
+  }
+  if (action === "publish" || action === "unpublish") {
+    const remove = action === "unpublish";
+    const row = remove
+      ? sharedReviews.find((r) => r.mine && r.id === key)
+      : state.reviews.find((r) => r.id === key);
+    if (row)
+      confirmChange(
+        remove
+          ? t("게시 취소", "Unpublish")
+          : t(
+              "후기·선택한 국가·연령대를 공유할까요?",
+              "Publish review and selected demographic tags?",
+            ),
+        row.text,
+        () => writeShared(row, remove),
+      );
+    return;
+  }
+  if (action === "findlive") {
+    findLive();
+    return;
+  }
+  if (action === "refreshweather") {
+    refreshWeather();
+    return;
+  }
+  if (action === "selectdate") {
+    document.querySelector("#discovery-date")?.focus();
+    return;
+  }
+  if (["save", "fromplace", "place"].includes(action) && livePlaces[key])
+    rememberPlace(key);
+  if (action === "lang") {
+    closeDialog(false);
+    changeLanguage(key);
+    return;
+  }
+  if (action === "toggle") {
+    if (["large", "contrast", "stepfree"].includes(key)) {
+      state[key] = !state[key];
+      success(null);
+    }
+    return;
+  }
+  if (action === "save") {
+    if (places[key]) {
+      state.saved = state.saved.includes(key)
+        ? state.saved.filter((k) => k !== key)
+        : [...state.saved, key];
+      success(null);
+    }
+    return;
+  }
+  if (action === "place") {
+    route("place", { place: key });
+    return;
+  }
+  if (action === "fromplace") {
+    route("entry", { place: key });
+    return;
+  }
+  if (action === "new") {
+    ui.receipt = null;
+    route(key);
+    return;
+  }
+  if (action === "edit") {
+    route("entry", { id: key });
+    return;
+  }
+  if (action === "expense" || action === "review") {
+    route(action, { id: key });
+    return;
+  }
+  if (action === "mode" || action === "scan") {
+    ui[action] = action === "mode" ? Number(key) : key;
+    render();
+    return;
+  }
+  if (action === "phrase") {
+    ui.customPhrase = "";
+    route("showcard", { n: key });
+    return;
+  }
+  if (action === "speak") {
+    if (!window.speechSynthesis) {
+      notify(
+        t(
+          "이 기기는 음성 재생을 지원하지 않아요.",
+          "Audio playback unavailable on this device.",
+        ),
+      );
+      return;
+    }
+    const u = new SpeechSynthesisUtterance(
+      ui.customPhrase || expressions[ui.phrase][2],
+    );
+    u.lang = "ko-KR";
+    u.rate = 0.88;
+    u.onerror = () =>
+      notify(
+        t("한국어 음성을 확인하세요.", "Check Korean voice availability."),
+      );
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+    return;
+  }
+  if (action === "tick") {
+    const i = Number(key);
+    state.cardDone = state.cardDone.includes(i)
+      ? state.cardDone.filter((n) => n !== i)
+      : [...state.cardDone, i];
+    success(null);
+    return;
+  }
+  if (action === "receipt") {
+    ui.receipt = {
+      name: t("국수 2개", "Two noodle bowls"),
+      original: "국수 2개",
+      cost: 18000,
+      item: "",
+    };
+    route("expense", { source: "sample" });
+    return;
+  }
+  if (action === "apply") {
+    const { target, available } = rescueContext();
+    if (
+      !target ||
+      !["gallery", "rest"].includes(key) ||
+      !state.saved.includes(key) ||
+      (available !== null &&
+        available < (key === "gallery" ? 125 : 85) + ui.delay)
+    )
+      return;
+    confirmChange(
+      t("일정을 변경할까요?", "Apply this change?"),
+      nameOf(target) +
+        " → " +
+        pair(places[key][0]) +
+        " · " +
+        money(target.cost) +
+        " → " +
+        money(places[key][3]),
+      () => {
+        const before = { ...target };
+        Object.assign(target, { place: key, name: "", cost: places[key][3] });
+        state.lastRoute = { before, after: JSON.stringify(target) };
+        if (onComplete) onComplete();
+        else success("plan");
+      },
+    );
+    return;
+  }
+  if (action === "delete") {
+    const collection = {
+      item: "itinerary",
+      expense: "expenses",
+      review: "reviews",
+    }[key];
+    const row = collection && getItem(state[collection], sub);
+    if (!row) return;
+    confirmChange(
+      t("이 항목을 삭제할까요?", "Delete this item?"),
+      row.text || nameOf(row),
+      () => {
+        state[collection] = state[collection].filter((r) => r.id !== sub);
+        if (key === "item")
+          state.expenses.forEach((e) => {
+            if (e.item === sub) e.item = "";
+          });
+        if (onComplete) onComplete();
+        else
+          success(
+            { item: "plan", expense: "wallet", review: "community" }[key],
+          );
+      },
+    );
+    return;
+  }
+}
+function submitForm(f) {
+  if (!f.reportValidity()) return;
+  const d = Object.fromEntries(new FormData(f)),
+    kind = f.dataset.form;
+  const editId = ui.edit;
+  const finish = (key) =>
+    f.dataset.turn ? completeTurn(f.dataset.turn, d) : success(key);
+  const upsert = (collection, obj) => {
+    const old = getItem(state[collection], editId);
+    if (old) Object.assign(old, obj);
+    else state[collection].push({ id: crypto.randomUUID(), ...obj });
+  };
+  if (kind === "builder") {
+    ui.buildDate = d.date;
+    ui.buildTime = d.start;
+    render();
+    return;
+  }
+  if (kind === "transit") {
+    ui.transitQuery = { from: d.from.trim(), to: d.to.trim() };
+    render();
+    return;
+  }
+  if (kind === "visitdate") {
+    ui.visitDay = d.date;
+    render();
+    return;
+  }
+  if (kind === "search") {
+    if (ui.page === "saved") {
+      ui.savedQuery = d.query.trim();
+      render();
+      return;
+    }
+    ui.query = d.query.trim();
+    ui.searchResults = [];
+    ui.lookupState = "";
+    ++liveLookup;
+    render();
+    if (ui.page === "explore" && ui.query) findLive();
+    return;
+  }
+  if (kind === "delay") {
+    ui.delay = Number(d.minutes);
+    render();
+    return;
+  }
+  if (kind === "filter") {
+    ui.country = d.country;
+    ui.age = d.age;
+    render();
+    return;
+  }
+  if (kind === "trip") {
+    if (d.arrival > d.departure) {
+      notify(
+        t(
+          "출국일을 입국일 이후로 선택하세요.",
+          "Departure must be on or after arrival.",
+        ),
+      );
+      return;
+    }
+    Object.assign(state.trip, d, { limit: Number(d.limit) });
+    finish("home");
+    return;
+  }
+  if (kind === "item") {
+    const old = getItem(state.itinerary, ui.edit);
+    const place = old?.place || ui.place;
+    if (directory[place]) {
+      const hours = hoursFor(place, d.date);
+      const [hour, minute] = d.time.split(":").map(Number);
+      const arrival = hour * 60 + minute;
+      if (
+        hours.closed ||
+        arrival < hours.start ||
+        arrival >= hours.end ||
+        (hours.last !== null && arrival > hours.last)
+      ) {
+        notify(
+          hours.closed
+            ? t("휴관", "Closed today")
+            : t("입장 마감", "Last entry") +
+                " · " +
+                asClock(hours.last ?? hours.end),
+        );
+        return;
+      }
+    }
+    if (
+      (place === "museum" &&
+        (d.date < "2026-11-27" ||
+          d.date > "2027-04-18" ||
+          d.date === "2026-12-07")) ||
+      (place === "lee" && (d.date < "2026-11-26" || d.date > "2027-02-28"))
+    ) {
+      notify(t("특별전 휴관", "Exhibition closed"));
+      return;
+    }
+    if (
+      old?.locked &&
+      d.locked === "yes" &&
+      (old.time !== d.time || old.date !== d.date)
+    ) {
+      notify(
+        t(
+          "시간을 바꾸려면 예약 고정을 먼저 해제하세요.",
+          "Unlock the reservation before moving its time.",
+        ),
+      );
+      return;
+    }
+    upsert("itinerary", {
+      ...d,
+      place: old?.place || ui.place,
+      name: d.name.trim(),
+      locked: d.locked === "yes",
+      cost: Number(d.cost),
+    });
+    finish("plan");
+    return;
+  }
+  if (kind === "expense") {
+    if (
+      !ui.edit &&
+      state.expenses.some(
+        (e) =>
+          e.name === d.name && e.cost === Number(d.cost) && e.item === d.item,
+      )
+    ) {
+      confirmChange(
+        t("같은 내역이 이미 있어요", "Matching expense found"),
+        t(
+          "별도 결제라면 한 건 더 저장하세요.",
+          "Confirm only if this is a separate payment.",
+        ),
+        () => {
+          upsert("expenses", { ...d, cost: Number(d.cost) });
+          ui.receipt = null;
+          finish("wallet");
+        },
+      );
+      return;
+    }
+    upsert("expenses", { ...d, cost: Number(d.cost) });
+    ui.receipt = null;
+    finish("wallet");
+    return;
+  }
+  if (kind === "review") {
+    upsert("reviews", { ...d, stars: Number(d.stars) });
+    finish("community");
+    return;
+  }
+  if (kind === "menu") {
+    state.lastMenu = { original: d.original, translation: d.translation };
+    persist();
+    ui.menuText = d.original;
+    ui.menuTranslation = d.translation;
+    ui.customPhrase = d.original + " 하나 주세요.";
+    route("showcard", { n: 1, order: 1 });
+    return;
+  }
+  if (kind === "depart") {
+    Object.assign(state, {
+      departTarget: d.target,
+      travelMinutes: Number(d.minutes),
+      extraMinutes: Number(d.buffer),
+    });
+    finish(null);
+    return;
+  }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-action]");
+  if (!b) return;
+  const id = b.dataset.action;
+  if (id === "sendAsk" || id === "voice" || id.startsWith("offer:")) return;
+  dispatch(id);
+});
+document.addEventListener("submit", (e) => {
+  if (e.target.matches("form[data-form]")) {
+    e.preventDefault();
+    if (e.target.dataset.turn) submitTurn(e.target);
+    else submitForm(e.target);
+  }
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id === "photo" && e.target.files[0]) {
+    if (ui.photo) URL.revokeObjectURL(ui.photo);
+    ui.photo = URL.createObjectURL(e.target.files[0]);
+    render();
+  }
+});
+window.addEventListener("hashchange", readRoute);
+window.addEventListener("DOMContentLoaded", () =>
+  loadLanguage(state.lang)
+    .catch(() => {
+      state.lang = "en";
+    })
+    .then(readRoute),
+);
