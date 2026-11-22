@@ -290,8 +290,20 @@ function openTools() {
 }
 function composer() {
   const label = t("마중에게 메시지", "Message Majung");
+  const shortcuts =
+    ui.page === "home"
+      ? '<nav class="ma-shortcuts" aria-label="' +
+        esc(t("여행 도구", "Travel tools")) +
+        '">' +
+        ["explore", "transit", "weather", "scan"]
+          .map((key) => linkPage(key, "ma-shortcut"))
+          .join("") +
+        "</nav>"
+      : "";
   return (
-    '<div class="ma-compose-wrap"><form id="askForm" class="ma-composer">' +
+    '<div class="ma-compose-wrap">' +
+    shortcuts +
+    '<form id="askForm" class="ma-composer">' +
     glyphButton("all", t("여행 도구", "Travel tools"), "plus", "ma-plus") +
     '<textarea rows="1" maxlength="800" name="request" aria-label="' +
     esc(label) +
