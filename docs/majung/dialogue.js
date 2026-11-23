@@ -444,7 +444,8 @@ function threadView() {
             "</div>"
           : '<article class="ma-assistant-msg"><div class="ma-speaker">' +
             orb("tiny") +
-            '<b>Majung</b></div><div class="ma-answer">' +
+            wordmark +
+            '</div><div class="ma-answer">' +
             renderReply(row) +
             "</div></article>",
       )
@@ -464,17 +465,14 @@ function localPage(key) {
   return actionReply("go/" + key, "", pair(pages[key]), pages[key][2]);
 }
 const airportReply = () => {
-  const time = state.departTarget.split(":").map(Number);
-  const minutes =
-    time[0] * 60 + time[1] - state.travelMinutes - state.extraMinutes;
-  const clock = asClock((minutes + 1440) % 1440);
+  const departure = airportDeparture();
   return {
     ...localPage("depart"),
     text:
       t("출발 권장 시각", "Recommended departure") +
       " · " +
-      clock +
-      (minutes < 0 ? " · " + t("전날", "Previous day") : "") +
+      departure.time +
+      (departure.previousDay ? " · " + t("전날", "Previous day") : "") +
       "\n" +
       t("공항 도착 목표", "Target arrival") +
       " " +
@@ -1002,11 +1000,7 @@ document.addEventListener("click", (e) => {
     dispatch("speak");
   }
   if (action === "showmenu" && findTurn(key)?.kind === "menu") {
-    const row = findTurn(key);
-    ui.menuTranslation = row.translation;
-    ui.menuText = row.original;
-    ui.customPhrase = row.original;
-    route("showcard", { n: 1 });
+    route("showcard", { n: 1, menu: key });
   }
   if (action === "cancel") {
     const r = findTurn(key);
@@ -1051,6 +1045,10 @@ document.addEventListener("change", async (e) => {
     ui.scan = mode;
     if (ui.photo) URL.revokeObjectURL(ui.photo);
     ui.photo = URL.createObjectURL(file);
+    if (mode === "menu") {
+      ui.menuText = "";
+      ui.menuTranslation = "";
+    }
     route("scan");
     return;
   }

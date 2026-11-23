@@ -192,7 +192,7 @@ localePacks["no"] = {
   "Language settings": "Språkinnstillingene",
   "Larger text": "Bruk større tekst",
   "Last entry": "Siste inngang",
-  "Leave your hotel at": "La hotellet ditt være på",
+  "Leave your hotel at": "Avreise fra overnattingsstedet",
   "Listening…": "Lytting...",
   "Live weather": "Lev vær",
   "Local LLM connected": "Lokal LLM tilkoblet",
@@ -497,5 +497,9 @@ localePacks["no"] = {
   "pm": "PM",
   "Next fixed booking": "Neste reservasjon",
   "Here are your planned stops in order.": "Her er planlagte stopp i orden.",
-  "Here are places in Seoul that open on your travel date.": "Her er steder i Seoul som åpner på reisedatoen din."
+  "Here are places in Seoul that open on your travel date.": "Her er steder i Seoul som åpner på reisedatoen din.",
+  "Next stop": "Neste stopp",
+  "Add hotel": "Legg til overnatting",
+  "Try example": "Prøv et eksempel",
+  "Google Maps": "Google Maps"
 };

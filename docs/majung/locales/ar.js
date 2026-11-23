@@ -192,7 +192,7 @@ localePacks["ar"] = {
   "Language settings": "إعدادات اللغة",
   "Larger text": "استخدام النص الكبير",
   "Last entry": "آخر دخول",
-  "Leave your hotel at": "اترك فندقك في",
+  "Leave your hotel at": "وقت مغادرة مكان الإقامة",
   "Listening…": "الاستماع...",
   "Live weather": "الطقس الحي",
   "Local LLM connected": "LLM المحلي متصلة",
@@ -497,5 +497,9 @@ localePacks["ar"] = {
   "pm": "PM",
   "Next fixed booking": "الحجز المؤكد التالي",
   "Here are your planned stops in order.": "إليك مواقفك المخطط لها في ترتيب.",
-  "Here are places in Seoul that open on your travel date.": "إليك الأماكن في سيوف التي تفتح عند موعد السفر الخاص بك."
+  "Here are places in Seoul that open on your travel date.": "إليك الأماكن في سيوف التي تفتح عند موعد السفر الخاص بك.",
+  "Next stop": "المحطة التالية",
+  "Add hotel": "إضافة مكان الإقامة",
+  "Try example": "تجربة مثال",
+  "Google Maps": "خرائط Google"
 };

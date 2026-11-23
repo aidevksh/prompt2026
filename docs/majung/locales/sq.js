@@ -192,7 +192,7 @@ localePacks["sq"] = {
   "Language settings": "Gjuhë të vendosura",
   "Larger text": "Përdorni tekst më të madh",
   "Last entry": "hyrje e fundit",
-  "Leave your hotel at": "Lëreni hotelin tuaj të",
+  "Leave your hotel at": "Ora e nisjes nga hoteli",
   "Listening…": "Dëgjimi...",
   "Live weather": "Jetojnë motet",
   "Local LLM connected": "LLM të lidhura",
@@ -497,5 +497,9 @@ localePacks["sq"] = {
   "pm": "PM",
   "Next fixed booking": "Rezervimi i radhës",
   "Here are your planned stops in order.": "Ja që janë parimet tuaja të planifikuara në rend.",
-  "Here are places in Seoul that open on your travel date.": "Këtu janë vendet në Seul që hapen në datën tuaj të udhëtimit."
+  "Here are places in Seoul that open on your travel date.": "Këtu janë vendet në Seul që hapen në datën tuaj të udhëtimit.",
+  "Next stop": "Ndalesa e radhës",
+  "Add hotel": "Shto hotelin",
+  "Try example": "Provo një shembull",
+  "Google Maps": "Google Maps"
 };

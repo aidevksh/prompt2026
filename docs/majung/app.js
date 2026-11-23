@@ -89,16 +89,29 @@ function readRoute() {
     ? params.get("place")
     : "";
   if (ui.page === "place" && !ui.place) ui.place = "palace";
-  if (ui.page === "showcard")
+  if (ui.page === "scan" && ["menu", "receipt"].includes(params.get("mode")))
+    ui.scan = params.get("mode");
+  if (ui.page === "showcard") {
     ui.phrase = Math.min(
       expressions.length - 1,
       Math.max(0, Number(params.get("n")) || 0),
     );
+    const order = params.get("order") === "1";
+    const menu = order ? state.lastMenu : findTurn(params.get("menu"));
+    ui.customPhrase = "";
+    if (menu?.original && (order || menu.kind === "menu")) {
+      ui.menuText = menu.original;
+      ui.menuTranslation = menu.translation || "";
+      ui.customPhrase = order ? menu.original + " 하나 주세요." : menu.original;
+    }
+  }
   if (ui.page !== "scan" && ui.photo) {
     URL.revokeObjectURL(ui.photo);
     ui.photo = "";
   }
   render(true);
+  if (ui.page === "trip" && params.get("focus") === "hotel")
+    shell.querySelector('form[data-form="trip"] [name="hotel"]')?.focus();
   if (ui.page === "community" && location.protocol !== "file:")
     refreshReviews();
   if (ui.page === "weather" && !forecast && !weatherPending) refreshWeather();
@@ -165,6 +178,17 @@ function success(key, msg) {
 }
 function dispatch(id, onComplete) {
   const [action, key, sub] = id.split("/");
+  if (action === "hotel") {
+    route("trip", { focus: "hotel" });
+    return;
+  }
+  if (action === "samplemenu") {
+    ui.menuText = "비빔밥";
+    ui.menuTranslation = t("비빔밥", "Mixed rice bowl");
+    render();
+    shell.querySelector('form[data-form="menu"] [name="original"]')?.focus();
+    return;
+  }
   if (action === "go") {
     if (!Object.hasOwn(pages, key)) return;
     if (["entry", "expense", "review"].includes(key)) ui.receipt = null;
@@ -341,8 +365,12 @@ function dispatch(id, onComplete) {
     route(action, { id: key });
     return;
   }
-  if (action === "mode" || action === "scan") {
-    ui[action] = action === "mode" ? Number(key) : key;
+  if (action === "scan" && ["menu", "receipt"].includes(key)) {
+    route("scan", { mode: key });
+    return;
+  }
+  if (action === "mode") {
+    ui.mode = Number(key);
     render();
     return;
   }
@@ -608,7 +636,6 @@ function submitForm(f) {
     persist();
     ui.menuText = d.original;
     ui.menuTranslation = d.translation;
-    ui.customPhrase = d.original + " 하나 주세요.";
     route("showcard", { n: 1, order: 1 });
     return;
   }
@@ -640,6 +667,10 @@ document.addEventListener("change", (e) => {
   if (e.target.id === "photo" && e.target.files[0]) {
     if (ui.photo) URL.revokeObjectURL(ui.photo);
     ui.photo = URL.createObjectURL(e.target.files[0]);
+    if (ui.scan === "menu") {
+      ui.menuText = "";
+      ui.menuTranslation = "";
+    }
     render();
   }
 });

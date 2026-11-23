@@ -192,7 +192,7 @@ localePacks["lv"] = {
   "Language settings": "Valodas iestatījumi",
   "Larger text": "Izmantojiet lielāku tekstu",
   "Last entry": "Pēdējais ieejas",
-  "Leave your hotel at": "Atstājiet savu viesnīcu",
+  "Leave your hotel at": "Izbraukšana no viesnīcas",
   "Listening…": "Klausoties...",
   "Live weather": "Dzīvo laika apstākļi",
   "Local LLM connected": "Vietējais LLM savienots",
@@ -497,5 +497,9 @@ localePacks["lv"] = {
   "pm": "PM",
   "Next fixed booking": "Nākamā rezervācija",
   "Here are your planned stops in order.": "Šeit ir jūsu plānotās pārtraukumi kārtībā.",
-  "Here are places in Seoul that open on your travel date.": "Šeit ir vietas Seulā, kas atvērtas jūsu ceļojuma datumā."
+  "Here are places in Seoul that open on your travel date.": "Šeit ir vietas Seulā, kas atvērtas jūsu ceļojuma datumā.",
+  "Next stop": "Nākamā pietura",
+  "Add hotel": "Pievienot viesnīcu",
+  "Try example": "Izmēģināt piemēru",
+  "Google Maps": "Google Maps"
 };

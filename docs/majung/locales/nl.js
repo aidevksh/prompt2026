@@ -192,7 +192,7 @@ localePacks["nl"] = {
   "Language settings": "Taalinstellingen",
   "Larger text": "Gebruik grotere tekst",
   "Last entry": "Laatste entry",
-  "Leave your hotel at": "Laat je hotel in",
+  "Leave your hotel at": "Vertrek bij je verblijf",
   "Listening…": "luisteren...",
   "Live weather": "Levend weer",
   "Local LLM connected": "Locale LLM verbonden",
@@ -497,5 +497,9 @@ localePacks["nl"] = {
   "pm": "PM",
   "Next fixed booking": "Volgende reservering",
   "Here are your planned stops in order.": "Hier zijn uw geplande stops in orde.",
-  "Here are places in Seoul that open on your travel date.": "Hier zijn plaatsen in Seoul die op uw reisdatum open zijn."
+  "Here are places in Seoul that open on your travel date.": "Hier zijn plaatsen in Seoul die op uw reisdatum open zijn.",
+  "Next stop": "Volgende stop",
+  "Add hotel": "Verblijf toevoegen",
+  "Try example": "Probeer een voorbeeld",
+  "Google Maps": "Google Maps"
 };

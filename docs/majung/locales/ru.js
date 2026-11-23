@@ -192,7 +192,7 @@ localePacks["ru"] = {
   "Language settings": "Языковые настройки",
   "Larger text": "Используйте большее текстовое",
   "Last entry": "Последний вход",
-  "Leave your hotel at": "Оставьте свой отель в",
+  "Leave your hotel at": "Время выезда из отеля",
   "Listening…": "Слушать...",
   "Live weather": "Жизнь погода",
   "Local LLM connected": "Местный LLM связан",
@@ -497,5 +497,9 @@ localePacks["ru"] = {
   "pm": "ПМ",
   "Next fixed booking": "Ближайшее бронирование",
   "Here are your planned stops in order.": "Вот ваши запланированные остановки в порядке.",
-  "Here are places in Seoul that open on your travel date.": "Вот места в Сеуле, которые открыты на ваш дату поездки."
+  "Here are places in Seoul that open on your travel date.": "Вот места в Сеуле, которые открыты на ваш дату поездки.",
+  "Next stop": "Следующая остановка",
+  "Add hotel": "Добавить отель",
+  "Try example": "Попробовать пример",
+  "Google Maps": "Google Карты"
 };

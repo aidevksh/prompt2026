@@ -192,7 +192,7 @@ localePacks["ro"] = {
   "Language settings": "Limbă setare",
   "Larger text": "Folosește textul mai mare",
   "Last entry": "Ultima intrare",
-  "Leave your hotel at": "Lăsați hotelul la",
+  "Leave your hotel at": "Plecare de la cazare",
   "Listening…": "Ascultarea...",
   "Live weather": "Vremea în viață",
   "Local LLM connected": "LLM local conectat",
@@ -497,5 +497,9 @@ localePacks["ro"] = {
   "pm": "PM",
   "Next fixed booking": "Următoarea rezervare",
   "Here are your planned stops in order.": "Iată stațiile planificate în ordine.",
-  "Here are places in Seoul that open on your travel date.": "Iată locurile din Seoul care se deschid la data de călătorie."
+  "Here are places in Seoul that open on your travel date.": "Iată locurile din Seoul care se deschid la data de călătorie.",
+  "Next stop": "Următoarea oprire",
+  "Add hotel": "Adaugă cazarea",
+  "Try example": "Încearcă un exemplu",
+  "Google Maps": "Google Maps"
 };

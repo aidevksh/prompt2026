@@ -192,7 +192,7 @@ localePacks["th"] = {
   "Language settings": "ภาษาตั้งค่า",
   "Larger text": "ใช้ข้อความที่ใหญ่",
   "Last entry": "การเข้าสู่ระบบล่าสุด",
-  "Leave your hotel at": "ให้โรงแรมของคุณ",
+  "Leave your hotel at": "เวลาออกจากที่พัก",
   "Listening…": "การฟัง...",
   "Live weather": "สภาพอากาศสด",
   "Local LLM connected": "ภายใน LLM ที่เชื่อมต่อ",
@@ -497,5 +497,9 @@ localePacks["th"] = {
   "pm": "PM",
   "Next fixed booking": "การจองถัดไป",
   "Here are your planned stops in order.": "นี่คือการหยุดของคุณวางแผนในลําดับ",
-  "Here are places in Seoul that open on your travel date.": "นี่คือสถานที่ในเซาเลลที่เปิดเมื่อวันที่เดินทางของคุณ"
+  "Here are places in Seoul that open on your travel date.": "นี่คือสถานที่ในเซาเลลที่เปิดเมื่อวันที่เดินทางของคุณ",
+  "Next stop": "จุดหมายถัดไป",
+  "Add hotel": "เพิ่มที่พัก",
+  "Try example": "ลองใช้ตัวอย่าง",
+  "Google Maps": "Google Maps"
 };

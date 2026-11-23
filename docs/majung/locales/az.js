@@ -192,7 +192,7 @@ localePacks["az"] = {
   "Language settings": "Dil ayarları",
   "Larger text": "Daha çox texti",
   "Last entry": "Son giriş",
-  "Leave your hotel at": "Otelinizə qayıtmaq",
+  "Leave your hotel at": "Oteldən çıxış vaxtı",
   "Listening…": "Qısaq...",
   "Live weather": "Live İtraf",
   "Local LLM connected": "Yerel LLM-in bağlı",
@@ -497,5 +497,9 @@ localePacks["az"] = {
   "pm": "Qəzaq",
   "Next fixed booking": "Növbəti rezervasiya",
   "Here are your planned stops in order.": "Burada planlı duruşlarınız var.",
-  "Here are places in Seoul that open on your travel date.": "Burada Seoul-da yolculuğunuzda açılan yerlər var."
+  "Here are places in Seoul that open on your travel date.": "Burada Seoul-da yolculuğunuzda açılan yerlər var.",
+  "Next stop": "Növbəti dayanacaq",
+  "Add hotel": "Otel əlavə et",
+  "Try example": "Nümunəni sına",
+  "Google Maps": "Google Maps"
 };

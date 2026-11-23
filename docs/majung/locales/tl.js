@@ -192,7 +192,7 @@ localePacks["tl"] = {
   "Language settings": "Mga Settings ng Lingkaran",
   "Larger text": "Mga tekstong mas mahusay",
   "Last entry": "ang last entry",
-  "Leave your hotel at": "Tingnan ang iyong hotel sa",
+  "Leave your hotel at": "Oras ng pag-alis sa hotel",
   "Listening…": "ang mga dumating...",
   "Live weather": "Mga oras sa Live",
   "Local LLM connected": "Mga lokasyon ng LLM",
@@ -497,5 +497,9 @@ localePacks["tl"] = {
   "pm": "Mga PM",
   "Next fixed booking": "Susunod na reserbasyon",
   "Here are your planned stops in order.": "Ito ang mga plano ng iyong mga stops sa order.",
-  "Here are places in Seoul that open on your travel date.": "Ito ay ang mga lugar sa Seoul na nag-aalok sa iyong araw ng pag-aalok."
+  "Here are places in Seoul that open on your travel date.": "Ito ay ang mga lugar sa Seoul na nag-aalok sa iyong araw ng pag-aalok.",
+  "Next stop": "Susunod na pupuntahan",
+  "Add hotel": "Magdagdag ng hotel",
+  "Try example": "Subukan ang halimbawa",
+  "Google Maps": "Google Maps"
 };

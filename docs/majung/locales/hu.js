@@ -192,7 +192,7 @@ localePacks["hu"] = {
   "Language settings": "Nyelv beállítások",
   "Larger text": "Nagyabb szöveg használata",
   "Last entry": "Utolsó bejárat",
-  "Leave your hotel at": "A szállodát a",
+  "Leave your hotel at": "Indulás a szállásról",
   "Listening…": "Hallgatás...",
   "Live weather": "Élő időjárás",
   "Local LLM connected": "Helyi LLM kapcsolódó",
@@ -497,5 +497,9 @@ localePacks["hu"] = {
   "pm": "PM",
   "Next fixed booking": "Következő foglalás",
   "Here are your planned stops in order.": "Íme a tervezett megállók rendben.",
-  "Here are places in Seoul that open on your travel date.": "Íme a helyek Székesfehérváron, amelyek megnyílik az utazási dátumot."
+  "Here are places in Seoul that open on your travel date.": "Íme a helyek Székesfehérváron, amelyek megnyílik az utazási dátumot.",
+  "Next stop": "Következő állomás",
+  "Add hotel": "Szállás hozzáadása",
+  "Try example": "Példa kipróbálása",
+  "Google Maps": "Google Maps"
 };

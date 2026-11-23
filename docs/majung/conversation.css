@@ -49,14 +49,31 @@ body {
   background: transparent;
   border: 0;
 }
-.ma-brand b {
-  font:
-    670 1.53rem/1.1 -apple-system,
-    BlinkMacSystemFont,
-    Inter,
-    "Segoe UI",
-    sans-serif;
-  letter-spacing: -0.07em;
+.ma-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.38em;
+  white-space: nowrap;
+}
+.ma-wordmark b {
+  font-weight: 740;
+  line-height: 1.05;
+  letter-spacing: -0.065em;
+}
+.ma-wordmark > span {
+  color: var(--muted);
+  font-weight: 580;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+.ma-brand .ma-wordmark b {
+  font-size: 1.52rem;
+}
+.ma-brand .ma-wordmark > span {
+  font-size: 1rem;
+}
+.ma-speaker .ma-wordmark > span {
+  font-size: 0.9em;
 }
 .ma-app-label {
   font-size: 0.88rem;
@@ -147,21 +164,91 @@ body {
   margin: 0;
   text-wrap: balance;
 }
-.ma-next {
+.ma-journey {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(8px, 1.6vw, 22px);
+  padding: 9px clamp(12px, 3vw, 44px);
+  background: #f8f7fb;
+  border-block-end: 1px solid var(--line);
+}
+.ma-phase,
+.ma-journey-action,
+.ma-journey > a {
   border: 0;
-  border-radius: 12px;
   background: transparent;
-  color: var(--muted);
-  font-size: 0.9rem;
-  font-weight: 500;
-  line-height: 1.5;
+  font-size: 0.87rem;
+  line-height: 1.3;
+}
+.ma-phase {
   padding: 4px 8px;
+  gap: 8px;
+  border-radius: 10px;
+  color: var(--accent);
 }
-.ma-next:hover {
-  background: #f3f1f9;
+.ma-phase i {
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  margin-top: -3px;
+  flex: none;
 }
-.ma-next svg {
-  width: 16px;
+.ma-moment {
+  min-width: 0;
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: clamp(8px, 1.4vw, 20px);
+}
+.ma-moment small {
+  font-size: 0.77rem;
+}
+.ma-moment b {
+  display: block;
+  font-size: 0.98rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.ma-journey-action,
+.ma-journey > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 16em;
+  padding: 5px 9px;
+  color: var(--accent);
+  font-weight: 640;
+}
+.ma-journey-action svg {
+  width: 17px;
+}
+.ma-journey > a {
+  background: var(--wash);
+  border-radius: 12px;
+  text-decoration: none;
+}
+.ma-phase:hover,
+.ma-journey-action:hover {
+  background: var(--wash);
+}
+.ma-scroll[data-page="home"] {
+  scroll-padding-block-start: 5.5rem;
+}
+.ma-menu-input {
+  margin-block: 10px;
+}
+.ma-menu-input summary {
+  min-height: 44px;
+  padding: 9px 4px;
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 600;
 }
 /* A single glass bead identifies the assistant at welcome, toolbar and message sizes. */
 .ma-orb {
@@ -897,8 +984,33 @@ dialog[data-kind="inspector"] section {
   .ma-brand {
     gap: 7px;
   }
-  .ma-brand b {
-    font-size: 1.33rem;
+  .ma-brand .ma-wordmark {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+  }
+  .ma-brand .ma-wordmark b {
+    font-size: 1.22rem;
+  }
+  .ma-brand .ma-wordmark > span {
+    font-size: 0.75rem;
+  }
+  .ma-journey {
+    gap: 7px;
+    padding: 6px 10px;
+    grid-template-columns: fit-content(26%) minmax(0, 1fr) fit-content(32%);
+  }
+  .ma-journey-action,
+  .ma-journey > a {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .ma-phase {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .ma-moment b {
+    font-size: 0.9rem;
   }
   .ma-toolbar {
     gap: 2px;
@@ -940,7 +1052,38 @@ dialog[data-kind="inspector"] section {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
   }
 }
+@media (max-width: 350px) {
+  .ma-journey {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 8px;
+  }
+  .ma-phase {
+    justify-self: start;
+    grid-area: 1 / 1;
+  }
+  .ma-journey-action,
+  .ma-journey > a {
+    grid-area: 1 / 2;
+    max-inline-size: 9rem;
+  }
+  .ma-moment {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    padding: 0 8px 3px;
+    border: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 7px;
+  }
+}
 @media (max-height: 560px) {
+  .ma-journey {
+    position: static;
+  }
+  .ma-scroll[data-page="home"] {
+    scroll-padding-block-start: 0;
+  }
   .ma-orb.big {
     --size: 54px;
   }

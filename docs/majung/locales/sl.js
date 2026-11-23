@@ -192,7 +192,7 @@ localePacks["sl"] = {
   "Language settings": "Jezikovne nastavitve",
   "Larger text": "Uporabite večji tekst",
   "Last entry": "Zadnji vnos",
-  "Leave your hotel at": "Odstranite svoj hotel na",
+  "Leave your hotel at": "Odhod iz nastanitve",
   "Listening…": "Poslušanje ...",
   "Live weather": "Življenje vremenske",
   "Local LLM connected": "Lokalni LLM povezani",
@@ -497,5 +497,9 @@ localePacks["sl"] = {
   "pm": "PM",
   "Next fixed booking": "Naslednja rezervacija",
   "Here are your planned stops in order.": "Tukaj so vaši načrtovani stopi v redu.",
-  "Here are places in Seoul that open on your travel date.": "Tukaj so kraji v Seulu, ki se odprejo na vašem potovalnem datumu."
+  "Here are places in Seoul that open on your travel date.": "Tukaj so kraji v Seulu, ki se odprejo na vašem potovalnem datumu.",
+  "Next stop": "Naslednji postanek",
+  "Add hotel": "Dodaj nastanitev",
+  "Try example": "Preizkusi primer",
+  "Google Maps": "Google Maps"
 };

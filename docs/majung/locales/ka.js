@@ -192,7 +192,7 @@ localePacks["ka"] = {
   "Language settings": "იურიდიული განცხადებები",
   "Larger text": "მეტი ტექნოლოგიური ტექნოლოგიები",
   "Last entry": "Last entry წერილი",
-  "Leave your hotel at": "შინაგან საქმეთა სამინისტრო - საგარეო საქმეთა სამინისტრო - საგარეო საქმეთა სამინისტრო -",
+  "Leave your hotel at": "სასტუმროდან გასვლის დრო",
   "Listening…": "სურათები...",
   "Live weather": "Live სათამაშო",
   "Local LLM connected": "LLM-ის საშუალება",
@@ -497,5 +497,9 @@ localePacks["ka"] = {
   "pm": "PM",
   "Next fixed booking": "შემდეგი ჯავშანი",
   "Here are your planned stops in order.": "აქ არის თქვენი საინტერესო მოწყობილობები.",
-  "Here are places in Seoul that open on your travel date.": "აქ არის სატვირთო სატვირთო სატვირთო სატვირთო სატვირთო სატვირთო სატვირ"
+  "Here are places in Seoul that open on your travel date.": "აქ არის სატვირთო სატვირთო სატვირთო სატვირთო სატვირთო სატვირთო სატვირ",
+  "Next stop": "შემდეგი გაჩერება",
+  "Add hotel": "სასტუმროს დამატება",
+  "Try example": "მაგალითის ნახვა",
+  "Google Maps": "Google Maps"
 };

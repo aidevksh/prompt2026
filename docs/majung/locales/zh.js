@@ -192,7 +192,7 @@ localePacks["zh"] = {
   "Language settings": "语言设置",
   "Larger text": "使用更大的文本",
   "Last entry": "最晚入场",
-  "Leave your hotel at": "让您的酒店",
+  "Leave your hotel at": "从住处出发的时间",
   "Listening…": "听...",
   "Live weather": "生活天气",
   "Local LLM connected": "地方 LLM 连接",
@@ -497,5 +497,9 @@ localePacks["zh"] = {
   "pm": "⁇",
   "Next fixed booking": "下一项预约",
   "Here are your planned stops in order.": "这里是您的计划停车场。",
-  "Here are places in Seoul that open on your travel date.": "这里是您在旅行日期开放的塞乌尔的景点。"
+  "Here are places in Seoul that open on your travel date.": "这里是您在旅行日期开放的塞乌尔的景点。",
+  "Next stop": "下一项行程",
+  "Add hotel": "添加住宿",
+  "Try example": "试用示例",
+  "Google Maps": "Google 地图"
 };

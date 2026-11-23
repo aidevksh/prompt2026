@@ -192,7 +192,7 @@ localePacks["fr"] = {
   "Language settings": "Les paramètres de langue",
   "Larger text": "Utiliser un texte plus grand",
   "Last entry": "Dernière entrée",
-  "Leave your hotel at": "Laissez votre hôtel à",
+  "Leave your hotel at": "Départ de l’hébergement",
   "Listening…": "Écouter...",
   "Live weather": "Météo Live",
   "Local LLM connected": "LLM local connecté",
@@ -497,5 +497,9 @@ localePacks["fr"] = {
   "pm": "PM",
   "Next fixed booking": "Prochaine réservation",
   "Here are your planned stops in order.": "Voici vos arrêts en ordre.",
-  "Here are places in Seoul that open on your travel date.": "Voici les endroits à Seoul qui sont ouverts sur votre date de voyage."
+  "Here are places in Seoul that open on your travel date.": "Voici les endroits à Seoul qui sont ouverts sur votre date de voyage.",
+  "Next stop": "Prochaine étape",
+  "Add hotel": "Ajouter un hébergement",
+  "Try example": "Essayer un exemple",
+  "Google Maps": "Google Maps"
 };

@@ -192,7 +192,7 @@ localePacks["cs"] = {
   "Language settings": "Jazykové nastavení",
   "Larger text": "Použijte větší text",
   "Last entry": "Poslední vstup",
-  "Leave your hotel at": "Zanechte si hotel na",
+  "Leave your hotel at": "Odchod z hotelu",
   "Listening…": "Poslech...",
   "Live weather": "Živá počasí",
   "Local LLM connected": "Místní LLM připojené",
@@ -497,5 +497,9 @@ localePacks["cs"] = {
   "pm": "PM",
   "Next fixed booking": "Další rezervace",
   "Here are your planned stops in order.": "Zde jsou vaše plánované zastávky v pořádku.",
-  "Here are places in Seoul that open on your travel date.": "Zde jsou místa v Seulu, které se otevřou na váš datum cesty."
+  "Here are places in Seoul that open on your travel date.": "Zde jsou místa v Seulu, které se otevřou na váš datum cesty.",
+  "Next stop": "Další zastávka",
+  "Add hotel": "Přidat hotel",
+  "Try example": "Vyzkoušet příklad",
+  "Google Maps": "Google Maps"
 };

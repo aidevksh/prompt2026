@@ -192,7 +192,7 @@ localePacks["bg"] = {
   "Language settings": "Езикови настройки",
   "Larger text": "Използвайте по-голям текст",
   "Last entry": "Последен вход",
-  "Leave your hotel at": "Оставяйте хотела си в",
+  "Leave your hotel at": "Час за тръгване от хотела",
   "Listening…": "Слушането...",
   "Live weather": "Живо време",
   "Local LLM connected": "Местни LLM свързани",
@@ -497,5 +497,9 @@ localePacks["bg"] = {
   "pm": "ПМ",
   "Next fixed booking": "Следваща резервация",
   "Here are your planned stops in order.": "Ето и планираните ви спирки в ред.",
-  "Here are places in Seoul that open on your travel date.": "Ето някои места в София, които са отворени на вашата дата на пътуване."
+  "Here are places in Seoul that open on your travel date.": "Ето някои места в София, които са отворени на вашата дата на пътуване.",
+  "Next stop": "Следваща спирка",
+  "Add hotel": "Добави хотел",
+  "Try example": "Виж пример",
+  "Google Maps": "Google Maps"
 };

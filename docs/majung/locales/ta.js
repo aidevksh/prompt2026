@@ -192,7 +192,7 @@ localePacks["ta"] = {
   "Language settings": "Language அமைப்பு",
   "Larger text": "பெரிய எழுத்து",
   "Last entry": "இறுதி entrance",
-  "Leave your hotel at": "உங்கள் ஹோட்டல் நிறுத்த",
+  "Leave your hotel at": "தங்குமிடத்திலிருந்து புறப்படும் நேரம்",
   "Listening…": "கேட்பது...",
   "Live weather": "வானிலை நேர",
   "Local LLM connected": "உள்ளூர் LLM இணைக்கப்பட்டது",
@@ -497,5 +497,9 @@ localePacks["ta"] = {
   "pm": "PM",
   "Next fixed booking": "அடுத்த முன்பதிவு",
   "Here are your planned stops in order.": "இதோ உங்கள் திட்டமிடப்பட்ட நிறுத்தங்கள்.",
-  "Here are places in Seoul that open on your travel date.": "இந்தோ இத்தாலியன் ஆப்பிரேட் பாஸ்தா -Indo Italian Alfredo Pasta"
+  "Here are places in Seoul that open on your travel date.": "இந்தோ இத்தாலியன் ஆப்பிரேட் பாஸ்தா -Indo Italian Alfredo Pasta",
+  "Next stop": "அடுத்த இடம்",
+  "Add hotel": "தங்குமிடம் சேர்க்கவும்",
+  "Try example": "எடுத்துக்காட்டை முயலுங்கள்",
+  "Google Maps": "Google Maps"
 };

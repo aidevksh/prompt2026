@@ -192,7 +192,7 @@ localePacks["et"] = {
   "Language settings": "Keele seadistused",
   "Larger text": "Kasutage suuremat teksti",
   "Last entry": "Viimane sissejuhatus",
-  "Leave your hotel at": "Jäta oma hotell",
+  "Leave your hotel at": "Majutuskohast väljumine",
   "Listening…": "Kuulamine ...",
   "Live weather": "Live ilm",
   "Local LLM connected": "Kohalik LLM ühendatud",
@@ -497,5 +497,9 @@ localePacks["et"] = {
   "pm": "PM",
   "Next fixed booking": "Järgmine broneering",
   "Here are your planned stops in order.": "Siin on teie kavandatud peatused järjest.",
-  "Here are places in Seoul that open on your travel date.": "Siin on kohtad Seul, mis avatakse teie reisi kuupäeval."
+  "Here are places in Seoul that open on your travel date.": "Siin on kohtad Seul, mis avatakse teie reisi kuupäeval.",
+  "Next stop": "Järgmine peatus",
+  "Add hotel": "Lisa majutuskoht",
+  "Try example": "Proovi näidet",
+  "Google Maps": "Google Maps"
 };

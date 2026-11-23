@@ -192,7 +192,7 @@ localePacks["el"] = {
   "Language settings": "Γλώσσες ρυθμίσεις",
   "Larger text": "Χρησιμοποιήστε μεγαλύτερο κείμενο",
   "Last entry": "Τελευταία Εισαγωγή",
-  "Leave your hotel at": "Αφήστε το ξενοδοχείο σας",
+  "Leave your hotel at": "Ώρα αναχώρησης από το ξενοδοχείο",
   "Listening…": "Ακούγοντας...",
   "Live weather": "Ζωντανό καιρό",
   "Local LLM connected": "Τοπικό LLM συνδεδεμένο",
@@ -497,5 +497,9 @@ localePacks["el"] = {
   "pm": "ΠΜ",
   "Next fixed booking": "Επόμενη κράτηση",
   "Here are your planned stops in order.": "Εδώ είναι οι προγραμματισμένες στάσεις σας σε σειρά.",
-  "Here are places in Seoul that open on your travel date.": "Εδώ είναι οι θέσεις στη Σόιλ που ανοίγουν κατά την ημερομηνία ταξιδιού σας."
+  "Here are places in Seoul that open on your travel date.": "Εδώ είναι οι θέσεις στη Σόιλ που ανοίγουν κατά την ημερομηνία ταξιδιού σας.",
+  "Next stop": "Επόμενη στάση",
+  "Add hotel": "Προσθήκη ξενοδοχείου",
+  "Try example": "Δοκιμή παραδείγματος",
+  "Google Maps": "Google Maps"
 };

@@ -192,7 +192,7 @@ localePacks["ca"] = {
   "Language settings": "Llenguatge de les ajudes",
   "Larger text": "Utilitzar text més gran",
   "Last entry": "Última entrada",
-  "Leave your hotel at": "Deixeu el vostre hotel a",
+  "Leave your hotel at": "Hora de sortida de l’hotel",
   "Listening…": "Escoltar...",
   "Live weather": "El temps viu",
   "Local LLM connected": "LLM Local connectat",
@@ -497,5 +497,9 @@ localePacks["ca"] = {
   "pm": "PM",
   "Next fixed booking": "Propera reserva",
   "Here are your planned stops in order.": "Aquí teniu les vostres parades previstes en ordre.",
-  "Here are places in Seoul that open on your travel date.": "Aquí hi ha llocs a Catalunya que s'obre en la seva data de viatge."
+  "Here are places in Seoul that open on your travel date.": "Aquí hi ha llocs a Catalunya que s'obre en la seva data de viatge.",
+  "Next stop": "Propera parada",
+  "Add hotel": "Afegeix un hotel",
+  "Try example": "Prova un exemple",
+  "Google Maps": "Google Maps"
 };

@@ -192,7 +192,7 @@ localePacks["sw"] = {
   "Language settings": "Mabadiliko ya lugha",
   "Larger text": "Kuendesha maandishi ya kubwa",
   "Last entry": "Mwisho wa kuingia",
-  "Leave your hotel at": "Kuacha hoteli yako kwa",
+  "Leave your hotel at": "Muda wa kuondoka hotelini",
   "Listening…": "Kuwasikiliza...",
   "Live weather": "Hali ya hewa ya kuishi",
   "Local LLM connected": "Mji wa ndani ya LLM",
@@ -497,5 +497,9 @@ localePacks["sw"] = {
   "pm": "Mji wa PM",
   "Next fixed booking": "Nafasi niliyoweka inayofuata",
   "Here are your planned stops in order.": "Hapa ni mipango yako ya kuacha katika usimamizi.",
-  "Here are places in Seoul that open on your travel date.": "Hapa ni maeneo ya Seoul ambayo inapatikana kwa tarehe yako ya safari."
+  "Here are places in Seoul that open on your travel date.": "Hapa ni maeneo ya Seoul ambayo inapatikana kwa tarehe yako ya safari.",
+  "Next stop": "Kituo kinachofuata",
+  "Add hotel": "Ongeza hoteli",
+  "Try example": "Jaribu mfano",
+  "Google Maps": "Google Maps"
 };

@@ -192,7 +192,7 @@ localePacks["ja"] = {
   "Language settings": "言語設定",
   "Larger text": "より大きなテキストを使う",
   "Last entry": "最終入場",
-  "Leave your hotel at": "あなたのホテルを残す",
+  "Leave your hotel at": "宿泊先を出る時刻",
   "Listening…": "聴く...",
   "Live weather": "ライブ天気",
   "Local LLM connected": "地元のLLM関連",
@@ -497,5 +497,9 @@ localePacks["ja"] = {
   "pm": "PM",
   "Next fixed booking": "次の予約",
   "Here are your planned stops in order.": "こちらは予定されている停留所です。",
-  "Here are places in Seoul that open on your travel date.": "こちらは、旅行の日付で開かれるセウルにある場所です。"
+  "Here are places in Seoul that open on your travel date.": "こちらは、旅行の日付で開かれるセウルにある場所です。",
+  "Next stop": "次の予定",
+  "Add hotel": "宿泊先を登録",
+  "Try example": "例を試す",
+  "Google Maps": "Google マップ"
 };

@@ -192,7 +192,7 @@ localePacks["id"] = {
   "Language settings": "Settings Bahasa",
   "Larger text": "Gunakan teks yang lebih besar",
   "Last entry": "Kemasukan terakhir",
-  "Leave your hotel at": "Tinggalkan Hotel Anda di",
+  "Leave your hotel at": "Waktu berangkat dari penginapan",
   "Listening…": "Mendengarkan...",
   "Live weather": "cuaca hidup",
   "Local LLM connected": "LLM yang Terhubung",
@@ -497,5 +497,9 @@ localePacks["id"] = {
   "pm": "PM",
   "Next fixed booking": "Reservasi berikutnya",
   "Here are your planned stops in order.": "Berikut ini adalah perhentian yang dirancang.",
-  "Here are places in Seoul that open on your travel date.": "Berikut adalah tempat-tempat di Seoul yang terbuka pada tanggal perjalanan Anda."
+  "Here are places in Seoul that open on your travel date.": "Berikut adalah tempat-tempat di Seoul yang terbuka pada tanggal perjalanan Anda.",
+  "Next stop": "Tujuan berikutnya",
+  "Add hotel": "Tambah penginapan",
+  "Try example": "Coba contoh",
+  "Google Maps": "Google Maps"
 };

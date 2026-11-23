@@ -192,7 +192,7 @@ localePacks["vi"] = {
   "Language settings": "Ngôn ngữ thiết lập",
   "Larger text": "Sử dụng văn bản lớn hơn",
   "Last entry": "entry cuối cùng",
-  "Leave your hotel at": "Hãy để khách sạn của bạn ở",
+  "Leave your hotel at": "Giờ rời chỗ ở",
   "Listening…": "Nghe...",
   "Live weather": "Thời tiết Live",
   "Local LLM connected": "LLM địa phương liên kết",
@@ -497,5 +497,9 @@ localePacks["vi"] = {
   "pm": "PM",
   "Next fixed booking": "Lịch đặt chỗ tiếp theo",
   "Here are your planned stops in order.": "Đây là các điểm dừng dự kiến của bạn theo thứ tự.",
-  "Here are places in Seoul that open on your travel date.": "Đây là những nơi ở Seoul mà mở cửa vào ngày du lịch của bạn."
+  "Here are places in Seoul that open on your travel date.": "Đây là những nơi ở Seoul mà mở cửa vào ngày du lịch của bạn.",
+  "Next stop": "Điểm dừng tiếp theo",
+  "Add hotel": "Thêm chỗ ở",
+  "Try example": "Thử ví dụ",
+  "Google Maps": "Google Maps"
 };

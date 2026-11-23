@@ -192,7 +192,7 @@ localePacks["ml"] = {
   "Language settings": "ഭാഷകളിൽ",
   "Larger text": "കൂടുതൽ Text ഉപയോഗിക്കുക",
   "Last entry": "അവസാനത്തെ entry",
-  "Leave your hotel at": "നിങ്ങളുടെ ഹോട്ടലുകൾ നിങ്ങൾക്ക്",
+  "Leave your hotel at": "ഹോട്ടലിൽ നിന്ന് പുറപ്പെടേണ്ട സമയം",
   "Listening…": "കേള് ക്കാന്...",
   "Live weather": "Live കാലം",
   "Local LLM connected": "ലെബോം ലിമിറ്റഡ്",
@@ -497,5 +497,9 @@ localePacks["ml"] = {
   "pm": "PM",
   "Next fixed booking": "അടുത്ത ബുക്കിങ്",
   "Here are your planned stops in order.": "ഇവിടെ നിങ്ങളുടെ പദ്ധതികൾ നിങ്ങൾക്ക് നിർത്തി.",
-  "Here are places in Seoul that open on your travel date.": "ഇവിടെ നിങ്ങളുടെ യാത്ര ദിവസത്തിൽ തുറന്ന സെൽബർയിലെ സ്ഥലങ്ങൾ ഉണ്ട്."
+  "Here are places in Seoul that open on your travel date.": "ഇവിടെ നിങ്ങളുടെ യാത്ര ദിവസത്തിൽ തുറന്ന സെൽബർയിലെ സ്ഥലങ്ങൾ ഉണ്ട്.",
+  "Next stop": "അടുത്ത ലക്ഷ്യസ്ഥാനം",
+  "Add hotel": "ഹോട്ടൽ ചേർക്കുക",
+  "Try example": "ഉദാഹരണം നോക്കൂ",
+  "Google Maps": "Google Maps"
 };

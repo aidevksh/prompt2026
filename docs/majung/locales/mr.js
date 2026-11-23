@@ -192,7 +192,7 @@ localePacks["mr"] = {
   "Language settings": "भाषा परिस्थिती",
   "Larger text": "अधिक पाठ वापरणे",
   "Last entry": "अंतिम प्रवेश",
-  "Leave your hotel at": "तुमच्या हॉटेलला जा.",
+  "Leave your hotel at": "हॉटेलमधून निघण्याची वेळ",
   "Listening…": "ऐकून...",
   "Live weather": "Live वायुमंडळा",
   "Local LLM connected": "स्थानिक LLM संबंधित",
@@ -497,5 +497,9 @@ localePacks["mr"] = {
   "pm": "PM",
   "Next fixed booking": "पुढील निश्चित बुकिंग",
   "Here are your planned stops in order.": "इथे तुमच्या योजनाच्या स्थितीचे नियोजन आहे.",
-  "Here are places in Seoul that open on your travel date.": "यामध्ये सॅलिंगमध्ये स्थान आहेत जे तुमच्या यात्राच्या तारीखला खुले आहेत."
+  "Here are places in Seoul that open on your travel date.": "यामध्ये सॅलिंगमध्ये स्थान आहेत जे तुमच्या यात्राच्या तारीखला खुले आहेत.",
+  "Next stop": "पुढचा थांबा",
+  "Add hotel": "हॉटेल जोडा",
+  "Try example": "उदाहरण वापरून पाहा",
+  "Google Maps": "Google Maps"
 };

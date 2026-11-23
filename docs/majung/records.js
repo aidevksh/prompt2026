@@ -120,12 +120,6 @@ function scan() {
             esc(ui.photo) +
             '">'
           : "") +
-        note(
-          t(
-            "예시 결과를 써 보거나 사진을 보며 직접 입력하세요. 사진은 기기에만 표시됩니다.",
-            "Try the sample result or transcribe your photo. The photo stays on this device.",
-          ),
-        ) +
         (ui.photo && (modelReady || nativeOCR)
           ? button(
               "readimage",
@@ -135,25 +129,32 @@ function scan() {
             )
           : "") +
         (menu
-          ? form(
+          ? '<details class="ma-menu-input"' +
+            (ui.menuText || ui.photo ? " open" : "") +
+            "><summary>" +
+            t("직접 입력", "Enter manually") +
+            "</summary>" +
+            form(
               "menu",
               field(
                 "original",
                 t("메뉴 원문", "Original menu item"),
                 "text",
-                ui.menuText || "비빔밥",
+                ui.menuText,
                 "required",
               ) +
                 field(
                   "translation",
                   t("내 언어로 기록", "In my language"),
                   "text",
-                  ui.menuTranslation ||
-                    (ui.photo ? "" : t("비빔밥", "Mixed rice bowl")),
-                  "required",
+                  ui.menuTranslation,
                 ),
               t("주문 카드 보기", "Show order card"),
-            )
+            ) +
+            "</details>" +
+            (!ui.photo && !ui.menuText
+              ? button("samplemenu", t("예시 사용", "Try example"), "chip")
+              : "")
           : button(
               "receipt/sample",
               t(
@@ -203,6 +204,14 @@ function showcard() {
       (!ui.customPhrase ? "<p>" + esc(p[4]) + "</p>" : "") +
       '</div><div class="actions">' +
       button("speak", t("한국어 듣기", "Play Korean"), "primary", "sound") +
+      (ui.customPhrase
+        ? button(
+            "scan/receipt",
+            t("영수증 읽기", "Read a receipt"),
+            "chip",
+            "scan",
+          )
+        : "") +
       linkPage("phrases", "chip") +
       "</div>",
   );
@@ -423,15 +432,18 @@ function review() {
         : ""),
   );
 }
-function depart() {
+function airportDeparture() {
   const [h, m] = state.departTarget.split(":").map(Number);
   const n = h * 60 + m - state.travelMinutes - state.extraMinutes;
-  const time = new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString().slice(11, 16);
+  return { time: asClock((n + 1440) % 1440), previousDay: n < 0 };
+}
+function depart() {
+  const departure = airportDeparture();
   return panel(
     t("숙소 출발 시각", "Leave your hotel at"),
     '<strong class="number">' +
-      (n < 0 ? t("전날 ", "Previous day ") : "") +
-      time +
+      (departure.previousDay ? t("전날 ", "Previous day ") : "") +
+      departure.time +
       "</strong><p>" +
       t(
         "공항 도착 목표에서 이동과 짐 찾는 시간을 뺀 결과예요.",

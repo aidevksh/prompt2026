@@ -192,7 +192,7 @@ localePacks["lt"] = {
   "Language settings": "Kalbos nustatymai",
   "Larger text": "Naudokite didesnį tekstą",
   "Last entry": "Paskutinis įėjimas",
-  "Leave your hotel at": "Palikite savo viešbutį",
+  "Leave your hotel at": "Išvykimas iš viešbučio",
   "Listening…": "Klausymas...",
   "Live weather": "Gyvoji oras",
   "Local LLM connected": "Vietos LLM susiję",
@@ -497,5 +497,9 @@ localePacks["lt"] = {
   "pm": "PM",
   "Next fixed booking": "Kita rezervacija",
   "Here are your planned stops in order.": "Štai jūsų planuojamos sustojimo tvarkos.",
-  "Here are places in Seoul that open on your travel date.": "Štai vietų Seule, kurios atsidaro jūsų kelionės datą."
+  "Here are places in Seoul that open on your travel date.": "Štai vietų Seule, kurios atsidaro jūsų kelionės datą.",
+  "Next stop": "Kita stotelė",
+  "Add hotel": "Pridėti viešbutį",
+  "Try example": "Išbandyti pavyzdį",
+  "Google Maps": "Google Maps"
 };

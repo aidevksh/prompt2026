@@ -37,6 +37,8 @@ function glyphButton(action, label, glyph, cls = "") {
 }
 const orb = (cls = "") =>
   '<span class="ma-orb ' + cls + '" aria-hidden="true"><i></i><b></b></span>';
+const wordmark =
+  '<span class="ma-wordmark" dir="ltr"><b lang="ko">마중</b> <span lang="en">Majung</span></span>';
 const starterData = {
   day: ["calendar", "내 일정을 요약해 줘", "Brief me on my itinerary"],
   indoor: ["art", "실내에서 갈 만한 곳 찾아줘", "Find a museum to visit"],
@@ -83,37 +85,100 @@ function prompts(keys = starterKeys()) {
   );
 }
 function intro() {
-  const booking =
-    state.stage < 4 && ordered().find((i) => i.locked && i.date >= localDate());
-  const context = booking
-    ? '<button class="ma-next" data-action="edit/' +
-      esc(booking.id) +
-      '">' +
-      icon("clock") +
-      "<span>" +
-      esc(t("다음 고정 예약", "Next fixed booking")) +
-      " · " +
-      esc(
-        dateLabel(booking.date) + " " + booking.time + " " + nameOf(booking),
-      ) +
-      "</span></button>"
-    : "<p>" +
-      t(
-        "한국 여행을 함께하는 AI 비서, 마중이에요.",
-        "I’m Majung, your AI travel assistant in Korea.",
-      ) +
-      "</p>";
   return (
     '<section class="ma-welcome">' +
     orb("big") +
     "<h1>" +
     t("무엇을 도와드릴까요?", "How can I help?") +
     "</h1>" +
-    context +
     prompts() +
     "</section>"
   );
 }
+function mapDirections(destination) {
+  const url =
+    "https://www.google.com/maps/dir/?" +
+    new URLSearchParams({ api: "1", destination, travelmode: "transit" });
+  return external("journey-directions", url, t("Google 지도", "Google Maps"));
+}
+function journeyContext() {
+  const phase = state.stage;
+  let label, detail, action;
+  if (phase === 0) {
+    label = tripTitle();
+    detail = tripDates();
+    action = linkPage("trip", "ma-journey-action");
+  } else if (phase === 1) {
+    label = t("숙소", "Hotel");
+    detail = state.trip.hotel || t("주소 미입력", "Address not entered");
+    action = state.trip.hotel
+      ? mapDirections(state.trip.hotel)
+      : button(
+          "hotel",
+          t("숙소 입력", "Add hotel"),
+          "ma-journey-action",
+          "plus",
+        );
+  } else if (phase === 2) {
+    const now = koreaClock();
+    const upcoming = ordered().find(
+      (i) =>
+        i.date >= state.trip.arrival &&
+        i.date <= state.trip.departure &&
+        (i.date > now.date || (i.date === now.date && i.time >= now.time)),
+    );
+    label = upcoming
+      ? [
+          upcoming.locked
+            ? t("다음 고정 예약", "Next fixed booking")
+            : t("다음 일정", "Next stop"),
+          dateLabel(upcoming.date),
+        ].join(" · ")
+      : pair(pages.plan);
+    detail = upcoming ? upcoming.time + "  " + nameOf(upcoming) : tripDates();
+    const coords = upcoming && places[upcoming.place]?.[4];
+    action = coords
+      ? mapDirections(coords)
+      : linkPage("plan", "ma-journey-action");
+  } else if (phase === 3) {
+    label = t("숙소 출발 시각", "Leave your hotel at");
+    const departure = airportDeparture();
+    detail =
+      (departure.previousDay ? t("전날 ", "Previous day ") : "") +
+      departure.time;
+    action = linkPage("depart", "ma-journey-action");
+  } else {
+    label = t("기록한 지출", "Recorded spending");
+    detail = money(sum(state.expenses));
+    action = linkPage("journal", "ma-journey-action");
+  }
+  return (
+    '<button class="ma-phase" data-action="stages" aria-haspopup="dialog">' +
+    esc(pair(stageNames[phase])) +
+    '<i aria-hidden="true"></i></button><div class="ma-moment"><small>' +
+    esc(label) +
+    "</small><b>" +
+    esc(detail) +
+    "</b></div>" +
+    action
+  );
+}
+function refreshJourneyClock() {
+  const bar = shell.querySelector(".ma-journey");
+  if (!bar || state.stage !== 2 || document.hidden) return;
+  const content = journeyContext();
+  if (bar.innerHTML === content) return;
+  const focusIndex = [...bar.querySelectorAll("button, a")].indexOf(
+    document.activeElement,
+  );
+  bar.innerHTML = content;
+  if (focusIndex >= 0)
+    bar
+      .querySelectorAll("button, a")
+      [focusIndex]?.focus({ preventScroll: true });
+}
+window.setInterval(refreshJourneyClock, 60000);
+document.addEventListener("visibilitychange", refreshJourneyClock);
 function inspectorHeading(label, action, glyph = "arrow") {
   return (
     '<div class="ma-section-heading"><h3>' +
@@ -335,7 +400,7 @@ function drawWorkspace(focus, activeCommand) {
   const inputFocus = document.activeElement?.name === "request",
     caret = inputFocus ? document.activeElement.selectionStart : 0;
   const title = chat ? label : pair(pages[ui.page]);
-  document.title = title + " · Majung";
+  document.title = title + " · 마중 Majung";
   const content = chat
     ? screens.home()
     : '<div class="task-body"><div class="ma-task-title">' +
@@ -349,11 +414,12 @@ function drawWorkspace(focus, activeCommand) {
     '<div class="ma-window' +
     (studio.inspector ? "" : " hide-inspector") +
     '"><header class="ma-top">' +
-    '<button class="ma-brand" data-action="go/home" aria-label="' +
-    t("마중 홈", "Majung home") +
-    '">' +
+    '<button class="ma-brand" data-action="go/home">' +
     orb("micro") +
-    '<b lang="en">Majung</b></button><span class="ma-top-divider"></span><span class="ma-app-label">' +
+    wordmark +
+    '<span class="ma-sr">' +
+    esc(label) +
+    '</span></button><span class="ma-top-divider"></span><span class="ma-app-label">' +
     esc(t("여행 비서", "Travel assistant")) +
     '</span><div class="ma-toolbar">' +
     button("chat/trip", myTrip, "ma-trip-toggle", "case") +
@@ -366,6 +432,7 @@ function drawWorkspace(focus, activeCommand) {
     '" data-page="' +
     esc(ui.page) +
     '">' +
+    (chat ? '<div class="ma-journey">' + journeyContext() + "</div>" : "") +
     content +
     "</div>" +
     composer() +
@@ -377,7 +444,7 @@ function drawWorkspace(focus, activeCommand) {
     inspectorContent() +
     "</aside></div>";
   const scroll = shell.querySelector(".ma-scroll");
-  if (chat && (studio.follow || prevPage !== ui.page))
+  if (chat && turns().length && (studio.follow || prevPage !== ui.page))
     scroll.scrollTop = scroll.scrollHeight;
   else if (prevPage === ui.page) scroll.scrollTop = scrollY;
   shell.querySelector(".ma-inspector").scrollTop = sideY;

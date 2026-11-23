@@ -192,7 +192,7 @@ localePacks["fa"] = {
   "Language settings": "تنظیمات زبان",
   "Larger text": "متن بزرگتر استفاده کنید",
   "Last entry": "آخرین ورودی",
-  "Leave your hotel at": "هتل خود را در",
+  "Leave your hotel at": "زمان حرکت از هتل",
   "Listening…": "گوش دادن...",
   "Live weather": "آب و هوا زنده",
   "Local LLM connected": "LLM محلی مرتبط",
@@ -497,5 +497,9 @@ localePacks["fa"] = {
   "pm": "PM",
   "Next fixed booking": "رزرو قطعی بعدی",
   "Here are your planned stops in order.": "در اینجا ایستگاه های برنامه ریزی شده شما در نظم هستند.",
-  "Here are places in Seoul that open on your travel date.": "در اینجا مکان هایی در تهران هستند که در تاریخ سفر شما باز می شوند."
+  "Here are places in Seoul that open on your travel date.": "در اینجا مکان هایی در تهران هستند که در تاریخ سفر شما باز می شوند.",
+  "Next stop": "مقصد بعدی",
+  "Add hotel": "افزودن هتل",
+  "Try example": "امتحان کردن نمونه",
+  "Google Maps": "Google Maps"
 };

@@ -192,7 +192,7 @@ localePacks["gu"] = {
   "Language settings": "કાયદામાં કાયદા",
   "Larger text": "અત્યાર સુધીમાં વધુ Text",
   "Last entry": "Last entry અર્જુન",
-  "Leave your hotel at": "Home » Hotel » આઈપીએલ પર",
+  "Leave your hotel at": "હોટેલથી નીકળવાનો સમય",
   "Listening…": "કઈ રીતે...",
   "Live weather": "Live એરપોર્ટ",
   "Local LLM connected": "LLM પર આધારિત",
@@ -497,5 +497,9 @@ localePacks["gu"] = {
   "pm": "PM",
   "Next fixed booking": "આગલું નિશ્ચિત બુકિંગ",
   "Here are your planned stops in order.": "- આથી તમારા માટે કાયદામાં જનતાની અસર થશે.",
-  "Here are places in Seoul that open on your travel date.": "આમાં જનતાના અંદાજમાં આવેલા એક દિવસમાં શેરોએ પોતાના પિતાને બચાવવા માટે એક દિવસની પ્રજા કરી"
+  "Here are places in Seoul that open on your travel date.": "આમાં જનતાના અંદાજમાં આવેલા એક દિવસમાં શેરોએ પોતાના પિતાને બચાવવા માટે એક દિવસની પ્રજા કરી",
+  "Next stop": "આગળનું સ્થળ",
+  "Add hotel": "હોટેલ ઉમેરો",
+  "Try example": "ઉદાહરણ અજમાવો",
+  "Google Maps": "Google Maps"
 };
