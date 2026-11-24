@@ -303,3 +303,29 @@ test("항공편이 세 시인지 묻기만 하면 저장한 귀국 시각을 유
     assert.match(journey.html(), /19:50/);
   }
 });
+
+test("탑승권 시각을 말하면 호텔 출발 시각과 구분해 그날 귀국편에 써요", () => {
+  const cases = [
+    ["내일 숙소에서 20:05에 출발해 김포공항으로 가.", "귀국편은 ", "야.", " 또는 "],
+    ["Tomorrow I leave my hotel at 20:05 for Gimpo Airport.", "My flight departs at ", ".", " or "],
+    ["ホテルを20:05に出ます。明日、金浦空港から帰国します。", "飛行機は", "に出発します。", "か"],
+    ["我20:05从酒店出发，明天从金浦机场回国。", "航班", "起飞。", "或"],
+  ];
+  for (const [route, flight, suffix, either] of cases) {
+    const trip = { departure: "2026-12-02", departureTime: "19:50" };
+    const journey = transfer(trip);
+    journey.ask(route);
+    const savedClock = () => trip.datedJourneyChoices["2026-11-25"].seoul.departure.clock;
+    assert.equal(savedClock(), undefined);
+    for (const unknown of ["00:35" + either + "01:35", "00:35 UTC", "24:35", "00:75"]) {
+      journey.ask(route + " " + flight + unknown + suffix);
+      assert.equal(savedClock(), undefined, unknown);
+    }
+    for (const clock of ["00:35", "09:10", "23:59"]) {
+      journey.ask(route + " " + flight + clock + suffix);
+      assert.equal(savedClock(), clock);
+    }
+    assert.equal(trip.departure, "2026-12-02");
+    assert.equal(trip.departureTime, "19:50");
+  }
+});
