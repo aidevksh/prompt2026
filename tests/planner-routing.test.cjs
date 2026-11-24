@@ -53,6 +53,17 @@ test("도시 이름이 붙은 시청 약속을 그 도시에 남겨요", () => {
   }
 });
 
+test("광안리 예약이 있는 날에는 제주 관람을 끼워 넣지 않아요", () => {
+  for (const name of ["광안리해수욕장 예약", "Dinner at Gwangalli Beach", "広安里の予約", "广安里晚餐"]) {
+    const anchors = [{ date, name, time: "14:00", locked: true }];
+    assert.ok(preview("busan", "09:00", { anchors }).stops.length);
+    const jeju = preview("jeju", "09:00", { anchors });
+    assert.equal(jeju.stops.length, 0);
+    assert.match(jeju.reason, /도시 간 이동/);
+    assert.ok(preview("jeju", "09:00", { anchors, dates: ["2026-11-25"] }).stops.length);
+  }
+});
+
 test("당일 입국·귀국이면 공항 카드에서 바꾼 두 시각 사이에만 방문해요", () => {
   for (const city of ["seoul", "busan", "jeju"]) {
     const legs = { arrival: { clock: "08:00" }, departure: { clock: "19:00" } };
@@ -126,4 +137,34 @@ test("정기 휴관일에는 부산과 제주의 박물관을 건너뛰어요", 
     assert.equal(preview(city, "09:00", { dates: [monday], now: { date: monday, time: "09:00" } }, id).stops.length, 0);
   }
   assert.equal(app.plannerHours("jejuMuseum", date).last, 17 * 60 + 30);
+});
+
+test("덕수궁 야경은 관람 중 비가 오면 다음 마른 시간에 시작해요", () => {
+  const forecast = { closedIds: places.filter(id => id !== "deok"), sample: false,
+    rainSource: "forecast", weatherDate: date, rain: false, rainByHour: { "19:00": true, "20:00": false } };
+  const night = { interests: ["view"], conditions: forecast };
+  assert.deepEqual(Array.from(preview("seoul", "13:30", night).stops, s => [s.time, s.end]), [["20:00", "20:50"]]);
+  forecast.rainByHour["20:00"] = true;
+  assert.equal(preview("seoul", "13:30", night).stops.length, 0);
+  forecast.rainByHour["19:00"] = false;
+  // A visit ending exactly at 20:00 finishes before the 20:00–21:00 wet interval.
+  assert.equal(preview("seoul", "18:30", { conditions: forecast }).stops[0]?.end, "20:00");
+  assert.equal(preview("seoul", "18:35", { conditions: forecast }).stops.length, 0);
+  forecast.rain = true;
+  forecast.rainByHour = { "13:00": true, "19:00": false, "20:00": null };
+  assert.equal(preview("seoul", "13:30", night).stops[0]?.time, "19:30");
+});
+
+test("서울 예보와 당일 비 제보는 해당 도시와 날짜에만 써요", () => {
+  const forecast = { closedIds: [], sample: false, rainSource: "forecast", weatherDate: date,
+    rain: true, rainByHour: { "19:00": true, "20:00": true } };
+  const options = { interests: ["view"], conditions: forecast };
+  assert.ok(preview("busan", "13:30", options).stops.some(s => s.id === "busanBeach"));
+  assert.ok(preview("seoul", "13:30", { ...options, dates: ["2026-11-25"] }).stops.some(s => s.id === "deok"));
+  for (const [rainSource, sample] of [["sample", true], ["reported", false], ["forecast", false]]) {
+    const conditions = { rainSource, sample, rain: true, closedIds: [] };
+    const day = preview("seoul", "13:30", { ...options, conditions });
+    assert.ok(day.stops.length);
+    assert.ok(day.stops.every(s => !["palace", "chang", "deok"].includes(s.id)));
+  }
 });
