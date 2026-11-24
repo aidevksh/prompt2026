@@ -566,3 +566,22 @@ test('홈에서 말한 내일 00:35 귀국편을 오늘 공항 이동 안내에 
   assert.equal(await trip.locator('[name=departure]').inputValue(), '2026-12-02');
   assert.equal(await trip.locator('[name=departureTime]').inputValue(), '19:50');
 });
+
+test('내일 새벽 두 시 비행기면 숙소에서 출발하고 귀국일 아침 관광을 비워요', async t => {
+  const page = await openApp(t, { locale: 'en-US', mobile: true, mobileViewport: { width: 375, height: 667 } });
+  await ask(page, 'My flight leaves tomorrow at 2 am. What time should I leave my hotel for the airport?', true);
+  const panel = page.locator('#planner-journey');
+  await panel.getByText(/2026-11-25.*02:00/).waitFor();
+  assert.equal(await panel.locator('h3').innerText(), 'Hotel → Select airport');
+  await page.locator('.planner-day').first().waitFor();
+  assert.equal(await page.locator('.planner-day li time').count(), 0);
+  await panel.locator('[data-choice=gmp]').tap();
+  assert.equal(await panel.locator('[data-external=journey-map]').count(), 0);
+  const hotel = panel.locator('[data-journey-hotel]');
+  await hotel.locator('input').fill('Seoul Station Hotel');
+  await hotel.locator('[type=submit]').tap();
+  await page.reload();
+  const map = new URL(await panel.locator('[data-external=journey-map]').getAttribute('href'));
+  assert.equal(map.searchParams.get('origin'), 'Seoul Station Hotel');
+  assert.equal(map.searchParams.get('destination'), 'Gimpo International Airport');
+});
