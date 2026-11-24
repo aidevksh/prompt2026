@@ -116,6 +116,18 @@ function plannerAirportCity(airport = "") {
   return null;
 }
 
+function plannerFlight(trip, city, date, leg) {
+  const tripDate = trip[leg] === date;
+  const choices = tripDate ? trip.journeyChoices : trip.datedJourneyChoices?.[date];
+  const saved = choices?.[city]?.[leg];
+  if (!tripDate && !saved) return null;
+  const airport = plannerAirportCity(saved?.airport || (tripDate ? trip[leg + "Airport"] : ""));
+  const clock = plannerMinutes(saved?.clock) ?? (tripDate ? plannerMinutes(trip[leg + "Time"]) : null);
+  // On other dates the airport card can also contain just a hotel or transport preference.
+  if (!tripDate && (!airport || clock === null)) return null;
+  return { airport, clock, viaHotel: saved?.place === "hotel" };
+}
+
 function plannerDay(date, input, city) {
   const { trip, now } = input;
   const today = date === now.date;
@@ -131,54 +143,60 @@ function plannerDay(date, input, city) {
   }
   // Without flight times, show provisional afternoon/morning windows.
   const notes = [];
-  const journey = trip.journeyChoices?.[city];
-  for (const leg of ["arrival", "departure"]) {
-    const airportCity = plannerAirportCity(journey?.[leg]?.airport || trip[leg + "Airport"]);
-    if (trip[leg] === date && airportCity && airportCity !== city) {
-      day.reason = t("이날 공항과 방문할 도시가 달라요. 도시 간 이동 시간을 먼저 확인해 주세요.",
-        "The airport and the visit are in different cities. Check the transfer time first.");
-      return day;
-    }
+  const arrival = plannerFlight(trip, city, date, "arrival");
+  const departure = plannerFlight(trip, city, date, "departure");
+  if ([arrival, departure].some(flight => flight?.airport && flight.airport !== city)) {
+    day.reason = t("이날 공항과 방문할 도시가 달라요. 도시 간 이동 시간을 먼저 확인해 주세요.",
+      "The airport and the visit are in different cities. Check the transfer time first.");
+    return day;
   }
-  if (city !== "seoul") notes.push(t("지역 시연 예시 · 해당 도시 출발 가정 · 당일 운영 미확인",
-    "Regional demo · assumes a local start · same-day hours unverified"));
-  if (date === trip.arrival) {
-    const arrival = plannerMinutes(journey?.arrival?.clock) ?? plannerMinutes(trip.arrivalTime);
-    day.start = arrival === null ? 780 : Math.max(day.start, arrival + 120);
-    if (arrival === null) notes.push(t("도착 시각 미정 · 오후 가정", "Arrival time unknown · afternoon assumed"));
+  const localArrival = arrival?.airport === city ? arrival.clock : null;
+  if (city !== "seoul") {
+    notes.push(localArrival === null ? t("지역 시연 예시 · 해당 도시 출발 가정 · 당일 운영 미확인",
+      "Regional demo · assumes a local start · same-day hours unverified") :
+      t("지역 시연 예시 · 공항 도착 " + asClock(localArrival) + " 기준 · 당일 운영 미확인",
+        "Regional demo · saved airport arrival " + asClock(localArrival) + " · same-day hours unverified"));
   }
-  const departure = plannerMinutes(journey?.departure?.clock) ?? plannerMinutes(trip.departureTime);
+  if (arrival) {
+    day.start = arrival.clock === null ? 780 : Math.max(day.start, arrival.clock + 120);
+    if (arrival.clock === null) notes.push(t("도착 시각 미정 · 오후 가정", "Arrival time unknown · afternoon assumed"));
+  }
   const airportBuffer = 240;
-  const overnight = departure !== null && departure < airportBuffer &&
-    Date.parse(trip.departure) - Date.parse(date) === 86400000;
-  if (date === trip.departure || overnight) {
-    day.airportCutoff = departure === null ? 720 : departure - airportBuffer + (overnight ? 1440 : 0);
-    day.returnToHotel = journey?.departure?.place === "hotel" && !!trip.hotel;
+  const tomorrow = new Date(Date.parse(date) + 86400000).toJSON()?.slice(0, 10);
+  const next = plannerFlight(trip, city, tomorrow, "departure");
+  const overnight = !departure && next?.clock != null && next.clock < airportBuffer;
+  const flight = overnight ? next : departure;
+  if (flight) {
+    day.airportCutoff = flight.clock === null ? 720 : flight.clock - airportBuffer + (overnight ? 1440 : 0);
+    day.returnToHotel = flight.viaHotel && !!trip.hotel;
     if (day.returnToHotel && hotel && hotel.city !== city) {
       day.reason = t("귀국 전에 들를 숙소가 다른 도시에 있어요. 이동 시간을 먼저 확인해 주세요.",
         "The hotel stop before your flight is in another city. Check the transfer time first.");
       return day;
     }
-    if (departure === null) notes.push(t("출발 시각 미정 · 오전 가정", "Departure time unknown · morning assumed"));
+    if (flight.clock === null) notes.push(t("출발 시각 미정 · 오전 가정", "Departure time unknown · morning assumed"));
     if (overnight) notes.push(t(
-      "다음 날 " + asClock(departure) + " 비행기라 오늘 " + asClock(day.airportCutoff) + "부터 공항 이동·수속 시간을 비워요.",
-      "For tomorrow’s " + asClock(departure) + " flight, allow time for the airport from " + asClock(day.airportCutoff) + " tonight."));
+      "다음 날 " + asClock(flight.clock) + " 비행기라 오늘 " + asClock(day.airportCutoff) + "부터 공항 이동·수속 시간을 비워요.",
+      "For tomorrow’s " + asClock(flight.clock) + " flight, allow time for the airport from " + asClock(day.airportCutoff) + " tonight."));
   }
-  if (today) day.start = Math.max(day.start, plannerMinutes(now.time));
+  const clock = plannerMinutes(now.time);
+  if (today) day.start = Math.max(day.start, clock);
+  const arrivedHere = today && localArrival !== null && clock !== null && localArrival <= clock;
   day.note = notes.join(" · ");
   for (const anchor of input.anchors.filter((row) => row.date === date)) {
     const point = plannerLocation(anchor.place, anchor.name, city);
+    const start = plannerMinutes(anchor.time);
+    const explicitEnd = plannerMinutes(anchor.end);
     if (point && point.city !== city) {
+      if (arrivedHere && start !== null && explicitEnd !== null && explicitEnd > start && explicitEnd < localArrival) continue;
       day.reason = t("다른 지역에 저장된 일정이 있어 도시 간 이동 시간 확인이 필요해요.",
         "A saved activity is in another city. Check travel time between the cities.");
       return day;
     }
-    const start = plannerMinutes(anchor.time);
     if (start === null) {
       day.reason = t("저장 일정의 시각을 확인해 주세요.", "Check the time of the saved activity.");
       return day;
     }
-    const explicitEnd = plannerMinutes(anchor.end);
     const visit = (plannerRegional[anchor.place] || plannerVisits[anchor.place])?.minutes;
     // Open-ended bookings and unknown activities have no verified release time.
     const estimated = anchor.place === "seoulForestWalk" ? 60 : visit;
