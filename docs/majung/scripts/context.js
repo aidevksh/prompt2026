@@ -212,8 +212,9 @@ function travelContextPanel({ inDialog = false } = {}) {
           <h3>${esc(t("지금 쓰는 한국어", "Korean for right now"))}</h3>
           ${phrases.map((key) => {
             const [ko, ipa, en] = travelSay[key];
-            return `<button class="ma-context-phrase" type="button" data-action="travel-context/say/${key}" aria-label="${esc(t("한국어 듣기", "Play Korean") + " · " + ko + (state.lang === "ko" ? "" : " · " + en))}">
-              <i>${icon("sound")}</i><span><b lang="ko">${esc(ko)}</b><small lang="und" dir="ltr">${esc(ipa)}</small>${state.lang === "ko" ? "" : `<small>${esc(en)}</small>`}</span>
+            const meaning = state.lang === "ko" ? "" : t(ko, en);
+            return `<button class="ma-context-phrase" type="button" data-action="travel-context/say/${key}" aria-label="${esc(t("한국어 듣기", "Play Korean") + " · " + ko + (meaning ? " · " + meaning : ""))}">
+              <i>${icon("sound")}</i><span><b lang="ko">${esc(ko)}</b><small lang="und" dir="ltr">${esc(ipa)}</small>${meaning ? `<small>${esc(meaning)}</small>` : ""}</span>
             </button>`;
           }).join("")}
         </section>
