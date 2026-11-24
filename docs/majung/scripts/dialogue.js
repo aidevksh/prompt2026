@@ -1122,6 +1122,7 @@ function answerItinerary(q, pending) {
 }
 
 async function sendTravelRequest(q, starter, proposal) {
+  if (plannerJourney.blockStaleWrite(pair(pages.home))) return;
   if (!starter) {
     const arrival = plannerArrivalVisit(q);
     const params = arrival?.params || plannerChatRequest(q);
@@ -1306,6 +1307,10 @@ async function sendTravelRequest(q, starter, proposal) {
     );
   } finally {
     studio.busy = false;
+  }
+  if (plannerJourney.blockStaleWrite(pair(pages.home))) {
+    render();
+    return;
   }
   applyConversationReply(q, reply);
 }
