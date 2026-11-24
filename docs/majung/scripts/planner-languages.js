@@ -291,7 +291,12 @@ function plannerLanguageCanonical(q) {
   // English transfer requests already reach the native handler with airport names intact.
   // "ホテルは何時に出ればいい？" / "我几点从酒店出发？" asks for a leave time, not a transfer route.
   const leaveTime = /何時に(?:ホテルを)?(?:出|出発)|いつ(?:ホテルを)?出(?:れ|発)|几点(?:[^，,。？?]{0,8})?(?:出发|出發|出门|出門|走|离开|離開)|什么时候(?:[^，,。？?]{0,8})?(?:出发|出發|走|离开|離開)|什麼時候(?:[^，,。？?]{0,8})?(?:出發|走|離開)/.test(s);
-  const journey = /[\u3040-\u30ff\u3400-\u9fff]/.test(s) && !leaveTime ? plannerLanguageJourney(s) : null;
+  // "00:20に空港に着きたい。ホテルから空港まで50分" gives an airport arrival target and a travel time:
+  // that is a departure calculation, so the original words go on to the calculator and model.
+  const travelTime = /\d{1,3}\s*(?:分|分钟|分鐘)|\d{1,2}(?:\.\d)?\s*(?:時間|个?小[时時]|個小[时時])|[一两兩二三]?个?半\s*小[时時]|半小[时時]|一個半小時/.test(s);
+  const airportTarget = /(?:\d{1,2}:\d{2}|\d{1,2}\s*[時点點])[^。．.！!？?]{0,12}(?:空港|[机機][场場])|(?:空港|[机機][场場])[^。．.！!？?]{0,6}(?:\d{1,2}:\d{2}|\d{1,2}\s*[時点點])/.test(s);
+  const departureCalc = travelTime && airportTarget && /着|到/.test(s);
+  const journey = /[\u3040-\u30ff\u3400-\u9fff]/.test(s) && !leaveTime && !departureCalc ? plannerLanguageJourney(s) : null;
   if (journey) return journey;
 
   if (/^(?:私|僕|俺)?(?:は)?\s*今日(?:は|って)?\s*(?:何(?:を)?\s*(?:しよう(?:かな)?|する|したらいい|すればいい|しようか)|どこ(?:に|へ)?\s*行こう(?:かな)?)(?:か|かな)?$/.test(s) ||
