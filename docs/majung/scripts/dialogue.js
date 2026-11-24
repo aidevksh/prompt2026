@@ -1259,6 +1259,16 @@ function historyToHome() {
 }
 function runReply(row) {
   if (!row || row.done || row.cancelled) return;
+  if (row.action === "go/planner") {
+    const index = turns().findIndex(turn => turn.id === row.id);
+    const question = index > 0 ? turns().slice(0, index).reverse().find(turn => turn.role === "user")?.text : "";
+    const requested = typeof question === "string" && (plannerArrivalVisit(question)?.params || plannerRequest(question));
+    if (requested?.scope === "request") {
+      const city = plannerNamedCity(question);
+      route("planner", city ? { ...requested, city } : requested);
+      return;
+    }
+  }
   if (row.action.startsWith("delete/")) {
     dispatch(row.action, () => completeTurn(row.id));
     return;
