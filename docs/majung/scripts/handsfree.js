@@ -511,6 +511,17 @@ function handsFreeReply(q, ctx) {
   if (card) return card;
   const airport = spokenAirport(q);
   if (airport) return airport;
+  if (/휠체어/.test(q) && /식당|테이블/.test(q) && /턱\s*없|옮겨\s*앉/.test(q)) {
+    const intro = t("역에서 식당 테이블까지 턱 없이 갈 수 있는지 확인된 곳이 없어요. 예약 전에 식당에 이렇게 물어보세요.",
+      "I haven’t verified a step-free route from the station to a restaurant table. Ask the restaurant before booking.");
+    return { kind: "text", text: intro + "\n\n입구에 턱이나 계단이 있나요? 휠체어에 앉은 채로 테이블을 이용할 수 있나요?" };
+  }
+  if (/유모차/.test(q) && /계단|턱\s*없/.test(q) && /지하철|걸어|걷는|가는 길/.test(q)) {
+    const intro = t("계단 없는 보행 경로와 엘리베이터 운영 여부를 확인할 수 없어 어느 쪽이 편할지 판단하기 어려워요. 현장에서 이렇게 물어보세요.",
+      "I haven’t verified a step-free walking route or operating lifts to compare the options. Ask staff on site.");
+    const changingTable = /기저귀/.test(q) ? " 가까운 기저귀 교환대는 어디에 있나요?" : "";
+    return { kind: "text", text: intro + "\n\n유모차를 들지 않고 갈 수 있는 길이 있나요?" + changingTable };
+  }
   const tripRoutes = spokenTransit(q);
   if (tripRoutes) return tripRoutes;
   const setting = spokenSettings(q);
