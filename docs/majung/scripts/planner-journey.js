@@ -69,6 +69,16 @@ const plannerJourney = (() => {
     if (matches.length) return matches[0].place;
     return state.trip.hotel && /숙소|호텔|hotel|accommodation/i.test(text) ? "hotel" : "";
   }
+  function arrivalHotel(text) {
+    // Only take a name the traveler labels explicitly. Other descriptions can be entered on the card.
+    const match = text.match(/\b(?:my|our|the)\s+(?:hotel|accommodation)\b\s*(?:[,：:]\s*|(?:is\s+)?(?:called|named)\s+)["“]?([^,;!?：。\n”"]+)/i);
+    if (!match) return "";
+    const name = match[1].trim().replace(/\.$/, "").trim();
+    // Preserve abbreviations in names. Ask for the name on the card if another sentence follows.
+    if (/\.\s/.test(name.replace(/\b(?:St|Mt|No|Univ)\./gi, ""))) return "";
+    if (!name || name.length > 120 || /^(?:please|thanks?|can|could|would|how|when|where|which|if|near|next|by|in|at|on|after|before|and|but|not|I|we)\b/i.test(name)) return "";
+    return name;
+  }
   function flightClock(text, leg) {
     const times = text.matchAll(/(오전|오후|아침|저녁|밤)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})분)?/g);
     for (const match of times) {
@@ -167,6 +177,7 @@ const plannerJourney = (() => {
     const registered = mentionedAirports(trip[leg + "Airport"]);
     const airport = selection.airport ?? (registered.length === 1 && localAirports[cityId].includes(registered[0]) ? registered[0] : "");
     const options = placesFor(leg, cityId, trip.departure);
+    if (arrival && selection.namedHotel) options.namedHotel = selection.namedHotel;
     const preview = !arrival && previewOrigin(cityId, trip.departure);
     if (preview) options[preview.key] = preview.name;
     if (!arrival && selection.place?.startsWith("visit-")) {
@@ -176,6 +187,7 @@ const plannerJourney = (() => {
     const endpoint = Object.hasOwn(options, selection.place) ? selection.place :
       options.hotel ? "hotel" : options.stop ? "stop" : preview && preview.date === trip.departure ? preview.key : "";
     const place = options[endpoint];
+    const hotelEndpoint = endpoint === "hotel" || endpoint === "namedHotel";
     const airportName = airport && airports[airport] ? t(...airports[airport].slice(0, 2)) : "";
     const mode = selection.mode || (cityId === "seoul" ? "rail" : "taxi");
     const rail = mode === "rail";
@@ -204,27 +216,31 @@ const plannerJourney = (() => {
       detail = t("다른 지역의 공항입니다. 도시 간 이동 구간과 연결편을 확인하세요.", "This airport serves another region. Check the intercity leg and the onward connection.");
     } else if (airportName && place) {
       const seoulRail = cityId === "seoul" && ["icn", "gmp"].includes(airport);
-      if (rail && seoulRail) {
+      if (!hotelEndpoint && rail && seoulRail) {
         const hub = areas.seoul.hongdae[2].test(place) ? t("홍대입구역", "Hongik Univ. Station") : t("서울역", "Seoul Station");
         routeSteps = [airportLabel, t("공항철도 일반열차", "AREX all-stop train"), hub];
         if (place !== hub) routeSteps.push(place);
         detail = t("일반열차 시간표와 역에서 숙소·경유지까지의 이동을 확인하세요.", "Check the all-stop timetable and the connection between the station and your local stop.");
         link = external("journey-rail", "https://www.arex.or.kr/", t("공항철도 시간표", "AREX timetable"));
-      } else {
+      } else if (!hotelEndpoint) {
         routeSteps.splice(1, 0, transit[mode]);
         detail = rail ? t("이 구간의 철도 연결과 환승은 미확인입니다.", "Rail connections and transfers for this leg are unverified.") :
           t("택시 승차 위치와 예상 요금을 출발 전에 확인하세요.", "Check the pickup point and fare estimate before leaving.");
       }
       const from = arrival ? airportLabel : place, to = arrival ? place : airportLabel;
       const mapParams = new URLSearchParams({ api: "1", origin: from, destination: to, travelmode: rail ? "transit" : "driving" });
-      link += external("journey-map", "https://www.google.com/maps/dir/?" + mapParams, t("지도에서 구간 확인", "Check this leg on the map"));
+      const mapLabel = hotelEndpoint ? t("구글 지도에서 경로 확인", "Check route in Google Maps") : t("지도에서 구간 확인", "Check this leg on the map");
+      link += external("journey-map", "https://www.google.com/maps/dir/?" + mapParams, mapLabel);
     } else {
       detail = !airportName ? t("항공권에 적힌 공항을 선택하세요.", "Choose the airport on your ticket.") :
         t("숙소나 경유할 지역을 선택하세요.", "Choose your accommodation or a local stop.");
     }
     if (!arrival) routeSteps.reverse();
     const airportChoices = choices(arrival ? t("도착 공항", "Arrival airport") : t("귀국편 출발 공항", "Departure airport"), "airport", airportOptions, airport);
-    const placeChoices = choices(arrival ? t("도착지", "Destination") : t("출발지", "Origin"), "place", placeOptions, endpoint);
+    const hotelForm = arrival ? '<form class="fields" data-journey-hotel><label>' + esc(t("숙소 이름·주소", "Hotel name or address")) +
+      '<input name="hotel" type="text" maxlength="120" required value="' + esc(endpoint === "namedHotel" ? place : "") +
+      '"></label><button type="submit" class="chip">' + esc(t("확인", "Confirm")) + '</button></form>' : "";
+    const placeChoices = choices(arrival ? t("도착지", "Destination") : t("출발지", "Origin"), "place", placeOptions, endpoint) + hotelForm;
     const firstChoice = !airportName ? airportChoices : !place ? placeChoices : "";
     const controls = (firstChoice !== airportChoices ? airportChoices : "") + (firstChoice !== placeChoices ? placeChoices : "") +
       choices(t("이동 수단", "Transport"), "mode", cityId === "jeju" ? { taxi: transit.taxi } : transit, mode);
@@ -237,7 +253,7 @@ const plannerJourney = (() => {
       '<div aria-live="polite"><h3>' + esc(routeSteps.join(" → ")) + '</h3><p>' +
       esc(metadata.join(" · ")) + '</p>' +
       (preview && endpoint === preview.key ? '<small>' + esc(previewTitle + " · " + preview.date) + '</small>' : "") +
-      '<p>' + esc(detail) + '</p>' +
+      (detail ? '<p>' + esc(detail) + '</p>' : '') +
       (advice ? '<p>' + esc(advice) + '</p>' : "") + '<small>' +
       esc(t("소요시간·시간표·요금 미확인", "Travel time, timetable and fare unverified")) +
       '</small></div>' + firstChoice + '<details><summary>' +
@@ -260,12 +276,18 @@ const plannerJourney = (() => {
     const leg = outbound ? "departure" : "arrival";
     const ids = mentionedAirports(text);
     const code = requestedAirport(text, leg, ids);
-    const cityId = region(text) || (code === "pus" ? "busan" : code === "cju" ? "jeju" : "") ||
+    const namedHotel = !outbound && arrivalHotel(String(original));
+    const cityId = region(namedHotel) || region(text) || (code === "pus" ? "busan" : code === "cju" ? "jeju" : "") ||
       (typeof ui !== "undefined" && ui.page !== "planner" && region(state.trip.hotel)) || city();
     const patch = {};
     if (ids.length) patch.airport = code;
-    const place = localPlace(text, cityId, outbound);
-    if (place) patch.place = place;
+    if (namedHotel) {
+      patch.namedHotel = namedHotel;
+      patch.place = "namedHotel";
+    } else {
+      const place = localPlace(text, cityId, outbound);
+      if (place) patch.place = place;
+    }
     if (/택시|taxi/i.test(text)) patch.mode = "taxi";
     else if (cityId !== "jeju" && /철도|전철|지하철|train|rail/i.test(text)) patch.mode = "rail";
     const clock = flightClock(text, leg);
@@ -289,6 +311,21 @@ const plannerJourney = (() => {
     route("planner", requestParams);
     return true;
   }
+  document.addEventListener("submit", event => {
+    const form = event.target;
+    if (!form.matches("#planner-journey form[data-journey-hotel]") || direction() !== "arrival") return;
+    event.preventDefault();
+    const input = form.elements.hotel, name = input.value.trim();
+    if (!name) {
+      input.value = "";
+      input.reportValidity();
+      return;
+    }
+    save("arrival", city(), { place: "namedHotel", namedHotel: name }, journeyDate());
+    form.closest("#planner-journey").outerHTML = panelHtml();
+    const nextPanel = document.getElementById("planner-journey");
+    (nextPanel.querySelector('[data-external="journey-map"]') || nextPanel.querySelector('[data-journey="airport"]')).focus();
+  });
   document.addEventListener("click", event => {
     const button = event.target.closest?.("#planner-journey [data-journey]");
     if (!button) return;

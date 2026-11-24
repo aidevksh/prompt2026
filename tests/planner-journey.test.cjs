@@ -13,7 +13,7 @@ function transfer(trip, city = "seoul", { itinerary = [], days = [] } = {}) {
     location, URLSearchParams, state: { trip, itinerary }, plannerPreferences: { city },
     plannerSession: { input: { city }, preview: { days } }, directory: { national: { names: ["국립중앙박물관", "National Museum of Korea"] } },
     plannerRegional: {}, nameOf: row => row.name,
-    document: { addEventListener() {} }, persist() {}, t: ko => ko, esc: String, external: () => "",
+    document: { addEventListener() {} }, persist() {}, t: ko => ko, esc: String, external: (id, url) => '<a data-external="' + id + '" href="' + url + '"></a>',
     itineraryClock: () => ({ date: "2026-11-24", time: "13:30" }), studio,
     plannerDayOffset: (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10),
     turn(role, kind, data) { messages.push({ role, kind, ...data }); },
@@ -123,4 +123,30 @@ test("숙소 출발 시각을 귀국편 비행 시각에 덮어쓰지 않아요"
   assert.equal(trip.journeyChoices.seoul.departure.clock, "20:00");
   journey.ask("인천공항에 밤 11시에 도착해. 숙소까지 갈 수 있을까?");
   assert.equal(trip.journeyChoices.seoul.arrival.clock, "23:00");
+});
+
+test("말한 숙소 이름을 입국 카드와 지도 목적지에 그대로 써요", () => {
+  const trip = { hotel: "등록 숙소", departureAirport: "GMP" };
+  const journey = transfer(trip);
+  const hotel = "Toyoko Inn Seoul Dongdaemun 2";
+  journey.ask("I just landed at Incheon Airport. Take me straight to my hotel, " + hotel + ".");
+  assert.equal(journey.routeLabel(), "인천국제공항 → " + hotel);
+  const href = journey.html().match(/data-external="journey-map" href="([^"]+)"/)[1];
+  const map = new URL(href);
+  assert.equal(map.searchParams.get("origin"), "인천국제공항");
+  assert.equal(map.searchParams.get("destination"), hotel);
+  assert.doesNotMatch(journey.html(), /data-external="journey-rail"/);
+  assert.equal(trip.hotel, "등록 숙소");
+  journey.ask("이제 공항 가야 돼?");
+  assert.equal(journey.routeLabel(), "등록 숙소 → 김포국제공항");
+});
+
+test("숙소 이름 속 역명과 마침표를 살리고 이름이 없으면 직접 입력을 열어 둬요", () => {
+  const journey = transfer({});
+  journey.ask("From Incheon Airport to my hotel, if possible.");
+  assert.equal(journey.routeLabel(), "인천국제공항 → 도착지 선택");
+  assert.match(journey.html().split("<details>")[0], /data-journey-hotel/);
+  assert.doesNotMatch(journey.html(), /data-external="journey-map"/);
+  journey.ask("From Incheon Airport to our hotel, St. James & Hongdae Inn.");
+  assert.equal(journey.routeLabel(), "인천국제공항 → St. James & Hongdae Inn");
 });
