@@ -239,6 +239,36 @@ def korean_question_reply(message, query, lang):
     return message.rstrip() + "\n\n" + question
 
 
+# Leave-time questions ("when do I leave the hotel for my flight?"). Earlier replies built on
+# default values (06:45 for an 08:30 target) were being repeated by the model as fact.
+CLOCK = re.compile(r"(?<!\d)(?:[01]?\d|2[0-3])\s*(?::|：|시|時|点|點)\s*[0-5]\d(?!\d)")
+LEAVE_WORDS = re.compile(r"leave|depart|출발|나가|나서|出(?:発|る|れ|て)|出发|出發|离开|離開", re.I)
+TRIP_END_WORDS = re.compile(r"airport|flight|hotel|last day|공항|비행기|항공편|귀국|호텔|숙소|마지막\s*날|"
+                            r"空港|フライト|帰国|ホテル|最終日|机场|機場|航班|回国|回國|酒店|最后一天", re.I)
+ASK_FLIGHT = {
+    "ko": "출발 시각은 항공편 시각과 출발 공항을 알아야 정할 수 있어요. 항공편 시각과 공항을 알려 주세요.",
+    "en": "I can't set a departure time without your flight time and departure airport. "
+          "What time is your flight, and from which airport?",
+    "ja": "出発時刻は、フライトの時刻と出発空港がわからないと決められません。フライトの時刻と空港を教えてください。",
+    "zh": "不知道航班时间和出发机场，就无法确定出发时间。请告诉我您的航班时间和出发机场。",
+}
+
+
+def departure_time_reply(message, data):
+    query = str(data.get("query") or "")
+    if not (LEAVE_WORDS.search(query) and TRIP_END_WORDS.search(query)) or not CLOCK.search(message):
+        return message
+    history = data.get("history") if isinstance(data.get("history"), list) else []
+    own = [query] + [str(item.get("text") or "") for item in history
+                     if isinstance(item, dict) and item.get("role") == "user"]
+    context = data.get("context") if isinstance(data.get("context"), dict) else {}
+    trip = context.get("trip") if isinstance(context.get("trip"), dict) else {}
+    saved = [str(value) for key, value in trip.items() if re.search(r"depart|flight", str(key), re.I)]
+    if any(CLOCK.search(text) for text in own + saved):
+        return message  # A time the traveler gave or saved may be used and built on.
+    return ASK_FLIGHT.get(data.get("lang"), ASK_FLIGHT["en"])
+
+
 def completion(model, instruction, content, image=None):
     message = {"role": "user", "content": json.dumps(content, ensure_ascii=False)}
     if image:
@@ -368,6 +398,11 @@ class App(SimpleHTTPRequestHandler):
                 "Only propose publication or deletion when explicitly requested. Never invent a route, availability, ingredient, fare or booking. "
                 "Ask for the most useful missing field in one short sentence. Return action null when the user is asking for information only and no read action fits. "
                 "Describe what would change, never claim an action has been executed. "
+                "Earlier assistant replies and form default values are not the traveler's facts: never state when to leave "
+                "the hotel, an airport arrival target or a flight time unless the traveler said it in this conversation or "
+                "it is saved in trip (flight, departureTime), and never give typical or usual times instead. When they ask "
+                "when to leave for the airport or the hotel and no flight time is known, ask for their flight time and "
+                "departure airport in one short sentence. "
                 "Accessibility (steps or stairs, ramps, elevators, wheelchairs, strollers, baby-changing tables, "
                 "accessible toilets) is unverified in this app: never say a place is or is not accessible, and never say "
                 "you checked, are checking or will check it. Write the message in the language of the lang code "
@@ -383,9 +418,9 @@ class App(SimpleHTTPRequestHandler):
             keys = {field["key"] for field in schema.get("fields", [])}
             values = {k: v for k, v in (result.get("values") or {}).items()
                       if k in keys and isinstance(v, (int, float, str))}
+            message = departure_time_reply(str(result.get("message", ""))[:1200], data)
             self.reply(200, {"action": action if action in actions else None, "values": values,
-                             "message": korean_question_reply(str(result.get("message", ""))[:1200],
-                                                              data.get("query"), data.get("lang"))})
+                             "message": korean_question_reply(message, data.get("query"), data.get("lang"))})
         except (URLError, TimeoutError, ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError):
             self.reply(503, {"error": "model_or_input_unavailable"})
 

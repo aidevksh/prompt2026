@@ -103,6 +103,35 @@ class MissingKoreanQuestion(unittest.TestCase):
             self.assertEqual(serve.korean_question_reply(message, query, lang), message, query)
 
 
+class DepartureTimeWithoutFlight(unittest.TestCase):
+    """A leave-time answer must not carry a clock time the traveler never gave (06:45 from defaults)."""
+    copied = [{"role": "user", "text": "공항에 몇 시에 가야 돼?"},
+              {"role": "assistant", "text": "숙소에서 06:45에 출발하세요.\n공항 도착 목표 08:30 · 이동 75분, 여유 30분"}]
+
+    def reply(self, query, lang, message, history=None, trip=None):
+        return serve.departure_time_reply(message, {"query": query, "lang": lang, "history": self.copied if history is None else history,
+                                                    "context": {"trip": trip or {"departure": "2026-12-07", "flight": ""}}})
+
+    def test_copied_default_time_becomes_a_flight_question(self):
+        for lang, query, message in [
+            ("ko", "귀국날 몇 시에 호텔에서 나가?", "숙소에서 06:45에 출발하세요."),
+            ("en", "So what time do I leave the hotel on my last day?", "You should leave the hotel at 06:45."),
+            ("ja", "帰国日はホテルを何時に出ればいい？", "6時45分にホテルを出てください。"),
+            ("zh", "回国那天我几点离开酒店？", "根据之前的计算，您需要在早上 06:45 离开酒店。"),
+        ]:
+            self.assertEqual(self.reply(query, lang, message), serve.ASK_FLIGHT[lang], query)
+
+    def test_answers_with_the_travelers_own_time_or_without_times_stay(self):
+        self.assertEqual(self.reply("My flight is at 19:50 from Incheon. When should I leave the hotel?", "en",
+                                    "Leave around 16:20."), "Leave around 16:20.")
+        self.assertEqual(self.reply("귀국날 몇 시에 호텔에서 나가?", "ko", "16:20에 나가세요.",
+                                    trip={"departure": "2026-12-07", "departureTime": "19:50"}), "16:20에 나가세요.")
+        self.assertEqual(self.reply("귀국날 몇 시에 호텔에서 나가?", "ko", "항공편 시각을 알려 주세요."), "항공편 시각을 알려 주세요.")
+        # Not a leave-time question: opening hours may carry times.
+        self.assertEqual(self.reply("공항철도 매표소가 지금 영업 중이야?", "ko", "보통 06:00~22:00이지만 미확인이에요."),
+                         "보통 06:00~22:00이지만 미확인이에요.")
+
+
 class QuietApp(serve.App):
     def log_message(self, *args):
         pass
@@ -185,6 +214,8 @@ class PlannerOrderApi(unittest.TestCase):
         self.assertNotIn("think", FakeOllama.chats[1])
         # Accessibility answers must stay unverified and come with a Korean question to ask on site.
         system = FakeOllama.chats[0]["messages"][0]["content"]
+        # Departure times copied from earlier default-based replies must not come back as facts.
+        self.assertIn("Earlier assistant replies and form default values are not the traveler's facts", system)
         for words in ("wheelchairs, strollers, baby-changing tables", "never say you checked",
                       "written only in Hangul", "유모차로 안까지 다닐 수 있나요?", "own last paragraph"):
             self.assertIn(words, system)
