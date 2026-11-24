@@ -1133,7 +1133,8 @@ async function sendTravelRequest(q, starter, proposal) {
         "코레일에서 같은 날의 다른 열차와 환승편을 확인해 보세요. 고속버스도 선택할 수 있어요. 저녁까지 도착하려면 도착역이나 터미널에서 숙소까지 가는 시간도 남겨 두세요. 잔여 좌석과 운행 시각은 예매처에서 확인할 수 있어요.",
         "Check other departures and connecting trains for that day with KORAIL, or compare express buses. Leave time to reach your hotel from the station or terminal before evening. Check live seats and departure times with the operator.") };
     } else if (arrival?.kind === "arrival-visit") {
-      const transfer = plannerJourney.prepareArrival?.(q, arrival.city) || { scope: "trip", journey: "arrival" };
+      const transfer = plannerJourney.prepareArrival(q, arrival.city);
+      if (!transfer) return;
       const firstDay = /첫\s*날|첫째\s*날|\b(?:first day|day one)\b|初日|[一1１]日目|第[一1１]天/i.test(q);
       if (firstDay && transfer.scope === "trip" && !transfer.pickDay) {
         const basis = itineraryClock().date;

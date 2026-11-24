@@ -151,14 +151,8 @@ const plannerJourney = (() => {
     }
     return "";
   }
-  function choicesForDate(leg, date, write = false) {
-    const trip = state.trip;
-    if (date && date !== trip[leg]) {
-      if (!write) return trip.datedJourneyChoices?.[date];
-      trip.datedJourneyChoices ||= {};
-      return trip.datedJourneyChoices[date] ||= {};
-    }
-    return write ? (trip.journeyChoices ||= {}) : trip.journeyChoices;
+  function choicesForDate(leg, date) {
+    return date && date !== state.trip[leg] ? state.trip.datedJourneyChoices?.[date] : state.trip.journeyChoices;
   }
   function settings(leg, cityId, date) {
     return choicesForDate(leg, date)?.[cityId]?.[leg] || {};
@@ -171,11 +165,28 @@ const plannerJourney = (() => {
       [leg + "Airport"]: selection.airport || "", [leg + "Flight"]: "", flight: "",
       journeyChoices: { [cityId]: { [leg]: selection } } };
   }
+  function blockStaleWrite() {
+    const message = plannerStorageConflict();
+    if (!message) return false;
+    dialog(t("공항 이동 계획", "Airport transfer plan"), "<p>" + esc(message) +
+      '</p><button type="button" class="primary" data-journey-reload autofocus>' +
+      esc(t("새로고침", "Refresh")) + "</button>", "journey-conflict");
+    return true;
+  }
   function save(leg, cityId, patch, date) {
-    const all = choicesForDate(leg, date, true);
-    const legs = all[cityId] ||= {};
-    legs[leg] = { ...legs[leg], ...patch };
-    persist();
+    if (blockStaleWrite()) return false;
+    if (!Object.keys(patch).length) return true;
+    const group = choicesForDate(leg, date);
+    const legs = group?.[cityId];
+    const updated = { ...group, [cityId]: { ...legs, [leg]: { ...legs?.[leg], ...patch } } };
+    const dated = date && date !== state.trip[leg];
+    const key = dated ? "datedJourneyChoices" : "journeyChoices";
+    const previous = state.trip[key];
+    state.trip[key] = dated ? { ...previous, [date]: updated } : updated;
+    if (persist()) return true;
+    if (previous === undefined) delete state.trip[key];
+    else state.trip[key] = previous;
+    return false;
   }
   function placesFor(leg, cityId, departure = state.trip.departure) {
     const options = {};
@@ -349,6 +360,7 @@ const plannerJourney = (() => {
     const inbound = /공항.{0,28}(?:숙소|호텔|명동|홍대|서울역|부산역|해운대|제주시청|서귀포)|(?:숙소|호텔).{0,8}(?:까지|로|가는)|from (?:the |incheon |gimpo |jeju |gimhae )?(?:airport|ICN|GMP|PUS|CJU).{0,22}\bto\b|to (?:my |the |our )?(?:hotel|accommodation)/i.test(text);
     if (!outbound && !inbound) return false;
     const requestParams = prepareLeg(text, original, outbound ? "departure" : "arrival");
+    if (!requestParams) return true;
     if (typeof plannerPreferences !== "undefined") plannerPreferences.city = requestParams.city;
     if (beforeOpen) beforeOpen(requestParams);
     else if (requestParams.pickDay) recordPlannerJourney(original, requestParams);
@@ -389,6 +401,7 @@ const plannerJourney = (() => {
     const tomorrow = /내일|\btomorrow\b|明日|明天/i.test(dateWords);
     const alternatives = /오늘\s*(?:이나|또는|혹은|아니면)\s*내일|내일\s*(?:이나|또는|혹은|아니면)\s*오늘|\b(?:today or tomorrow|tomorrow or today)\b|(?:今日|明日)\s*(?:か|または|又は)\s*(?:今日|明日)|(?:今天|明天)\s*(?:或(?:者)?|[还還]是)\s*(?:今天|明天)/i;
     if (!selectedDate && today && tomorrow && alternatives.test(dateWords)) {
+      if (blockStaleWrite()) return null;
       return { scope: "trip", journey: leg, city: cityId, pickDay: itineraryClock().date };
     }
     let date = selectedDate;
@@ -399,7 +412,7 @@ const plannerJourney = (() => {
         direction() === leg && params().get("city") === cityId) {
       date = journeyDate();
     }
-    if (Object.keys(patch).length) save(leg, cityId, patch, date);
+    if (!save(leg, cityId, patch, date)) return null;
     const period = date ? { scope: "request", start: date, end: date, basis: date } : { scope: "trip" };
     const result = { ...period, journey: leg, city: cityId };
     if (ids.length > 1 && !code) result.pickAirport = ids.join(",");
@@ -415,12 +428,16 @@ const plannerJourney = (() => {
       input.reportValidity();
       return;
     }
-    save(direction(), city(), { place: "namedHotel", namedHotel: name }, journeyDate());
+    if (!save(direction(), city(), { place: "namedHotel", namedHotel: name }, journeyDate())) return;
     form.closest("#planner-journey").outerHTML = panelHtml();
     const nextPanel = document.getElementById("planner-journey");
     (nextPanel.querySelector('[data-external="journey-map"], a[href="#access"]') || nextPanel.querySelector('[data-journey="airport"]')).focus();
   });
   document.addEventListener("click", event => {
+    if (event.target.closest?.('dialog[data-kind="journey-conflict"] [data-journey-reload]')) {
+      location.reload();
+      return;
+    }
     const button = event.target.closest?.("#planner-journey [data-journey]");
     if (!button) return;
     const { journey, choice } = button.dataset;
@@ -434,7 +451,8 @@ const plannerJourney = (() => {
       const original = row?.text || "";
       const mixed = query.get("mixed") === "1";
       const text = !mixed && typeof plannerLanguageCanonical === "function" ? plannerLanguageCanonical(original) || original : original;
-      route("planner", prepareLeg(legText(text), original, direction(), city(), mixed, choice));
+      const next = prepareLeg(legText(text), original, direction(), city(), mixed, choice);
+      if (next) route("planner", next);
       return;
     }
     query.set("city", city());
@@ -444,9 +462,7 @@ const plannerJourney = (() => {
     }
     if (journey === "airport" || (journey === "leg" && choice !== direction())) query.delete("pickAirport");
     if (journey === "leg") query.set("journey", choice);
-    else {
-      save(direction(), city(), { [journey]: choice }, journeyDate());
-    }
+    else if (!save(direction(), city(), { [journey]: choice }, journeyDate())) return;
     history.replaceState(history.state, "", "#planner?" + query);
     panel.outerHTML = panelHtml();
     const nextPanel = document.getElementById("planner-journey");
