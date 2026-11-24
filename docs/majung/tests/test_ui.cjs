@@ -27,7 +27,8 @@ function loadApp() {
       addEventListener: (event, listener) => (events[event] ||= []).push(listener),
     },
   });
-  for (const filename of ["catalog", "views", "transit", "records", "routes", "conditions", "app", "vision", "menu"]) {
+  context.history = { state: null, replaceState: (_state, _title, url) => { context.location.hash = url; } };
+  for (const filename of ["catalog", "views", "transit", "records", "routes", "conditions", "journey-demo", "app", "vision", "menu"]) {
     const source = readFileSync(join(__dirname, "..", "scripts", filename + ".js"), "utf8");
     vm.runInContext(source, context, { filename: filename + ".js" });
   }
@@ -346,6 +347,69 @@ test("image rehearsal finds an extra charge without writing to the real order or
     assert.equal(JSON.stringify(state.orderItems), previousOrder);
     assert.equal(getReceiptDraft(), undefined);
     assert.equal(state.expenses.length, 0);
+  `);
+});
+
+test("the guided trip restores the bill, route, weather and final decision without using live data", () => {
+  const { run, events, context } = loadApp();
+  context.nodes.shell.querySelector = () => null;
+  run(String.raw`
+    let requests = 0;
+    fetch = () => { requests++; throw new Error("guided trip started a live request"); };
+    state.orderItems = [{ id: "real-order", name: "기존 주문", quantity: 1, unitPrice: 5000 }];
+    const initialState = JSON.stringify(state);
+    route("images", { journey: 1 });
+    readRoute();
+    assert.match(sampleJourneyHeader(), /aria-current="step"/);
+    assert.doesNotMatch(imageTools(), /data-action="scan\/menu"/);
+  `);
+  for (const [attribute, action] of [
+    ["image-demo", "start"], ["image-demo", "bibimbap"], ["image-demo", "qty-2"], ["image-demo", "compare"],
+  ]) {
+    for (const listener of events.click) listener({ target: { closest: (selector) =>
+      selector === `[data-${attribute}]` ? { dataset: { imageDemo: action } } : null,
+    } });
+  }
+  run(String.raw`
+    assert.equal(location.hash, "#images?journey=1&dish=bibimbap&qty=2");
+    const imageCheckpoint = location.hash;
+    assert.match(imageTools(), /박물관 가는 길 고르기/);
+    location.hash = sampleJourneyHref("transit");
+    readRoute();
+    assert.equal(ui.travelSample, true);
+    assert.match(transportView(), /도착 날씨 확인하기/);
+  `);
+  for (const listener of events.click) listener({ target: { closest: (selector) =>
+    selector === "[data-transit-sample-route]" ? { dataset: { transitSampleRoute: "less-transfer" } } : null,
+  } });
+  run(String.raw`
+    assert.equal(ui.sampleJourney.routeId, "less-transfer");
+    assert.match(location.hash, /journey=1.*route=less-transfer/);
+    location.hash = sampleJourneyHref("weather", { weather: "clear" });
+    readRoute();
+    assert.match(weatherPage(), /기존 경로 유지/);
+    assert.match(weatherPage(), /final=fastest/);
+    location.hash = sampleJourneyHref("weather", { weather: "rain", finalRoute: weatherDemoPlan("rain") });
+    readRoute();
+    assert.match(weatherPage(), /오늘의 선택/);
+    assert.match(weatherPage(), /비빔밥 × 2 · ₩22,000/);
+    assert.match(weatherPage(), /덜 걷기.*13:45/);
+    assert.doesNotMatch(sampleJourneyHeader(), /aria-current="step"/);
+    assert.equal(JSON.stringify(state), initialState);
+    assert.equal(getReceiptDraft(), undefined);
+    assert.equal(requests, 0);
+    location.hash = imageCheckpoint;
+    readRoute();
+    assert.equal(imageDemo.step, "compare");
+    assert.equal(imageDemo.quantity, 2);
+    dispatch("samplejourney-restart");
+    readRoute();
+    assert.equal(imageDemo.step, "intro");
+    assert.equal(ui.sampleJourney.dish, null);
+    location.hash = "#weather?journey=1&dish=does-not-exist&qty=2&final=fastest";
+    readRoute();
+    assert.equal(location.hash, "#images?journey=1");
+    assert.equal(requests, 0);
   `);
 });
 

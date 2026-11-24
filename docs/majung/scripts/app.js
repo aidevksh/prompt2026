@@ -47,6 +47,7 @@ const ui = {
   age: "",
   country: "",
   travelSample: false,
+  sampleJourney: null,
   receipt: null,
   phrase: 0,
   customPhrase: "",
@@ -104,10 +105,12 @@ function route(key, params = {}) {
 }
 function readRoute() {
   closeDialog(false);
+  const wasSampleJourney = !!ui.sampleJourney;
   const [raw, query] = location.hash.slice(1).split("?"),
     params = new URLSearchParams(query);
   ui.page = Object.hasOwn(pages, raw) ? raw : "home";
-  ui.travelSample = ["transit", "weather"].includes(ui.page) && params.get("sample") === "1";
+  ui.sampleJourney = readSampleJourney(ui.page, params);
+  ui.travelSample = ["transit", "weather"].includes(ui.page) && (ui.sampleJourney !== null || params.get("sample") === "1");
   ui.travelStopId = "";
   if (!ui.travelSample && ["transit", "weather", "access"].includes(ui.page)) {
     const stop = getItem(state.itinerary, params.get("stop"));
@@ -117,6 +120,15 @@ function readRoute() {
   ui.weatherPeriod = Object.hasOwn(weatherPeriods, params.get("period"))
     ? params.get("period") : ui.travelStopId ? "arrival" : "now";
   if (ui.travelSample || ui.page !== "transit" || transitLookup.stop !== ui.travelStopId) cancelTransitLookup();
+  if (ui.sampleJourney && ui.page !== "images" && !ui.sampleJourney.dish) {
+    route("images", { journey: 1 });
+    return;
+  }
+  if (wasSampleJourney && !ui.sampleJourney) resetImageDemo();
+  if (ui.page === "images" && ui.sampleJourney) {
+    if (!wasSampleJourney) resetImageDemo();
+    if (ui.sampleJourney.dish) Object.assign(imageDemo, { step: "compare", dish: ui.sampleJourney.dish, quantity: ui.sampleJourney.quantity });
+  }
   ui.menuOrder = ui.page === "showcard" && params.get("from") === "menu" && params.get("order") === "1";
   ui.menuTranslationLang = "";
   ui.edit = params.get("id") || "";
@@ -222,6 +234,11 @@ function success(key, msg) {
 }
 function dispatch(id, onComplete) {
   const [action, key, sub] = id.split("/");
+  if (action === "samplejourney-restart") {
+    resetImageDemo();
+    route("images", { journey: 1 });
+    return;
+  }
   if (["menu-cancel", "receipt-cancel", "docent-cancel"].includes(action)) {
     cancelPhotoAnalysis(action.split("-")[0]);
     return;
@@ -445,6 +462,10 @@ function dispatch(id, onComplete) {
   if (["travel-weather", "travel-access", "travel-transit"].includes(action)) {
     const stop = key || ui.travelStopId;
     const page = action.slice("travel-".length);
+    if (ui.sampleJourney && !key && page !== "access") {
+      if (ui.sampleJourney.dish && ui.page !== page) location.hash = sampleJourneyHref(page, { finalRoute: null });
+      return;
+    }
     if (ui.travelSample && !key && page !== "access") {
       if (ui.page !== page) {
         const previousRoute = new URLSearchParams(location.hash.split("?")[1]).get("route");

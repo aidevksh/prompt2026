@@ -181,7 +181,7 @@ function transitResults() {
 
 function transitSampleView() {
   const { origin, destination, appointment, departure, routes } = transitSample;
-  const requested = new URLSearchParams(location.hash.split("?")[1]).get("route");
+  const requested = ui.sampleJourney?.routeId || new URLSearchParams(location.hash.split("?")[1]).get("route");
   const selected = routes.find((example) => example.id === requested) || routes[0];
   const metrics = (example) => `<span>${esc(t("도보", "Walk") + " " + travelMinutes(example.walkMinutes))}</span>
     <span>${esc(t("환승", "Transfers") + " " + new Intl.NumberFormat(state.lang).format(example.transfers))}</span>`;
@@ -219,8 +219,11 @@ function transitSampleView() {
       </aside>
     </div>
     <div class="ma-sample-actions">
-      <a class="ma-sample-link" href="#weather?sample=1&amp;route=${selected.id}">${esc(t("이 경로의 날씨 예시 보기", "See sample weather for this route"))}</a>
-      <a href="#transit">${esc(t("내 일정 경로로 돌아가기", "Back to my itinerary routes"))}</a>
+      ${ui.sampleJourney ? `
+        <a class="ma-sample-link" href="${esc(sampleJourneyHref("weather"))}">${esc(t("도착 날씨 확인하기", "Check the weather at arrival"))}</a>
+        <a href="${esc(sampleJourneyHref("images"))}">${esc(t("주문 내역으로 돌아가기", "Back to the bill"))}</a>` : `
+        <a class="ma-sample-link" href="#weather?sample=1&amp;route=${selected.id}">${esc(t("이 경로의 날씨 예시 보기", "See sample weather for this route"))}</a>
+        <a href="#transit">${esc(t("내 일정 경로로 돌아가기", "Back to my itinerary routes"))}</a>`}
     </div>
   </section>`;
 }
@@ -400,7 +403,8 @@ document.addEventListener("click", (event) => {
   const choice = event.target.closest("[data-transit-sample-route]")?.dataset.transitSampleRoute;
   if (!transitSample.routes.some((example) => example.id === choice)) return;
   const position = shell.querySelector(".ma-scroll")?.scrollTop ?? 0;
-  history.replaceState(history.state, "", `#transit?sample=1&route=${choice}`);
+  if (ui.sampleJourney) ui.sampleJourney.routeId = choice;
+  history.replaceState(history.state, "", ui.sampleJourney ? sampleJourneyHref("transit") : `#transit?sample=1&route=${choice}`);
   render();
   const scroll = shell.querySelector(".ma-scroll");
   if (scroll) scroll.scrollTop = position;

@@ -39,7 +39,7 @@ FILES.update(f"/styles/{name}.css" for name in (
 ))
 FILES.update(f"/scripts/{name}.js" for name in (
     "app", "assistant", "catalog", "command", "community", "conditions",
-    "context", "decisions", "dialogue", "discovery", "handsfree", "i18n",
+    "context", "decisions", "dialogue", "discovery", "handsfree", "i18n", "journey-demo",
     "menu", "records", "routes", "studio", "transit", "views", "vision", "voice",
 ))
 VISION_LANGUAGES = {

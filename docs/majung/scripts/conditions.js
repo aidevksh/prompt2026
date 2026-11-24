@@ -178,7 +178,7 @@ function weatherDemoDifference(minutes) {
 function weatherDemoResult(scenario) {
   const suggested = weatherDemoPlan(scenario);
   const [fastest] = transitSample.routes;
-  const requested = new URLSearchParams(location.hash.split("?")[1]).get("route");
+  const requested = ui.sampleJourney?.routeId || new URLSearchParams(location.hash.split("?")[1]).get("route");
   const selected = transitSample.routes.find((route) => route.id === requested);
   const baseline = selected || fastest;
   const walkingChange = suggested.outdoorMinutes - baseline.outdoorMinutes;
@@ -198,8 +198,11 @@ function weatherDemoResult(scenario) {
       ${walkingChange ? `<span>${esc(t("실외 도보", "Outdoor walking"))} ${esc(weatherDemoDifference(walkingChange))}</span>` : ""}
       ${travelChange ? `<span>${esc(t("전체 이동", "Total travel"))} ${esc(weatherDemoDifference(travelChange))}</span>` : ""}</p>` : ""}
     <p>${esc(guidance)}</p>
-    <div class="ma-sample-actions"><a class="ma-sample-link" href="#transit?sample=1&amp;route=${esc(suggested.id)}">${icon("route")}
-      ${esc(t("추천 경로 보기", "See the recommended route"))}</a></div>
+    <div class="ma-sample-actions">${ui.sampleJourney ? `
+      <a class="ma-sample-link" href="${esc(sampleJourneyHref("weather", { finalRoute: suggested }))}">${esc(t("추천 경로로 확정", "Confirm the recommended route"))}</a>
+      ${suggested !== selected ? `<a href="${esc(sampleJourneyHref("weather", { finalRoute: selected }))}">${esc(t("기존 경로 유지", "Keep my route"))}</a>` : ""}` : `
+      <a class="ma-sample-link" href="#transit?sample=1&amp;route=${esc(suggested.id)}">${icon("route")}
+        ${esc(t("추천 경로 보기", "See the recommended route"))}</a>`}</div>
   </section>
   <section class="ma-weather-demo-compare" aria-labelledby="weather-demo-compare-title">
     <h3 id="weather-demo-compare-title">${esc(t("경로별 실외 도보", "Outdoor walking by route"))}</h3>
@@ -213,15 +216,17 @@ function weatherDemoResult(scenario) {
 }
 
 function weatherDemo() {
+  const scenario = ui.sampleJourney?.weather || weatherDemoCase;
   return panel(t("날씨에 맞춰 경로 고르기", "Choose a route for the weather"), `<div class="ma-weather-demo">
     <p class="ma-sample-tag">${esc(t("시연용 예시", "Demo example"))}</p>
     <p>${esc(t("도착 시간에 비가 올 때, 조금 더 걸려도 실외에서 걷는 시간을 줄일 수 있어요.", "If rain is due at arrival, a slightly longer route can cut your outdoor walking time."))}</p>
     <div class="ma-weather-demo-controls" role="group" aria-label="${esc(t("예시 날씨 선택", "Example weather options"))}">
-      ${Object.entries(weatherDemoCases).map(([key, sample]) => `<button type="button" data-weather-demo-case="${key}" aria-pressed="${key === weatherDemoCase}">${esc(pair(sample.label))}</button>`).join("")}
+      ${Object.entries(weatherDemoCases).map(([key, sample]) => `<button type="button" data-weather-demo-case="${key}" aria-pressed="${key === scenario}">${esc(pair(sample.label))}</button>`).join("")}
     </div>
     <p class="ma-sr" role="status" data-weather-demo-status></p>
-    <div data-weather-demo-result>${weatherDemoResult(weatherDemoCase)}</div>
-    <div class="ma-sample-actions"><a href="#weather">${esc(t("날씨 화면으로 돌아가기", "Back to weather"))}</a></div>
+    <div data-weather-demo-result>${weatherDemoResult(scenario)}</div>
+    <div class="ma-sample-actions">${ui.sampleJourney ? `<a data-journey-back href="${esc(sampleJourneyHref("transit"))}">${esc(t("교통 선택으로 돌아가기", "Back to route selection"))}</a>`
+      : `<a href="#weather">${esc(t("날씨 화면으로 돌아가기", "Back to weather"))}</a>`}</div>
   </div>`);
 }
 
@@ -229,18 +234,23 @@ document.addEventListener("click", (event) => {
   const option = event.target.closest("[data-weather-demo-case]");
   if (!option || !ui.travelSample || ui.page !== "weather") return;
   const key = option.dataset.weatherDemoCase;
-  if (key === weatherDemoCase || !Object.hasOwn(weatherDemoCases, key)) return;
+  if (key === (ui.sampleJourney?.weather || weatherDemoCase) || !Object.hasOwn(weatherDemoCases, key)) return;
   const demo = option.closest(".ma-weather-demo");
-  weatherDemoCase = key;
+  if (ui.sampleJourney) {
+    ui.sampleJourney.weather = key;
+    history.replaceState(history.state, "", sampleJourneyHref("weather"));
+  } else weatherDemoCase = key;
   for (const choice of demo.querySelectorAll("[data-weather-demo-case]")) {
     choice.setAttribute("aria-pressed", String(choice === option));
   }
   demo.querySelector("[data-weather-demo-result]").innerHTML = weatherDemoResult(key);
+  if (ui.sampleJourney) demo.querySelector("[data-journey-back]").href = sampleJourneyHref("transit");
   demo.querySelector("[data-weather-demo-status]").textContent =
     t("추천 경로", "Recommended route") + " · " + pair(weatherDemoPlan(key).label);
 });
 
 function weatherPage() {
+  if (ui.sampleJourney?.finalRoute) return sampleJourneySummary();
   if (ui.travelSample) return weatherDemo();
   const stop = travelStop();
   const target = weatherTarget();
