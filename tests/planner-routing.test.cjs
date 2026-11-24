@@ -151,6 +151,28 @@ test("공항을 고르기 전에도 날짜와 시각이 정해진 귀국편은 �
   assert.ok(preview("seoul", "12:00", { ...options, dates: [flightDay] }).stops.length);
 });
 
+test("귀국편 시각이 미정이면 그날 아침 관람을 잡지 않아요", () => {
+  const day = "2026-11-26", tripEnd = "2026-12-02";
+  const options = { dates: [day], now: { date: "2026-11-25", time: "13:00" }, order: ["deok"] };
+  const check = trip => preview("seoul", "13:00", { ...options, trip });
+  const flight = { airport: "gmp" };
+  const dated = { departure: tripEnd, departureTime: "19:50",
+    datedJourneyChoices: { [day]: { seoul: { departure: flight } } } };
+  const card = { departure: day, journeyChoices: { seoul: { departure: flight } } };
+  for (const trip of [dated, card]) {
+    const result = check(trip);
+    assert.equal(result.stops.length, 0);
+    assert.match(result.reason, /출발 시각.*미확인/);
+  }
+  flight.clock = "04:15";
+  assert.equal(check(dated).stops.length, 0);
+  flight.clock = "19:00";
+  const earlyVisits = check(dated).stops;
+  assert.ok(earlyVisits.length);
+  assert.ok(earlyVisits.every(stop => stop.end <= "15:00"));
+  assert.ok(check({ departure: day }).stops.length); // Only the trip end date was set.
+});
+
 test("제주 도착 기록이 있으면 이미 끝난 부산 방문을 남기고 제주 남은 시간만 짜요", () => {
   const busan = { date, place: "busanMuseum", time: "09:40", end: "10:40" };
   const local = { date, place: "jejuMok", time: "14:00", end: "14:50" };

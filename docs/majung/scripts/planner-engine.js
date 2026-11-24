@@ -156,10 +156,10 @@ function plannerFlight(trip, city, date, leg) {
   if (!tripDate && !saved) return null;
   const airport = plannerAirportCity(saved?.airport || (tripDate ? trip[leg + "Airport"] : ""));
   const clock = plannerMinutes(saved?.clock) ?? (tripDate ? plannerMinutes(trip[leg + "Time"]) : null);
-  // A dated departure time reserves flight time even before the airport is chosen.
-  // An arrival needs its airport to establish where the traveler landed.
-  if (!tripDate && (clock === null || (leg === "arrival" && !airport))) return null;
-  return { airport, clock, viaHotel: saved?.place === "hotel" };
+  // A dated arrival needs both a city and a time. Either detail identifies a dated departure.
+  const datedLeg = leg === "arrival" ? airport && clock !== null : airport || clock !== null;
+  if (!tripDate && !datedLeg) return null;
+  return { airport, clock, viaHotel: saved?.place === "hotel", selected: !!(saved || airport) };
 }
 
 function plannerDay(date, input, city) {
@@ -175,13 +175,16 @@ function plannerDay(date, input, city) {
     day.reason = t("계단 없는 전체 이동 경로를 확인할 수 없어요.", "A step-free route for the full journey is unverified.");
     return day;
   }
-  // Without flight times, show provisional afternoon/morning windows.
   const notes = [];
   const arrival = plannerFlight(trip, city, date, "arrival");
   const departure = plannerFlight(trip, city, date, "departure");
   if ([arrival, departure].some(flight => flight?.airport && flight.airport !== city)) {
     day.reason = t("이날 공항과 방문할 도시가 달라요. 도시 간 이동 시간을 먼저 확인해 주세요.",
       "The airport and the visit are in different cities. Check the transfer time first.");
+    return day;
+  }
+  if (departure?.selected && departure.clock === null) {
+    day.reason = t("한국 출발 시각 (현지)", "Departure time from Korea (local)") + " · " + t("미확인", "Unverified");
     return day;
   }
   const localArrival = arrival?.airport === city ? arrival.clock : null;
