@@ -125,7 +125,8 @@ def planner_request(data):
     candidates = {}
     for item in raw:
         place = item.get("id") if isinstance(item, dict) else None
-        if not isinstance(place, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", place):
+        # Seoul IDs are lowercase; regional demo IDs such as busanMuseum use camelCase.
+        if not isinstance(place, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,39}", place):
             return None
         text = lambda key: re.sub(r"[^\w .'·-]", "", str(item.get(key) or ""))[:60]
         candidates.setdefault(place, {"id": place, "name": text("name"), "type": text("type"),
