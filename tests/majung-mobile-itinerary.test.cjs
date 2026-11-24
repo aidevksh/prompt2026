@@ -6,6 +6,23 @@ const { chromium } = require('playwright');
 
 const app = process.env.MAJUNG_URL || pathToFileURL(path.resolve(__dirname, '../docs/majung/index.html')).href;
 
+test('짧은 화면에서도 공항 버튼 아래쪽을 바로 눌러요', async t => {
+  const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
+  t.after(() => browser.close());
+  for (const [width, height] of [[360, 640], [375, 667]]) {
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width, height }, isMobile: true, hasTouch: true });
+    await page.goto(app + '?demo=itinerary#planner?scope=trip&journey=arrival');
+    const airport = page.locator('#planner-journey [data-choice=icn]');
+    const box = await airport.boundingBox();
+    assert.ok(box.height >= 44);
+    const x = box.x + box.width / 2, y = box.y + box.height - 2;
+    assert.ok(await airport.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), [x, y]));
+    await page.touchscreen.tap(x, y);
+    assert.equal(await airport.getAttribute('aria-pressed'), 'true');
+    await page.close();
+  }
+});
+
 test('내 여행에서 내 일정 글자와 화살표로 같은 목록을 열어요', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
