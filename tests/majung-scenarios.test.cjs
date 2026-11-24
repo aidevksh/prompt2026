@@ -753,6 +753,7 @@ test('후보로 말한 항공편 시각은 비워 두고 이미 정해 둔 같�
       const home = page.locator('.ma-mobile-brand [data-action="go/home"]');
       for (const [words, expected] of [[unknown, null], [setTime, '04:15'], [unknown, '04:15'], [confirmed, '02:00']]) {
         await home.tap();
+        await page.locator('.ma-scroll[data-page=home]').waitFor();
         await ask(page, route + words, true);
         const panel = page.locator('#planner-journey');
         await panel.getByText(/2026-11-25/).first().waitFor();
