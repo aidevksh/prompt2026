@@ -410,11 +410,11 @@ function plannerEvidence(session) {
     const periods = wetPeriods.map(({ start, end }) => start + "–" + end).join(", ");
     const current = c.rain === null ? t("날씨 미확인", "Weather unverified") :
       c.rain ? t("강수 예보", "Rain forecast") : t("강수 없는 예보", "Dry forecast");
-    const outlook = periods ? t("강수 예보", "Rain forecast") + " " + periods :
-      current + " " + (c.forecastAt || "").slice(11, 16);
+    const outlook = [];
+    if (!periods || c.rain !== true) outlook.push(current + " " + (c.forecastAt || "").slice(11, 16) + " KST");
+    if (periods) outlook.push(t("강수 예보", "Rain forecast") + " " + periods + " KST");
     return '<a target="_blank" rel="noopener noreferrer" href="' + esc(c.sourceUrl) + '">Open-Meteo</a> · ' +
-      esc(outlook + " KST") +
-      ' · ' + esc(t("조회", "Checked") + " " + time);
+      esc(outlook.join(" · ")) + ' · ' + esc(t("조회", "Checked") + " " + time);
   }
   return t("날씨 미확인", "Weather unverified");
 }
