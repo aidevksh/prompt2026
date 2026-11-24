@@ -234,6 +234,15 @@ function expenseReply() {
     estimate: costTotal(),
   };
 }
+// Saved chat replies also contain standalone Korean questions to show local staff.
+function replyParagraphs(text) {
+  return String(text).split(/\n\s*\n/).map(paragraph => {
+    const korean = /\p{Script=Hangul}/u.test(paragraph) &&
+      /^[\p{Script=Hangul}\p{P}\p{N}\s]+$/u.test(paragraph);
+    return (korean ? '<p lang="ko">' : '<p>') + esc(paragraph) + '</p>';
+  }).join("");
+}
+
 function renderReply(row) {
   if (row.cancelled) return "<p>" + t("취소했어요.", "Cancelled.") + "</p>";
   if (row.done && row.confirmedByMessage)
@@ -254,7 +263,7 @@ function renderReply(row) {
       esc(row.receipt) +
       "</p>"
     );
-  const msg = row.text ? "<p>" + esc(row.text) + "</p>" : "";
+  const msg = row.text ? replyParagraphs(row.text) : "";
   switch (row.kind) {
     case "planner-city":
       return msg + '<div class="actions planner-city-links">' +
@@ -904,8 +913,9 @@ function postChatReply(reply) {
   persist();
   studio.follow = true;
   if (ui.page === "home") render();
-  document.getElementById("chat-status").textContent =
-    reply?.text || t("마중의 답장이 도착했어요.", "Majung replied.");
+  document.getElementById("chat-status").innerHTML = replyParagraphs(
+    reply?.text || t("마중의 답장이 도착했어요.", "Majung replied.")
+  );
 }
 
 function applyConversationReply(q, reply) {
