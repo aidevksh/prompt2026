@@ -31,9 +31,9 @@ function plannerValidDate(date) {
 
 function plannerNamedCity(text, exact = false) {
   const names = {
-    seoul: /서울|명동|성수|홍대|seoul|myeong-?dong|seongsu|ソウル|首尔|首爾/i,
-    busan: /부산|광안리|해운대|busan|gwangalli|haeundae|釜山|広安里|广安里/i,
-    jeju: /제주도?|서귀포|jeju|seogwipo|済州|济州|濟州/i,
+    seoul: /서울|명동|성수|홍대|seoul|myeong-?dong|seongsu|hongdae|ソウル|首尔|首爾|明洞|弘大/i,
+    busan: /부산|광안리|해운대|busan|gwangalli|haeundae|釜山|広安里|广安里|廣安里|海雲台|海云台/i,
+    jeju: /제주도?|서귀포|jeju|seogwipo|済州島?|济州岛?|濟州島?|西帰浦|西归浦|西歸浦/i,
   };
   const matches = Object.keys(names).filter(city => {
     const match = (text || "").match(names[city]);
@@ -80,9 +80,9 @@ function plannerChatRequest(q) {
   const named = plannerNamedCity(q);
   const last = turns().at(-1);
   if (ui.page === "home" && last?.kind === "planner-city") {
-    const location = q.trim().replace(/[.!?。？！]+$/, "")
-      .replace(/^(?:지금\s*|(?:i['’]m|i am)\s+in\s+|今は\s*|我在\s*)/i, "")
-      .replace(/(?:이야|야|예요|이에요|입니다|에\s*있어(?:요)?|です)$/, "").trim();
+    const location = q.trim().replace(/[.!?。？！]+$/, "").trim()
+      .replace(/^(?:지금\s*|(?:(?:i['’]m|i am)\s+)?in\s+|今(?:は|、)?\s*|我(?:现在|現在)?在\s*)/i, "")
+      .replace(/(?:이야|야|예요|이에요|입니다|에\s*있어(?:요)?|にいます|です)$/, "").trim();
     const city = plannerNamedCity(location, true);
     if (city) return { ...last.params, city };
   }
