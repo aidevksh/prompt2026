@@ -1149,6 +1149,8 @@ async function sendTravelRequest(q, starter, proposal) {
       reply = { kind: "planner-city", params, text: t("비가 오는 곳이 어느 도시예요? 고르면 그 도시의 실내 코스를 찾아볼게요.",
         "Which city are you in? Choose it to see an indoor route for the rain.") };
     }
+    if (!reply && !arrival && !params && /계산|calculate|(?:이동|travel).{0,30}(?:여유|buffer)/i.test(q))
+      reply = spokenAirport(q, true);
     if (!reply && !arrival && submitPlannerJourney(q)) return;
     if (!reply && !params) reply = plannerTransferQuestion(q);
     if (reply || params) {

@@ -6,6 +6,43 @@ const { chromium } = require('playwright');
 
 const app = process.env.MAJUNG_URL || pathToFileURL(path.resolve(__dirname, '../docs/majung/index.html')).href;
 
+test('공항에 언제 가야 하는지 물으면 항공권을 확인하고, 도착 목표를 주면 계산해요', async t => {
+  const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
+  t.after(() => browser.close());
+  async function ask(question, locale) {
+    const page = await browser.newPage({ locale, viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+    t.after(() => page.close());
+    await page.goto(app + '#home');
+    await page.locator('#askForm textarea').fill(question);
+    await page.locator('#askForm [type=submit]').tap();
+    return page;
+  }
+  for (const [question, locale] of [
+    ['공항에 몇 시에 가야 돼?', 'ko'], ['공항에 몇 시까지 도착해야 해?', 'ko'],
+    ['What time should I get to the airport?', 'en'],
+  ]) {
+    const page = await ask(question, locale);
+    await page.waitForURL(url => url.hash.includes('journey=departure'));
+    const panel = page.locator('#planner-journey');
+    await panel.locator('[data-journey=airport]').first().waitFor();
+    assert.equal(await panel.locator('[data-journey=airport][aria-pressed=true]').count(), 0);
+    assert.doesNotMatch(await panel.innerText(), /06:45|08:30/);
+  }
+  const unknown = await ask('공항 도착 시각을 계산해 줘', 'ko');
+  const guide = unknown.locator('.ma-answer').last();
+  await guide.getByRole('link', { name: '귀국 · 공항으로' }).waitFor();
+  assert.doesNotMatch(await guide.innerText(), /06:45|08:30/);
+  for (const [question, locale] of [
+    ['공항에 몇 시에 가야 돼? 공항 도착 목표 11:15, 이동 60분, 여유 15분으로 계산해 줘.', 'ko'],
+    ['Calculate when to leave to get to the airport by 11:15. Travel time is 60 minutes, buffer 15 minutes.', 'en'],
+  ]) {
+    const page = await ask(question, locale);
+    const calculation = page.locator('.ma-answer').last();
+    await calculation.getByText(/10:00/).waitFor();
+    assert.match(await calculation.innerText(), /11:15/);
+  }
+});
+
 test('공항철도 매표소 영업을 물으면 현장에서 확인할 질문을 보여줘요', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
