@@ -59,6 +59,22 @@ async function plannerVenueEvidence(date) {
   return null;
 }
 
+function plannerRainByHour(hourly, now) {
+  const rainByHour = {};
+  if (!Array.isArray(hourly?.time)) return rainByHour;
+  const amounts = [hourly.precipitation_best_match, hourly.precipitation,
+    hourly.precipitation_kma_seamless, hourly.precipitation_ecmwf_ifs025];
+  const end = new Date(now.date + "T00:00:00Z");
+  for (let hour = Number(now.time.slice(0, 2)); hour < 24; hour++) {
+    // Open-Meteo timestamps mark the end of the preceding hour of precipitation.
+    end.setUTCHours(hour + 1);
+    const index = hourly.time.indexOf(end.toISOString().slice(0, 16));
+    const mm = amounts.map((model) => model?.[index]).find((value) => Number.isFinite(value) && value >= 0);
+    rainByHour[String(hour).padStart(2, "0") + ":00"] = mm === undefined ? null : mm > 0;
+  }
+  return rainByHour;
+}
+
 async function plannerWeather(now) {
   const sourceUrl = "https://open-meteo.com/en/docs";
   const query = new URLSearchParams({
@@ -78,25 +94,18 @@ async function plannerWeather(now) {
     const response = await fetch(endpoint, { signal: AbortSignal.timeout(4000) });
     if (response.ok) {
       const { hourly } = await response.json();
-      const index = hourly?.time?.indexOf(forecastAt) ?? -1;
-      const precipitation = [
-        hourly?.precipitation_best_match,
-        hourly?.precipitation,
-        hourly?.precipitation_kma_seamless,
-        hourly?.precipitation_ecmwf_ifs025,
-      ].map((values) => values?.[index]).find((amount) => Number.isFinite(amount) && amount >= 0);
-
-      if (precipitation !== undefined) {
-        const rain = precipitation > 0;
+      const rainByHour = plannerRainByHour(hourly, now);
+      if (Object.values(rainByHour).some((value) => value !== null)) {
+        const rain = rainByHour[forecastAt.slice(11)];
         return {
-          rain,
+          rain, rainByHour,
           rainSource: "forecast",
           weatherDate: now.date,
           forecastAt,
           checkedAt: new Date().toISOString(),
           sourceUrl,
           note: "서울 " + forecastAt.slice(11) + " KST 기준 "
-            + (rain ? "강수 예보 있음" : "강수 예보 없음")
+            + (rain === null ? "날씨 미확인" : rain ? "강수 예보 있음" : "강수 예보 없음")
             + " · Open-Meteo",
         };
       }
