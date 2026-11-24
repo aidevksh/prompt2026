@@ -220,3 +220,41 @@ test('step-free questions keep unverified walking directions out of the map', as
   assert.match(answer, /기저귀 교환대/);
   assert.equal(await page.locator('a[href*="maps/dir"]').count(), 0);
 });
+
+test('choose a manual afternoon stop, edit it, and keep the original times', async t => {
+  const page = await openApp(t, { mobile: true, entry: '/#plan' });
+  for (const [name, time, locked] of [
+    ['서울숲 산책', '14:00', 'no'], ['성수 저녁 약속', '18:00', 'yes'],
+  ]) {
+    await page.locator('[data-action="new/entry"]').tap();
+    const form = page.locator('[data-form=item]');
+    await form.locator('[name=name]').fill(name);
+    await form.locator('[name=date]').fill('2026-11-24');
+    await form.locator('[name=time]').fill(time);
+    await form.locator('[name=locked]').selectOption(locked);
+    await form.locator('[type=submit]').tap();
+  }
+  const manual = page.locator('.timeline .stop').filter({ hasText: '서울숲 산책' });
+  const action = await manual.getAttribute('data-action');
+  const booking = page.locator('.timeline .stop').filter({ hasText: '성수 저녁 약속' });
+  const before = await booking.innerText();
+  await ask(page, '비 와. 오후만 바꿔줘', true);
+  const reply = page.locator('.ma-assistant-msg').last();
+  assert.match(await reply.innerText(), /18:00.*성수 저녁 약속/);
+  const edit = reply.locator('[data-action^="edit/"]');
+  await edit.first().waitFor();
+  assert.equal(await edit.count(), 1);
+  assert.equal(await edit.getAttribute('data-action'), action);
+  await edit.tap();
+  const form = page.locator('[data-form=item]');
+  assert.equal(await form.locator('[name=name]').inputValue(), '서울숲 산책');
+  assert.equal(await form.locator('[name=time]').inputValue(), '14:00');
+  await form.locator('[name=name]').fill('내가 고른 실내 전시');
+  await form.locator('[type=submit]').tap();
+  await page.waitForURL('**/#plan');
+  await page.reload();
+  const saved = page.locator('.timeline .stop').filter({ hasText: '내가 고른 실내 전시' });
+  assert.equal(await saved.getAttribute('data-action'), action);
+  assert.equal(await saved.locator('time').innerText(), '14:00');
+  assert.equal(await booking.innerText(), before);
+});
