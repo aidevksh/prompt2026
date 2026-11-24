@@ -224,6 +224,38 @@ test("일본어와 중국어 화면에서 본 이름으로 예약해도 같은 �
   }
 });
 
+test("영어로 다시 열어도 이전 언어로 직접 적은 예약을 알아봐요", t => {
+  const previousLanguage = app.state.lang;
+  const previousPacks = app.localePacks;
+  t.after(() => {
+    app.state.lang = previousLanguage;
+    app.localePacks = previousPacks;
+  });
+  app.state.lang = "en";
+  app.localePacks = {};
+  const today = "2026-11-28", tomorrow = "2026-11-29";
+  const options = { dates: [today], itineraryDates: [today, tomorrow], now: { date: today, time: "08:00" } };
+  for (const lang of ["ja", "zh"]) {
+    // Read the labels the traveler saw without loading the old pack into the planner.
+    const filename = path.join(__dirname, "../docs/majung/locales", lang + ".js");
+    const packs = {};
+    vm.runInNewContext(readFileSync(filename, "utf8"), { localePacks: packs }, { filename });
+    // The market has no verified visit window in the catalog.
+    for (const id of places.filter(id => id !== "market")) {
+      const city = app.plannerLocation(id).city;
+      assert.equal(preview(city, "08:00", options, id).stops.length, 1, id);
+      const name = packs[lang][app.plannerPlaceNames(id)[1]];
+      assert.ok(name, id);
+      const anchor = { name, date: tomorrow, time: "10:00", locked: true, place: "" };
+      assert.equal(preview(city, "08:00", { ...options, anchors: [anchor] }, id).stops.length, 0, name);
+    }
+  }
+  for (const name of ["釜山 博物館", "博物馆"]) {
+    const anchor = { name, date: tomorrow, time: "10:00", locked: true, place: "" };
+    assert.equal(preview("busan", "08:00", { ...options, anchors: [anchor] }, "busanMuseum").stops.length, 1, name);
+  }
+});
+
 test("덕수궁 야경은 관람 중 비가 오면 다음 마른 시간에 시작해요", () => {
   const forecast = { closedIds: places.filter(id => id !== "deok"), sample: false,
     rainSource: "forecast", weatherDate: date, rain: false, rainByHour: { "19:00": true, "20:00": false } };
