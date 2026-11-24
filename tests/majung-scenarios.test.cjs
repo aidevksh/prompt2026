@@ -178,3 +178,28 @@ test('restaurant phrases ask about the ingredients the traveler named', async t 
   assert.match(await reply.innerText(), /고기 육수.*[?？]/);
   assert.doesNotMatch(await reply.innerText(), /멸치/);
 });
+
+test('rain without a location asks for the city, then uses the spoken answer', async t => {
+  const page = await openApp(t, { mobile: true });
+  await ask(page, rain, true);
+  const cityChoices = page.locator('.planner-city-links');
+  await cityChoices.waitFor();
+  assert.equal(await page.locator('.planner-day').count(), 0);
+  await ask(page, '제주야', true);
+  const stops = page.locator('.planner-day li');
+  await stops.first().waitFor();
+  assert.match((await stops.allInnerTexts()).join(' '), /제주/);
+  assert.match(await page.locator('.planner-source').innerText(), /여행자가 알려준 비/);
+});
+
+test('Gwangalli rain on a phone shows Busan stops that fit the afternoon', async t => {
+  const page = await openApp(t, { mobile: true });
+  await ask(page, '지금 광안리인데 비가 와서 해변에서 놀 계획이 다 틀어졌어. 나는 한국 오락실에 가보고 싶고, 여동생은 여덟 살이라 같이 놀 수 있는 곳이면 좋겠어. 저녁에 비가 그치면 다시 바다를 볼 수 있게, 오후 일정만 바꿔줄래?', true);
+  const stops = page.locator('.planner-day li');
+  await stops.first().waitFor();
+  for (const stop of await stops.all()) {
+    assert.match(await stop.innerText(), /부산박물관|부산근현대역사관/);
+    const [start, end] = (await stop.locator('time').innerText()).split('–');
+    assert.ok(start >= '12:00' && end <= '18:00');
+  }
+});
