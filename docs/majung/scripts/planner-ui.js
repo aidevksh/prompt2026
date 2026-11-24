@@ -160,11 +160,9 @@ function enterPlanner(params) {
   const chosen = Object.hasOwn(plannerCities, city);
   plannerPreferences.city = chosen ? city : plannerTripCity() || "seoul";
   const report = params.get("report") === "rain";
-  if (report && (!plannerValidDate(params.get("reportDate")) || !chosen)) {
-    if (!plannerValidDate(params.get("reportDate"))) params.set("reportDate", itineraryClock().date);
-    params.set("city", plannerPreferences.city);
-    history.replaceState(history.state, "", "#planner?" + params);
-  }
+  const reportDate = plannerValidDate(params.get("reportDate")) ? params.get("reportDate") :
+    itineraryDemo ? itineraryClock().date : null;
+  const reportCity = chosen || itineraryDemo ? plannerPreferences.city : null;
   const start = params.get("start"), end = params.get("end");
   const requested = params.get("scope") === "request" && plannerValidDate(start) &&
     plannerValidDate(end) && end >= start && end <= plannerDayOffset(start, 98);
@@ -173,7 +171,7 @@ function enterPlanner(params) {
     requested: requested ? { start, end, basis: params.get("basis"), fromArrival: params.get("fromArrival") === "1",
       lateArrival: params.get("lateArrival") === "1", afternoonReturn: params.get("afternoonReturn") === "1",
       stay: ["홍대", "명동", "해운대", "서귀포"].includes(params.get("stay")) ? params.get("stay") : "" } : null,
-    report, reportDate: params.get("reportDate"), reportCity: plannerPreferences.city,
+    report, reportDate, reportCity,
     replan: params.get("replan") === "1" || report,
     demo: false, scenario: "", details: false, options: false, sources: false,
     journey: ["arrival", "departure"].includes(params.get("journey")),
@@ -487,6 +485,8 @@ function plannerEarlierDays(session, days) {
 function plannerResult(session) {
   const { input, preview, scope, requested } = session;
   const { now } = input;
+  const showReport = session.report && !session.demo && !session.scenario;
+  const unconfirmed = showReport && (!session.reportDate || !session.reportCity);
   const dates = session.displayDates;
   const byDate = new Map(preview.days.map(day => [day.date, day]));
   const days = dates.map(date => byDate.get(date) || { date, stops: [],
@@ -516,7 +516,11 @@ function plannerResult(session) {
     '<p class="planner-source">' + esc(mode) + (session.pending ? ' · ' + t("추천 갱신 중…", "Updating…") : '') +
       '<br>' + esc(source) + (session.conditions.sample || session.conditions.rainSource === "reported" ?
       '<br>' + plannerEvidence(session) : '') + '</p>' +
-    (session.report && !session.demo && !session.scenario ? '<p>' +
+    (unconfirmed ? '<p>' + esc(t("이 링크로는 비가 온 날짜와 도시를 확인할 수 없어요.",
+      "This link does not confirm when and where it rained.")) + '</p>' +
+      '<button type="button" data-planner="confirm-rain">' + esc(pair(plannerCities[input.city]) + ' · ' +
+        t("오늘 비가 와요", "It’s raining here today")) + '</button>' :
+      showReport ? '<p>' +
       esc([t("비 제보", "Rain report"), session.reportDate, pair(plannerCities[session.reportCity]),
         session.afternoon ? "12:00–18:00" : ""].filter(Boolean).join(" · ")) + '</p>' : '') +
     (change ? '<p class="planner-change planner-result-change">' + esc(change) + '</p>' : '') +
@@ -551,6 +555,12 @@ document.addEventListener("click", async (e) => {
   if (!btn || !plannerSession) return;
   const session = plannerSession;
   const { planner: group, value } = btn.dataset;
+  if (group === "confirm-rain") {
+    const params = { scope: "today", replan: "1", report: "rain", reportDate: itineraryClock().date, city: plannerPreferences.city };
+    if (session.afternoon) params.window = "afternoon";
+    route("planner", params);
+    return;
+  }
   if (group === "show-result") {
     session.options = false;
     shell.querySelector(".planner-settings").open = false;
