@@ -43,7 +43,7 @@
   color: var(--ink);
   white-space: normal;
 }
-.planner button[aria-pressed=true], .planner .planner-save {
+.planner button[aria-pressed=true], .planner .choices button[aria-pressed=true], .planner .planner-save {
   background: var(--ink); color: var(--paper);
 }
 .planner button:disabled { opacity: .6 }
