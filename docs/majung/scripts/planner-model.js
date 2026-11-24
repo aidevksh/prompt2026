@@ -3,6 +3,7 @@
 // known place IDs; planPreview still checks dates, hours, anchors and closures.
 // Saved itinerary rows, hotel and flight details are never sent to the model.
 const plannerModelCache = new Map();
+const plannerModelDelay = 250;
 let plannerModelRequest = null;
 
 // Directory entries without a city are the Seoul prototype catalog.
@@ -90,6 +91,16 @@ function plannerModelWeather(input) {
   return { rain: everyDay ? conditions.rain : null, rainDays: conditions.rain ? covered : 0 };
 }
 
+function plannerModelWait(signal) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, plannerModelDelay);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(new Error("superseded"));
+    }, { once: true });
+  });
+}
+
 async function plannerOrder(input) {
   // The static file preview has no local server, so the engine uses its rules.
   if (location.protocol === "file:") return null;
@@ -105,19 +116,21 @@ async function plannerOrder(input) {
   });
   if (plannerModelCache.has(body)) return [...plannerModelCache.get(body)];
 
-  // Only the latest preview needs an answer; an older pending request resolves to null.
+  // Only the latest preview needs an answer. A short pause lets rapid taps
+  // collapse into one request; an older pending request resolves to null.
   plannerModelRequest?.abort();
   const request = new AbortController();
   plannerModelRequest = request;
   const timer = setTimeout(() => request.abort(), 15000);
   try {
+    await plannerModelWait(request.signal);
     const response = await fetch("/api/planner-order", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body,
       signal: request.signal,
     });
-    if (!response.ok) return null;
+    if (!response.ok || request.signal.aborted) return null;
     const data = await response.json();
     const allowed = new Set(candidates.map((place) => place.id));
     const order = Array.isArray(data?.order)
@@ -126,7 +139,7 @@ async function plannerOrder(input) {
     if (!order.length) return null;
     if (plannerModelCache.size >= 12) plannerModelCache.delete(plannerModelCache.keys().next().value);
     plannerModelCache.set(body, order);
-    return [...order];
+    return request.signal.aborted ? null : [...order];
   } catch {
     return null;
   } finally {

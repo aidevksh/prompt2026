@@ -11,6 +11,7 @@ from http.cookies import SimpleCookie
 from time import monotonic
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Lock
 from urllib.error import URLError
 from urllib.parse import urlsplit, parse_qs, urlencode
 from urllib.request import Request, urlopen
@@ -149,11 +150,38 @@ def planner_request(data):
     }
 
 
+planner_turn = Lock()
+planner_ticket_lock = Lock()
+planner_latest = 0
+
+
 def planner_order(request):
-    """Ask the local model once for a whole-trip ranking of the approved candidate IDs."""
+    """Ask the local model once for a whole-trip ranking of the approved candidate IDs.
+
+    One ranking runs at a time. A request that was still waiting when a newer one
+    arrived is skipped, so rapid taps do not queue model calls behind each other."""
+    global planner_latest
+    with planner_ticket_lock:
+        planner_latest += 1
+        ticket = planner_latest
+    deadline = monotonic() + PLANNER_TIMEOUT
+    if not planner_turn.acquire(timeout=PLANNER_TIMEOUT):
+        return 503, {"error": "planner_busy"}
+    try:
+        if ticket != planner_latest:
+            return 409, {"error": "superseded"}
+        return planner_model_order(request, deadline)
+    finally:
+        planner_turn.release()
+
+
+def planner_model_order(request, deadline):
     entry = model_entry()
     if not entry:
         return 503, {"error": "no_local_model"}
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        return 503, {"error": "planner_busy"}
     ids = [place["id"] for place in request["candidates"]]
     payload = {"model": entry["name"], "stream": False,
                "format": {"type": "object", "required": ["order"], "properties": {"order": {
@@ -164,7 +192,7 @@ def planner_order(request):
     if "thinking" in (entry.get("capabilities") or ()):
         payload["think"] = False
     started = monotonic()
-    answer = json.loads(model_api("/api/chat", payload, timeout=PLANNER_TIMEOUT)["message"]["content"])
+    answer = json.loads(model_api("/api/chat", payload, timeout=remaining)["message"]["content"])
     order = answer.get("order") if isinstance(answer, dict) else None
     chosen = list(dict.fromkeys(i for i in order if i in ids)) if isinstance(order, list) else []
     return 200, {"order": chosen or None, "model": entry["name"],
