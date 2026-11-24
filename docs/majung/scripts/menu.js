@@ -12,17 +12,10 @@ function clearMenuPhoto() {
 function menuScanner() {
   const language = menuLanguage();
   const text = (ko, en) => t(ko, en, language);
-  const photoNote = {
-    claude: text("사진은 메뉴 분석을 위해 Claude로 전송돼요.", "The photo is sent to Claude for menu analysis."),
-    openai: text("사진은 메뉴 분석을 위해 OpenAI로 전송돼요.", "The photo is sent to OpenAI for menu analysis."),
-    codex: text("선택한 사진은 메뉴명과 가격 분석을 위해 OpenAI의 Codex로 전송돼요.", "The selected photo is sent to OpenAI’s Codex to read dish names and prices."),
-    ollama: text("메뉴명과 가격이 함께 보이게 찍어주세요. 항목이 많으면 한 구역씩 찍어주세요.", "Keep dish names and prices in the frame. For a long menu, photograph one section at a time."),
-  }[menuProvider];
-  const onServer = location.protocol !== "file:";
-  const chooseFile = onServer ? `
-    <p class="ma-menu-note">${esc(photoNote)}</p>
+  const chooseFile = imageProvider ? `
+    <p class="ma-menu-note">${esc(photoProviderNote(text))}</p>
     ${photoPicker("menu", menuScan, text, text("메뉴판 촬영", "Take a menu photo"))}`
-    : `<p>${esc(text("사진을 분석하려면 마중 서버에서 이 화면을 열어주세요.", "Open this screen on the Majung server to read a photo."))}</p>`;
+    : `<p>${esc(photoProviderUnavailable(text))}</p>`;
   return panel(
     text("사진에서 읽기", "Read a photo"),
     `${photoLanguageField("menu-language", language, text("번역 언어", "Translation language"))}
@@ -114,7 +107,7 @@ function redrawMenu() {
 }
 
 async function readMenuPhoto() {
-  if (!menuScan.photo || menuScan.pending) return;
+  if (!imageProvider || !menuScan.photo || menuScan.pending) return;
   const request = new AbortController();
   const language = menuLanguage();
   Object.assign(menuScan, { pending: request, error: "", result: null });
@@ -123,12 +116,12 @@ async function readMenuPhoto() {
   const timeout = setTimeout(() => request.abort(), 90000);
   let failure = "image";
   try {
-    const image = await photoJpeg(menuScan.photo, menuProvider === "ollama" ? 1280 : 2048);
+    const image = await photoJpeg(menuScan.photo, 2048);
     failure = "model";
     const response = await fetch("/api/menu", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image, lang: language, provider: menuProvider }),
+      body: JSON.stringify({ image, lang: language, provider: imageProvider }),
       signal: request.signal,
     });
     if (!response.ok) {

@@ -5,7 +5,6 @@ import math
 import os
 import re
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from threading import Lock
 from time import monotonic
@@ -248,7 +247,9 @@ def location_of(location):
         return None
 
 
-def normalize_route(route, preference, target):
+def normalize_route(route, target):
+    if not isinstance(route, dict):
+        return None
     duration = seconds(route.get("duration"))
     legs = route.get("legs", [])
     if duration is None or not legs:
@@ -295,7 +296,7 @@ def normalize_route(route, preference, target):
         if units is not None and units.is_integer():
             fare_won = int(units)
     return {
-        "preference": preference, "minutes": math.ceil(duration / 60),
+        "minutes": math.ceil(duration / 60),
         "walkMinutes": math.ceil(sum(walking) / 60) if all(value is not None for value in walking) else None,
         "transfers": max(0, transfer_count - 1), "fareKrw": fare_won, "rides": rides[:8],
         "departure": depart.isoformat(timespec="minutes") if depart else None,
@@ -321,33 +322,27 @@ def transit_for(data, language, now=None):
     key = os.getenv("MAJUNG_GOOGLE_ROUTES_KEY", "").strip()
     if not key:
         return {"status": "unconfigured"}
-    payload = {"origin": origin, "destination": destination, "travelMode": "TRANSIT",
+    payload = {"origin": origin, "destination": destination, "travelMode": "TRANSIT", "computeAlternativeRoutes": True,
                "languageCode": {"tl": "fil", "zh": "zh-CN"}.get(language, language), "regionCode": "KR"}
     if target:
         payload["arrivalTime"] = target.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
-    def fetch(preference):
-        try:
-            response = request_json(ROUTES_URL, payload={**payload, "transitPreferences": {"routingPreference": preference}},
-                                    headers={"Content-Type": "application/json", "X-Goog-Api-Key": key,
-                                             "X-Goog-FieldMask": ROUTE_FIELDS}, timeout=10)
-            for route in response.get("routes", []):
-                normalized = normalize_route(route, preference, target)
-                if normalized:
-                    return normalized
-            return None
-        except PROVIDER_ERRORS:
-            return "unavailable"
-
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        outcomes = list(executor.map(fetch, ("LESS_WALKING", "FEWER_TRANSFERS")))
+    try:
+        response = request_json(ROUTES_URL, payload=payload,
+                                headers={"Content-Type": "application/json", "X-Goog-Api-Key": key,
+                                         "X-Goog-FieldMask": ROUTE_FIELDS}, timeout=10)
+    except PROVIDER_ERRORS:
+        return {"status": "unavailable"}
     routes = []
-    for route in outcomes:
-        if not isinstance(route, dict):
+    for raw_route in response.get("routes", []):
+        route = normalize_route(raw_route, target)
+        if route and target and route["timed"] and route_time(route["arrival"]) > target:
             continue
-        signature = {key: value for key, value in route.items() if key != "preference"}
-        if not any(signature == {key: value for key, value in entry.items() if key != "preference"} for entry in routes):
+        if route and route not in routes:
             routes.append(route)
     if not routes:
-        return {"status": "unavailable" if "unavailable" in outcomes else "no_route"}
-    return {"status": "ok", "routes": routes, "partial": "unavailable" in outcomes}
+        return {"status": "no_route"}
+    routes.sort(key=lambda row: (route_time(row["arrival"]).timestamp() if not target and row["timed"] else math.inf,
+                                 row["minutes"], row["transfers"],
+                                 row["walkMinutes"] if row["walkMinutes"] is not None else math.inf))
+    return {"status": "ok", "routes": routes}

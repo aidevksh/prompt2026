@@ -44,6 +44,11 @@
 .ma-travel-choices button strong { font-size: 1.1em; }
 .ma-travel-periods { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ma-travel-periods button { justify-items: center; text-align: center; }
+.ma-transit-stop { display: block; margin-block-end: .75rem; }
+.ma-transit-stop select { display: block; max-inline-size: 100%; margin-block-start: .35rem; }
+@media (max-width: 540px) {
+  .ma-transit-options { grid-template-columns: minmax(0, 1fr); }
+}
 .ma-travel-links { gap: .4rem .7rem; margin-block: .7rem; }
 .ma-travel-links :is(a, button), .ma-travel-tips summary { min-block-size: 44px; }
 .ma-travel-links a { display: inline-flex; align-items: center; }

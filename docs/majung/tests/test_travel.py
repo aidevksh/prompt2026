@@ -1,3 +1,5 @@
+import base64
+import json
 import unittest
 from collections import OrderedDict
 from datetime import datetime
@@ -37,10 +39,31 @@ class RequestValidationTests(unittest.TestCase):
                         "items": [{"name": "비빔밥", "amount": 20000, "quantity": 1, "unitPrice": 20000},
                                   {"name": "결제 합계", "amount": 20000, "quantity": None, "unitPrice": None}],
                         "adjustments": [], "needsReview": False}
-        with patch("serve.windows_ocr", return_value={"original": ""}), patch("serve.completion", return_value=model_result):
+        with patch.dict("os.environ", {}, clear=True), patch("serve.codex_completion", return_value=model_result):
             result = analyze_receipt("synthetic-image")
         self.assertEqual(result["total"], 20000)
         self.assertEqual([row["name"] for row in result["items"]], ["비빔밥"])
+
+    def test_photo_endpoints_use_codex_and_reject_a_mismatched_provider(self):
+        models = {
+            "menu": {"items": [], "needsRetake": False},
+            "receipt": {"merchant": "", "date": "", "items": [], "adjustments": [], "total": None, "needsReview": True},
+            "docent": {"sourceText": ""},
+        }
+        image = base64.b64encode(b"\xff\xd8\xff\xff\xd9").decode()
+        for endpoint, result in models.items():
+            for provider, expected in (("codex", 200), ("ollama", 409), ("", 503)):
+                with self.subTest(endpoint=endpoint, provider=provider), \
+                     patch.dict("os.environ", {}, clear=True), patch("serve.shutil.which", return_value="codex" if provider else None), \
+                     patch("serve.codex_completion", return_value=result) as codex, patch("serve.completion") as local:
+                    payload = json.dumps({"image": image, "lang": "en", "provider": provider}).encode()
+                    request = SimpleNamespace(path=f"/api/{endpoint}", local_host=lambda: True, rfile=BytesIO(payload),
+                                              headers={"Host": "localhost", "Origin": "http://localhost",
+                                                       "Content-Length": str(len(payload))},
+                                              reply=lambda status, body: (status, body))
+                    self.assertEqual(App.do_POST(request)[0], expected)
+                    self.assertEqual(codex.call_count, int(expected == 200))
+                    local.assert_not_called()
 
 
 def google_route():
@@ -139,7 +162,7 @@ class TransitTests(unittest.TestCase):
     query = {"from": "Seoul Station", "to": "National Museum of Korea", "arrival": "2026-12-11T15:00", "buffer": 15}
 
     def test_route_schedule_includes_walking(self):
-        result = travel.normalize_route(google_route(), "LESS_WALKING", None)
+        result = travel.normalize_route(google_route(), None)
         self.assertEqual(result["departure"], "2026-12-11T13:53+09:00")
         self.assertEqual(result["arrival"], "2026-12-11T14:35+09:00")
         self.assertEqual(result["walkMinutes"], 13)
@@ -148,13 +171,14 @@ class TransitTests(unittest.TestCase):
 
     def test_transit_applies_buffer_and_removes_duplicate_routes(self):
         with patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": "demo"}), \
-             patch.object(travel, "request_json", return_value={"routes": [google_route()]}) as request:
+             patch.object(travel, "request_json", return_value={"routes": [google_route(), google_route()]}) as request:
             result = travel.transit_for(self.query, "en", NOW)
         self.assertEqual(len(result["routes"]), 1)
-        for call in request.call_args_list:
-            self.assertEqual(call.kwargs["payload"]["arrivalTime"], "2026-12-11T05:45:00Z")
-        preferences = {call.kwargs["payload"]["transitPreferences"]["routingPreference"] for call in request.call_args_list}
-        self.assertEqual(preferences, {"LESS_WALKING", "FEWER_TRANSFERS"})
+        request.assert_called_once()
+        payload = request.call_args.kwargs["payload"]
+        self.assertEqual(payload["arrivalTime"], "2026-12-11T05:45:00Z")
+        self.assertTrue(payload["computeAlternativeRoutes"])
+        self.assertNotIn("transitPreferences", payload)
 
     def test_google_key_or_route_can_be_missing(self):
         with patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": ""}), \
@@ -165,24 +189,37 @@ class TransitTests(unittest.TestCase):
              patch.object(travel, "request_json", return_value={}):
             self.assertEqual(travel.transit_for(self.query, "ko", NOW)["status"], "no_route")
 
-    def test_one_failed_preference_keeps_the_other_result(self):
-        def partial(_url, *, payload, **_params):
-            if payload["transitPreferences"]["routingPreference"] == "FEWER_TRANSFERS":
-                raise URLError("unavailable")
-            return {"routes": [google_route()]}
-
+    def test_provider_failure_is_available_to_the_map_fallback(self):
         with patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": "demo"}), \
-             patch.object(travel, "request_json", side_effect=partial):
+             patch.object(travel, "request_json", side_effect=URLError("unavailable")):
             result = travel.transit_for(self.query, "en", NOW)
-        self.assertTrue(result["partial"])
-        self.assertEqual(result["routes"][0]["preference"], "LESS_WALKING")
+        self.assertEqual(result["status"], "unavailable")
+
+    def test_alternatives_keep_bus_and_rail_segments_in_order(self):
+        mixed = google_route()
+        steps = mixed["legs"][0]["steps"]
+        steps[1]["transitDetails"]["stopDetails"]["arrivalTime"] = "2026-12-11T05:15:00Z"
+        for index, vehicle in enumerate(("INTERCITY_BUS", "BUS")):
+            steps.insert(index + 2, {"travelMode": "TRANSIT", "transitDetails": {
+                "transitLine": {"nameShort": str(index + 1), "vehicle": {"type": vehicle}},
+                "stopDetails": {"arrivalTime": "2026-12-11T05:29:00Z"},
+            }})
+        mixed["duration"] = "2400s"
+        too_late = google_route()
+        too_late["legs"][0]["steps"][1]["transitDetails"]["stopDetails"]["arrivalTime"] = "2026-12-11T05:44:00Z"
+        with patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": "demo"}), \
+             patch.object(travel, "request_json", return_value={"routes": [google_route(), mixed, too_late]}):
+            result = travel.transit_for(self.query, "en", NOW)
+        self.assertEqual([row["minutes"] for row in result["routes"]], [40, 42])
+        self.assertEqual([ride["vehicle"] for ride in result["routes"][0]["rides"]], ["SUBWAY", "INTERCITY_BUS", "BUS"])
+        self.assertEqual(result["routes"][0]["transfers"], 2)
 
     def test_fare_and_walk_duration_are_optional(self):
         source = google_route()
         del source["travelAdvisory"]
         del source["legs"][0]["steps"][0]["staticDuration"]
         target = travel.korea_datetime("2026-12-11T14:45")
-        result = travel.normalize_route(source, "LESS_WALKING", target)
+        result = travel.normalize_route(source, target)
         self.assertIsNone(result["fareKrw"])
         self.assertIsNone(result["walkMinutes"])
         self.assertFalse(result["timed"])

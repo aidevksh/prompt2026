@@ -155,17 +155,6 @@ function spokenTransit(q) {
       /\bfrom\s+(.{1,90}?)\s+to\s+(.{1,90}?)(?=\s+(?:by|via|using|please|how)|[,.!?]|$)/i,
     );
   if (!match) return null;
-  const modes = [
-    /지하철|subway|metro/i,
-    /고속버스|express bus/i,
-    /버스|\bbus\b/i,
-    /택시|taxi|cab/i,
-    /기차|열차|KTX|\btrain\b|\brail\b/i,
-    /비행기|항공편|\bflight\b/i,
-  ];
-  const modesToIndex = [0, 3, 1, 2, 4, 5];
-  const found = modes.findIndex((pattern) => pattern.test(q));
-  const mode = found === -1 ? 0 : modesToIndex[found];
   const cleaned = (text) =>
     text.trim().replace(/^(?:내가\s+|지금\s+|현재\s+|길\s*찾기[:\s]+)+/, "");
   const from = cleaned(match[1]);
@@ -188,18 +177,16 @@ function spokenTransit(q) {
       start +
         " → " +
         destination +
-        " · " +
-        pair(transport[mode]) +
         "\n" +
         t(
-          "경로 화면을 열었어요. 실제 운행·운임은 지도 또는 운영사에서 확인할 수 있어요.",
-          "Route details are open. Check the map or operator for live service and fares.",
+          "추천 경로와 환승 구간을 확인할 수 있어요.",
+          "See recommended routes and transfers.",
         ),
       pair(pages.transit),
-      transport[mode][2],
+      "route",
     ),
     immediate: true,
-    handsFree: { type: "transit", from: start, to: destination, mode },
+    handsFree: { type: "transit", from: start, to: destination },
   };
 }
 
@@ -662,9 +649,9 @@ function applyHandsFreeReply(reply) {
   const data = reply.handsFree;
   if (!data) return false;
   if (data.type === "transit") {
-    ui.mode = data.mode;
-    ui.transitQuery = { from: data.from, to: data.to };
-    return false;
+    ui.transitQuery = { ...transitDefaults(null), stopVersion: "", from: data.from, to: data.to };
+    route("transit", { manual: 1 });
+    return true;
   }
   if (data.type === "pronounce" && expressions[data.index]) {
     ui.customPhrase = data.custom || "";

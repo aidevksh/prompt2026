@@ -41,7 +41,6 @@ const ui = {
   place: "",
   edit: "",
   entryDay: "",
-  mode: 0,
   delay: 0,
   scan: "menu",
   query: "",
@@ -58,10 +57,7 @@ let messageTimer,
   confirmTask,
   returnFocus,
   modelReady = false,
-  nativeOCR = false,
-  menuProvider = "ollama",
-  docentProvider = "",
-  receiptAvailable = false;
+  imageProvider = "";
 const shell = document.getElementById("shell"),
   layer = document.getElementById("layer");
 function notify(s) {
@@ -111,7 +107,8 @@ function readRoute() {
     params = new URLSearchParams(query);
   ui.page = Object.hasOwn(pages, raw) ? raw : "home";
   ui.travelStopId = ["transit", "weather", "access"].includes(ui.page) &&
-    getItem(state.itinerary, params.get("stop")) ? params.get("stop") : "";
+    getItem(state.itinerary, params.get("stop")) ? params.get("stop")
+    : ui.page === "transit" && params.get("manual") !== "1" ? upcomingTransitStops()[0]?.id || "" : "";
   ui.weatherPeriod = Object.hasOwn(weatherPeriods, params.get("period"))
     ? params.get("period") : ui.travelStopId ? "arrival" : "now";
   if (ui.page !== "transit" || transitLookup.stop !== ui.travelStopId) cancelTransitLookup();
@@ -156,6 +153,7 @@ function readRoute() {
   if (ui.page === "community" && location.protocol !== "file:")
     refreshReviews();
   if (ui.page === "weather") refreshWeather(weatherTarget());
+  if (ui.page === "transit") startItineraryTransit();
   window.scrollTo(0, 0);
 }
 function closeDialog(focus = true) {
@@ -513,14 +511,6 @@ function dispatch(id, onComplete) {
   }
   if (action === "scan" && ["menu", "receipt"].includes(key)) {
     route("scan", { mode: key });
-    return;
-  }
-  if (action === "mode") {
-    const mode = Number(key);
-    if (!Number.isInteger(mode) || mode < 0 || mode >= transport.length) return;
-    cancelTransitLookup();
-    ui.mode = mode;
-    render();
     return;
   }
   if (action === "phrase") {

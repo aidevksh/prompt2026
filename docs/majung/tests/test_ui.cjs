@@ -8,7 +8,7 @@ const vm = require("node:vm");
 function loadApp() {
   const saved = new Map();
   const events = {};
-  const nodes = {};
+  const nodes = { shell: {} };
   const storage = { getItem: (key) => saved.get(key), setItem: (key, value) => saved.set(key, value) };
   const context = vm.createContext({
     assert, nodes, structuredClone, URL, URLSearchParams, AbortController, AbortSignal, crypto: webcrypto,
@@ -94,7 +94,7 @@ test("weather follows the selected route and drops stale results after a stop ch
     route("transit", { stop: stop.id });
     readRoute();
     assert.equal(currentTransitQuery().time, "15:00");
-    Object.assign(transitLookup, { stop: stop.id, stopVersion: stopVersion(stop), mode: 0, checkedAt: Date.now(),
+    Object.assign(transitLookup, { stop: stop.id, stopVersion: stopVersion(stop), checkedAt: Date.now(),
       result: { routes: [{ departure: "2026-12-11T14:02+09:00", arrival: "2026-12-11T14:45+09:00",
         origin: [37.55, 126.97], destination: [37.52, 126.98] }] } });
     assert.equal(weatherTarget("departure").at, "2026-12-11T14:02");
@@ -137,7 +137,7 @@ test("changing docent language reuses the displayable original and omits the ima
   };
   await run(String.raw`
     (async () => {
-      docentProvider = "ollama";
+      imageProvider = "codex";
       docentScan.photo = "blob:test";
       photoJpeg = async () => "test-image";
       fetch = readGuide;
@@ -149,7 +149,7 @@ test("changing docent language reuses the displayable original and omits the ima
   `);
   assert.equal(requests[0].image, "test-image");
   assert.deepEqual(requests[1], {
-    sourceText: "백자 달항아리", needsRetake: true, lang: "ko", provider: "ollama",
+    sourceText: "백자 달항아리", needsRetake: true, lang: "ko", provider: "codex",
   });
 });
 
@@ -195,12 +195,12 @@ test("malformed photo results can be retried without accepting a menu, receipt o
   await run(String.raw`
     (async () => {
       photoJpeg = async () => "test-image";
+      imageProvider = "codex";
       menuScan.photo = "blob:menu";
       fetch = async () => ({ ok: true, json: async () => ({ items: [null] }) });
       await readMenuPhoto();
       assert.equal(menuScan.result, null);
       assert.equal(menuScan.error, "model");
-      receiptAvailable = true;
       receiptScan.photo = "blob:receipt";
       fetch = async () => ({ ok: true, json: async () => ({
         status: "readable", items: [{ name: "Test" }], adjustments: [null],
@@ -208,7 +208,6 @@ test("malformed photo results can be retried without accepting a menu, receipt o
       await readReceiptPhoto();
       assert.equal(receiptScan.error, "model");
       assert.equal(getReceiptDraft(), undefined);
-      docentProvider = "ollama";
       docentScan.photo = "blob:docent";
       fetch = async () => ({ ok: true, json: async () => ({ status: "readable", explanation: {} }) });
       await readDocentPhoto();
@@ -228,6 +227,71 @@ test("malformed transit results use the unavailable state", async () => {
         assert.equal(transitLookup.result.status, "unavailable");
         assert.equal(transitLookup.request, null);
       }
+    })()
+  `);
+});
+
+test("the transit tab automatically routes from the prior stop to the next itinerary item", async () => {
+  const { run } = loadApp();
+  await run(String.raw`
+    (async () => {
+      state.trip.hotel = "서울 호텔";
+      state.itinerary = [
+        { id: "next", date: "2026-12-10", time: "11:00", name: "경복궁" },
+        { id: "same-day", date: "2026-12-10", time: "08:50", name: "서울역" },
+        { id: "previous-day", date: "2026-12-09", time: "22:00", name: "광장시장" },
+      ];
+      const requests = [];
+      fetch = async (_url, options) => {
+        requests.push(JSON.parse(options.body));
+        return { ok: true, json: async () => ({ status: "ok", routes: [{ minutes: 25, transfers: 1,
+          walkMinutes: 4, fareKrw: null, rides: [{vehicle: "SUBWAY", line: "4호선"}, {vehicle: "BUS", line: "171"}] }] }) };
+      };
+      route("transit");
+      readRoute();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(ui.travelStopId, "next");
+      assert.equal(requests[0].from, "서울역");
+      assert.equal(requests[0].to, "경복궁");
+      assert.equal(requests[0].arrival, "2026-12-10T11:00");
+      assert.match(transportView(), /지하철 → 버스/);
+      assert.doesNotMatch(transportView(), /data-action="mode\//);
+      state.itinerary[1].name = "시청";
+      assert.equal(activeTransitRoute(), null);
+      assert.equal(currentTransitQuery().from, "시청");
+      route("transit", { manual: 1 });
+      readRoute();
+      assert.equal(ui.travelStopId, "");
+      assert.equal(requests.length, 1);
+    })()
+  `);
+});
+
+test("using the current location refreshes the same itinerary destination", async () => {
+  const { run, context } = loadApp();
+  context.navigator = { geolocation: { getCurrentPosition: (success) =>
+    success({ coords: { latitude: 37.551234, longitude: 126.972345 } }) } };
+  context.Event = class {};
+  await run(String.raw`
+    (async () => {
+      const stop = { id: "next", date: "2026-12-10", time: "11:00", name: "경복궁" };
+      state.itinerary = [stop];
+      ui.page = "transit";
+      ui.travelStopId = stop.id;
+      const values = { from: "이전 출발지", to: stop.name, date: stop.date, time: stop.time, buffer: "15" };
+      const field = { isConnected: true, set value(value) { values.from = value; }, dispatchEvent() {} };
+      shell.querySelector = () => ({ values, querySelector: () => field, reportValidity: () => true });
+      let request;
+      fetch = async (_url, options) => {
+        request = JSON.parse(options.body);
+        return { ok: true, json: async () => ({ status: "unconfigured" }) };
+      };
+      locateTransitOrigin();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(request.from, "37.55123,126.97235");
+      assert.equal(request.to, stop.name);
+      assert.equal(request.arrival, "2026-12-10T11:00");
+      assert.equal(ui.travelStopId, stop.id);
     })()
   `);
 });

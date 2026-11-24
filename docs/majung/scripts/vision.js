@@ -1,5 +1,15 @@
 "use strict";
 
+function photoProviderNote(text) {
+  return imageProvider === "codex"
+    ? text("선택한 사진은 분석을 위해 OpenAI의 Codex로 전송돼요.", "The selected photo is sent to OpenAI’s Codex for analysis.")
+    : text("선택한 사진은 분석을 위해 OpenAI로 전송돼요.", "The selected photo is sent to OpenAI for analysis.");
+}
+
+function photoProviderUnavailable(text) {
+  return text("사진 분석을 사용할 수 없어요. Codex 또는 OpenAI가 연결된 마중 서버에서 열어주세요.", "Open this screen on a Majung server connected to Codex or OpenAI to analyze photos.");
+}
+
 function photoLanguageField(id, language, label) {
   const options = languageCodes.map((code) =>
     `<option value="${code}" ${code === language ? "selected" : ""}>${esc(nativeName(code))}</option>`,
@@ -91,19 +101,21 @@ function receiptScanner() {
     image: t("사진을 열지 못했어요. 다시 촬영하거나 다른 사진을 골라주세요.", "This photo could not be opened. Retake it or choose another photo."),
     unreadable: t("영수증을 읽을 수 없어요. 밝은 곳에서 가게명과 금액이 보이게 다시 찍거나 직접 입력하세요.", "No receipt details were readable. Retake it in good light with the merchant and amounts visible, or enter them manually."),
     model: t("영수증을 분석하지 못했어요. 다시 시도하거나 직접 입력하세요.", "Could not analyze this receipt. Try again or enter the details manually."),
+    provider: t("분석 서비스가 바뀌었어요. 새로고침한 뒤 사진을 다시 골라주세요.", "The analysis service changed. Reload the page and select the photo again."),
     cancelled: t("영수증 분석을 취소했어요.", "Receipt analysis cancelled."),
   }[receiptScan.error];
   return panel(t("영수증 사진 읽기", "Read a receipt photo"), `
-    ${receiptAvailable ? `<p class="ma-menu-note">${esc(t("가게명부터 결제 합계까지 영수증 전체가 보이게 찍어주세요.", "Photograph the whole receipt, from the merchant to the final total."))}</p>
+    ${imageProvider ? `<p class="ma-menu-note">${esc(photoProviderNote(t))}</p>
+    <p class="ma-menu-note">${esc(t("가게명부터 결제 합계까지 영수증 전체가 보이게 찍어주세요.", "Photograph the whole receipt, from the merchant to the final total."))}</p>
     ${photoPicker("receipt", receiptScan, t, t("영수증 촬영", "Take a receipt photo"))}`
-    : `<p>${esc(t("사진 분석은 로컬 마중 서버에서 사용할 수 있어요.", "Photo analysis is available on the local Majung server."))}</p>`}
+    : `<p>${esc(photoProviderUnavailable(t))}</p>`}
     ${photoFeedback("receipt", t, message, { pending: receiptScan.pending, retry: ["model", "cancelled"].includes(receiptScan.error) })}
     ${receiptScan.pending ? "" : `<div class="actions">${button("receipt/sample", t("예시 영수증", "Sample receipt"), "chip", "scan")}
       ${button("receipt/manual", t("직접 입력", "Enter manually"), "chip")}</div>`}`);
 }
 
 async function readReceiptPhoto() {
-  if (!receiptAvailable || !receiptScan.photo || receiptScan.pending) return;
+  if (!imageProvider || !receiptScan.photo || receiptScan.pending) return;
   const request = new AbortController();
   Object.assign(receiptScan, { pending: request, error: "" });
   render();
@@ -115,9 +127,12 @@ async function readReceiptPhoto() {
     failure = "model";
     const response = await fetch("/api/receipt", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image }), signal: request.signal,
+      body: JSON.stringify({ image, provider: imageProvider }), signal: request.signal,
     });
-    if (!response.ok) throw new Error("Receipt analysis unavailable");
+    if (!response.ok) {
+      if (response.status === 409) failure = "provider";
+      throw new Error("Receipt analysis unavailable");
+    }
     const result = await response.json();
     if (result?.status !== "unreadable" && (result?.status !== "readable" ||
         !Array.isArray(result.items) || !Array.isArray(result.adjustments) ||
@@ -205,16 +220,13 @@ function docentScreen() {
   const language = docentLanguage();
   const feedback = docentFeedback();
   const result = docentScan.result;
-  const onServer = !!docentProvider;
-  const hint = docentProvider === "claude"
-    ? docentText("선택한 사진은 설명판 분석을 위해 Claude로 전송돼요.", "The selected photo is sent to Claude for label analysis.")
-    : docentText("설명판 전체가 보이도록 반사를 피해 찍어주세요.", "Keep the full label in the frame and avoid glare.");
   return panel(docentText("전시 설명판 읽기", "Read an exhibit label"), `
     ${photoLanguageField("docent-language", language, docentText("해설 언어", "Guide language"))}
-    ${onServer ? `
-      <p class="ma-menu-note">${esc(hint)}</p>
+    ${imageProvider ? `
+      <p class="ma-menu-note">${esc(photoProviderNote(docentText))}</p>
+      <p class="ma-menu-note">${esc(docentText("설명판 전체가 보이도록 반사를 피해 찍어주세요.", "Keep the full label in the frame and avoid glare."))}</p>
       ${photoPicker("docent", docentScan, docentText, docentText("설명판 촬영", "Take a label photo"))}`
-      : `<p>${esc(docentText("도슨트 분석이 가능한 마중 서버에서 이 화면을 열어주세요.", "Open this screen on a Majung server with exhibit analysis enabled."))}</p>`}
+      : `<p>${esc(photoProviderUnavailable(docentText))}</p>`}
     ${photoFeedback("docent", docentText, feedback, { pending: docentScan.pending,
       retry: ["model", "cancelled"].includes(docentScan.error) || result?.status === "translation_unavailable" })}
     ${result?.explanation ? `<section class="ma-docent-result" aria-labelledby="docent-result-title" lang="${esc(result.language)}">
@@ -242,16 +254,16 @@ function redrawDocent() {
 }
 
 async function readDocentPhoto() {
-  if (!docentProvider || !docentScan.photo || docentScan.pending) return;
+  if (!imageProvider || !docentScan.photo || docentScan.pending) return;
   const request = new AbortController();
   const language = docentLanguage();
-  const provider = docentProvider;
+  const provider = imageProvider;
   const source = docentScan.source;
   stopDocentAudio();
   Object.assign(docentScan, { pending: request, result: source, error: "" });
   redrawDocent();
   announcePhoto(docentFeedback());
-  const timeout = setTimeout(() => request.abort(), source ? 115000 : 175000);
+  const timeout = setTimeout(() => request.abort(), source ? 155000 : 180000);
   let failure = "image";
   try {
     const payload = source

@@ -635,14 +635,13 @@ shell.addEventListener("click", (e) => {
     shell.querySelector("#askForm textarea")?.focus();
   }
   if (action === "ma-journey-route/hotel") {
-    ui.mode = 0;
     ui.transitQuery = {
       stop: "", stopVersion: "",
       from: t("인천국제공항", "Incheon International Airport"),
       to: state.trip.hotel,
       date: "", time: "", buffer: 15,
     };
-    route("transit");
+    route("transit", { manual: 1 });
   }
   if (action === "ma-journey-route/next") {
     const next = nextTripStop();

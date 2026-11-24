@@ -96,9 +96,6 @@ function catalog() {
   stageNames.forEach((s, i) =>
     add("stage/" + i, t("여행 단계 ", "Travel stage ") + pair(s)),
   );
-  transport.forEach((m, i) =>
-    add("transport/" + i, pair(m) + " · " + pair(pages.transit)),
-  );
   expressions.forEach((p, i) => add("phrase/" + i, p[2] + " / " + p[3]));
   for (const k of languageCodes) add("lang/" + k, nativeName(k));
   add("lang/system", t("시스템 언어", "System language"));
@@ -229,11 +226,6 @@ function executeOffer(o, values = {}) {
       ?.click();
     return;
   }
-  if (o.id.startsWith("transport/")) {
-    ui.mode = Number(o.id.split("/")[1]);
-    route("transit");
-    return;
-  }
   if (/^(save|apply|toggle|tick)\//.test(o.id) && !o.id.startsWith("apply/")) {
     confirmChange(t("요청 실행", "Apply request"), o.label, () =>
       dispatch(o.id),
@@ -344,10 +336,7 @@ if (location.protocol !== "file:")
     .then((r) => (r.ok ? r.json() : {}))
     .then((d) => {
       modelReady = !!d.ready;
-      nativeOCR = !!d.ocr;
-      menuProvider = ["claude", "openai", "codex"].includes(d.menuProvider) ? d.menuProvider : "ollama";
-      docentProvider = ["claude", "ollama"].includes(d.docentProvider) ? d.docentProvider : "";
-      receiptAvailable = d.receiptAvailable === true;
+      imageProvider = ["openai", "codex"].includes(d.imageProvider) ? d.imageProvider : "";
       if (["scan", "docent", "settings"].includes(ui.page)) render();
     })
     .catch(() => {});
