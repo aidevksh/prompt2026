@@ -6,6 +6,29 @@ const { chromium } = require('playwright');
 
 const app = process.env.MAJUNG_URL || pathToFileURL(path.resolve(__dirname, '../docs/majung/index.html')).href;
 
+test('공항철도 매표소 영업을 물으면 현장에서 확인할 질문을 보여줘요', async t => {
+  const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
+  t.after(() => browser.close());
+  const examples = [
+    ['ko', '공항철도 매표소가 지금 영업 중이야?', '미확인'],
+    ['en', 'Is the airport railway ticket office open now?', 'Unverified'],
+    ['ja', '空港鉄道の切符売り場は今営業していますか？', '未確認'],
+    ['zh', '机场铁路的售票处现在营业吗？', '未确认'],
+  ];
+  for (const [locale, question, status] of examples) {
+    const page = await browser.newPage({ locale, viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
+    await page.goto(app + '#home');
+    await page.locator('#askForm textarea').fill(question);
+    await page.locator('#askForm [type=submit]').tap();
+    const answer = page.locator('.ma-answer').last();
+    await answer.getByText('매표소가 지금 열려 있나요?', { exact: false }).waitFor();
+    assert.ok((await answer.innerText()).includes(status));
+    assert.doesNotMatch(await answer.innerText(), /\d{1,2}:\d{2}/);
+    assert.equal(new URL(page.url()).hash, '#home');
+    await page.close();
+  }
+});
+
 test('귀국 단계에서는 저장한 귀국일을 보고 출발 시각 계산을 따로 열어요', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
