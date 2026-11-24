@@ -128,6 +128,8 @@ function airportArrivalTargets(words) {
   return [...new Set(targets)];
 }
 
+const airportSpokenClock = /\b\d{1,2}:\d{2}(?:\s*[ap]m)?\b|(?:오전|오후)?\s*\d{1,2}\s*시(?!간)(?:\s*(?:\d{1,2}\s*분|반))?|\b\d{1,2}\s*(?:am|pm)\b/i;
+
 function spokenAirportInputs(q) {
   if (/空港|[机機][场場]/.test(q)) {
     const words = q.normalize("NFKC").replace(/\s+/g, "");
@@ -141,6 +143,28 @@ function spokenAirportInputs(q) {
     return { target: targets.length === 1 ? targets[0] : null, targets, travel: Number(trip[1]), extra: noBuffer ? 0 : buffer ? Number(buffer[1]) : undefined };
   }
   if (!/공항|\bairport\b/i.test(q)) return null;
+  const clocks = [...q.matchAll(new RegExp(airportSpokenClock, "gi"))];
+  for (let i = 1; i < clocks.length; i++) {
+    const first = clocks[i - 1], next = clocks[i];
+    const end = first.index + first[0].length;
+    const between = q.slice(end, next.index).trim();
+    const after = q.slice(next.index + next[0].length);
+    const adjacent = /^(?:or(?:\s+(?:at|by))?|또는|아니면|혹은|이나)$/i.test(between);
+    const considering = /^[.,;]?\s*(?:but\s+)?(?:I(?:['’]m|\s+am)\s+)?(?:also\s+)?considering$/i.test(between) &&
+      /^\s*(?:[,.;!?]|$)/.test(after);
+    const undecided = /^(?:에|까지)?\s*도착(?:하고\s*싶|하려)(?:어(?:요)?|은데|지만|고)?\s*[.,]?$/.test(between) &&
+      /^(?:으?로\s*할지|도\s*(?:생각|고민)\s*중)/.test(after);
+    if (!adjacent && !considering && !undecided) continue;
+    // Both readings must change the airport goal. A choice between trains leaves that goal unchanged.
+    const tail = adjacent ? after : q.slice(end);
+    const options = [first[0], next[0]].map(time => airportGoalInput(q.slice(0, first.index) + time + tail));
+    if (options[0]?.target && options[1]?.target && options[0].target !== options[1].target)
+      return { ...options[0], target: null, targets: options.map(option => option.target) };
+  }
+  return airportGoalInput(q);
+}
+
+function airportGoalInput(q) {
   const desiredArrival = q.match(/\bI (?:want|need|have|would like) to (?:get to|be at|arrive at|reach) (?:the )?airport(?:\s+(?:today|tomorrow))?\s+(?:at|by)\s+([^,.;!?]+)/i)?.[1] ||
     q.match(/공항(?:에는|엔|에)?\s*(?:오늘|내일)?\s*((?:오전|오후)?\s*\d{1,2}(?::\d{2}|\s*시(?:\s*(?:\d{1,2}\s*분|반))?))\s*(?:까지|에)?\s*도착(?:하고\s*싶|해야|하려고)/)?.[1];
   if (!desiredArrival && !/(몇\s*시|언제|도착|계산|target|\bwhen\b|airport\s+by\b|arriv)/i.test(q)) return null;
@@ -148,7 +172,7 @@ function spokenAirportInputs(q) {
     /([^,.;!?]*?(?:까지|목표|by))\s*(?:공항에?\s*)?(?:도착|arriv)|(?:공항\s*도착|arrival\s+target|airport\s+by\b)([^,.;!?]*)|공항(?:에|엔|까지)?\s+([^,.;!?]*?(?:까지|목표))/i,
   );
   const phrase = desiredArrival || (arrival && (arrival[1] || arrival[2] || arrival[3]));
-  const clock = phrase?.match(/\b\d{1,2}:\d{2}(?:\s*[ap]m)?\b|(?:오전|오후)?\s*\d{1,2}\s*시(?!간)(?:\s*(?:\d{1,2}\s*분|반))?|\b\d{1,2}\s*(?:am|pm)\b/i);
+  const clock = phrase?.match(airportSpokenClock);
   if (clock && plannerTicketClockUnclear(phrase.slice(0, clock.index), phrase.slice(clock.index + clock[0].length))) return null;
   return { target: clock && requestedTime(clock[0]), travel: spokenMinutes(q, "travel"), extra: spokenMinutes(q, "buffer") };
 }

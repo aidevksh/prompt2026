@@ -127,6 +127,12 @@ test('공항 도착 목표가 두 개면 하나를 고른 뒤에 출발 시각�
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
   const cases = [
+    ['ko-KR', '공항에는 내일 00:20에 도착하고 싶어. 00:50으로 할지도 아직 못 정했어. 숙소에서 공항까지는 50분 걸려.',
+      '공항에는 내일 00:20 또는 00:50에 도착하고 싶어. 숙소에서 공항까지는 50분 걸려.',
+      '공항에는 내일 00:20에 도착하고 싶어. 열차는 00:50 또는 01:00이야. 숙소에서 공항까지는 50분 걸려.'],
+    ['en-US', 'I want to reach the airport tomorrow at 00:20, but I am also considering 00:50. I haven’t decided yet. It takes 50 minutes from my hotel.',
+      'I want to reach the airport tomorrow at 00:20 or 00:50. It takes 50 minutes from my hotel.',
+      'I want to reach the airport tomorrow at 00:20. The train leaves at 00:50 or 01:00. It takes 50 minutes from my hotel.'],
     ['ja-JP', '明日の00:20に空港に着きたいですが、00:50にするかまだ決めていません。ホテルからは50分かかります。',
       '明日の00:20か00:50に空港に着きたいです。ホテルからは50分かかります。',
       '明日の00:20に空港に着きたいです。電車は00:50か01:00でまだ決めていません。ホテルからは50分かかります。'],
