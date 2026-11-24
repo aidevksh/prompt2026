@@ -30,11 +30,20 @@ function itineraryToday(message) {
     if (next) text = t("다음 일정", "Up next") + " · " + next.time + " " + nameOf(next);
     else text = rows.length ? t("오늘 남은 일정이 없어요.", "Your day is clear from here.") : t("오늘 저장한 일정이 없어요.", "You have no stops saved today.");
   }
-  return { kind: "itinerary-day", text, date: now.date, rows: rows.map((stop) => ({ ...stop })), canChange: rows.some((stop) => outdoorAfternoon(stop, now)) };
+  return { kind: "itinerary-day", text, date: now.date, rows: rows.map((stop) => ({ ...stop })), canChange: rows.some((stop) => outdoorAfternoon(stop, now) || manualAfternoon(stop, now)) };
+}
+
+function flexibleAfternoon(stop, now) {
+  return stop.date === now.date && !stop.locked &&
+    stop.time >= "12:00" && stop.time < "18:00" && stop.time >= now.time;
+}
+
+function manualAfternoon(stop, now) {
+  return !stop.place && !!stop.name && flexibleAfternoon(stop, now);
 }
 
 function outdoorAfternoon(stop, now) {
-  return !stop.locked && stop.time >= "12:00" && stop.time < "18:00" && stop.time >= now.time &&
+  return flexibleAfternoon(stop, now) &&
     ["seoulForestWalk", "market", "palace", "chang", "deok"].includes(stop.place);
 }
 
@@ -42,6 +51,13 @@ function afternoonChange() {
   const now = itineraryClock();
   const rows = ordered().filter((stop) => stop.date === now.date);
   const target = rows.find((stop) => outdoorAfternoon(stop, now));
+  if (!target && rows.some(stop => manualAfternoon(stop, now))) {
+    const reply = itineraryToday(t(
+      "직접 등록한 장소는 실내인지 알 수 없어요. 바꿀 오후 일정을 골라 새 장소를 입력한 뒤 저장해 주세요.",
+      "I can’t tell whether your manually added stops are indoors. Choose an afternoon stop, enter your new place, and save it."
+    ));
+    return { ...reply, chooseManual: true };
+  }
   if (!target) return itineraryToday(t("오늘 오후에 실내로 바꿀 야외 일정이 없어요.", "There is no remaining outdoor stop to replace this afternoon."));
   if (state.stepfree) return itineraryToday(t("계단 없는 이동 경로를 확인할 수 없어 이 변경은 보류했어요.", "I couldn't verify a step-free route for this change."));
   const next = rows[rows.indexOf(target) + 1];
@@ -111,6 +127,14 @@ function itineraryCard(row) {
   const date = '<small class="ma-day-label">' + icon("calendar") + esc(dateLabel(row.date, { weekday: "long", month: "long", day: "numeric" })) +
     (itineraryDemo ? ' · ' + t("시연", "Demo") : '') + '</small>';
   const open = '<div class="ma-response-card ma-day-card">' + date + text;
+  if (row.chooseManual) {
+    const now = itineraryClock();
+    const choices = row.rows.filter(stop => manualAfternoon(stop, now));
+    const bookings = row.rows.filter(stop => stop.locked).map(stop =>
+      '<p class="ma-day-anchor">' + icon("lock") + esc(stop.time + " · " + nameOf(stop)) + '</p>'
+    ).join("");
+    return open + (choices.length ? agendaRows(choices) : "") + bookings + linkPage("plan", "ma-link") + "</div>";
+  }
   if (row.kind === "itinerary-day") {
     return open + (row.rows.length ? agendaRows(row.rows) : "") + '<div class="ma-day-actions">' +
       (row.canChange ? button("chat/rain-plan", t("비 와. 오후만 바꿔줘", "Change my afternoon plan"), "chip", "cloud") : "") +
