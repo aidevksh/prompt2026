@@ -73,15 +73,17 @@ function plannerSaveContext(dates, now, replan, scenario, requestedPeriod, { cit
 }
 
 function plannerStorageConflict(signature = plannerSaveSignature()) {
-  // persist() replaces the whole trip, including bookings saved by another tab.
+  const conflict = () => t("다른 탭에서 여행이 변경됐어요. 새로고침 후 다시 확인해 주세요.",
+    "Your trip changed in another tab. Reload to see the latest itinerary.");
   try {
     if (typeof storageKey !== "undefined") {
-      const saved = JSON.parse(localStorage.getItem(storageKey));
+      const raw = localStorage.getItem(storageKey);
+      // persist() writes all settings, even when the traveler is only saving visits.
+      if (typeof lastStoredState !== "undefined" && raw !== lastStoredState) return conflict();
+      const saved = JSON.parse(raw);
       if (saved?.version === 1 && Array.isArray(saved.itinerary) &&
           (plannerSaveSignature({ ...initial, ...saved }) !== signature ||
-           JSON.stringify(saved.expenses || []) !== JSON.stringify(state.expenses || [])))
-        return t("다른 탭에서 여행이 변경됐어요. 새로고침 후 다시 확인해 주세요.",
-          "Your trip changed in another tab. Reload to see the latest itinerary.");
+           JSON.stringify(saved.expenses || []) !== JSON.stringify(state.expenses || []))) return conflict();
     }
   } catch {
     // restore() also tolerates unreadable storage; persist() reports write failures below.
