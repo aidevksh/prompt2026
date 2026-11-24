@@ -216,6 +216,23 @@ function plannerLanguageHanbok(s) {
   return "한복 반납까지 " + minutes + "분 남았는데 사진 찍고 올 곳 있어?";
 }
 
+// Wheelchair and stroller questions → the Korean wording handsFreeReply() answers with
+// "not verified" guidance and a Korean question to show staff. Place names are not needed there.
+function plannerLanguageAccess(q) {
+  const s = plannerLanguageNormalize(q);
+  if (!s || /[가-힣]/.test(s)) return null;
+  if (/車椅子|車いす|[轮輪]椅|wheelchair/i.test(s) &&
+      /レストラン|食堂|飲食店|お店|店|席|テーブル|[餐饭飯][馆館厅廳]|[饭飯]店|桌|restaurant|table|cafe|café/i.test(s) &&
+      /段差|移乗|乗り移|座ったまま|移れ|[台臺]阶|[门門]槛|坎|无障碍|無障礙|坐着|坐著|[换換]座|step|stair|transfer|stay seated/i.test(s))
+    return "휠체어로 식당 테이블까지 턱 없이 갈 수 있어? 옮겨 앉기는 어려워";
+  if (/ベビーカー|[婴嬰]儿?[车車]|[婴嬰]兒[车車]|推[车車]|stroller|pram|buggy/i.test(s) &&
+      /階段|段差|楼梯|樓梯|[台臺]阶|stair|step/i.test(s) &&
+      /地下鉄|駅|歩|行き方|道|地[铁鐵]|走|路|subway|metro|station|walk|route|way/i.test(s))
+    return "유모차로 계단 없이 지하철에서 걸어가는 길 있어?" +
+      (/おむつ|オムツ|尿布|diaper|nappy|changing table/i.test(s) ? " 기저귀 교환대도 알려줘" : "");
+  return null;
+}
+
 function plannerLanguageCanonical(q) {
   const s = plannerLanguageNormalize(q);
   if (!s || /[가-힣]/.test(s)) return null;
@@ -272,6 +289,15 @@ function plannerLanguageInstall() {
     };
     wrapped.plannerLanguage = true;
     globalThis[name] = wrapped;
+  }
+  // The general hands-free handler only receives access questions, so other replies keep the original words.
+  const reply = globalThis.handsFreeReply;
+  if (typeof reply === "function" && !reply.plannerLanguage) {
+    const wrapped = function (q, ...rest) {
+      return reply.call(this, (typeof q === "string" && plannerLanguageAccess(q)) || q, ...rest);
+    };
+    wrapped.plannerLanguage = true;
+    globalThis.handsFreeReply = wrapped;
   }
 }
 if (typeof document !== "undefined") {
