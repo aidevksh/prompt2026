@@ -329,6 +329,15 @@ class PlannerOrderApi(unittest.TestCase):
         body = ask("My flight is at 6pm, it takes 1 hour 20 minutes and I want a 30 minute buffer, at the airport by 3pm. "
                    "When should I leave?", "en")
         self.assertEqual(body["message"], serve.DEPART_RESULT["en"].format(target="15:00", minutes=80, buffer=30, leave="13:10"))
+        # Past midnight the leave time is on the previous day, and the answer says so.
+        FakeOllama.reply = {"action": None, "values": {}, "message": "Leave at 23:15."}
+        for lang, query, leave in [
+            ("en", "It takes 60 minutes to get there and I need to be at the airport by 00:15. When should I leave the hotel?",
+             "23:15 the previous day"),
+            ("ko", "공항까지 60분 걸리고 공항에 00:15까지 가야 해. 호텔에서 몇 시에 나가?", "전날 23:15"),
+        ]:
+            body = ask(query, lang)
+            self.assertEqual(body["message"], serve.DEPART_RESULT[lang].format(target="00:15", minutes=60, buffer=0, leave=leave))
         # Travel time without an arrival target: ask only for the target, never leave at flight minus travel.
         FakeOllama.reply = {"action": None, "values": {}, "message": "下午5点从酒店出发。"}
         body = ask("我的航班是晚上6点，去机场要60分钟。我几点从酒店出发？", "zh")
