@@ -157,12 +157,12 @@ const plannerLanguageCities = [[/ソウル|首[尔爾]|\bseoul\b/i, "서울"], [
 // → the Korean arrival-and-sightseeing sentence plannerArrivalVisit() reads, keeping dates, city and stay.
 function plannerLanguageArrival(s) {
   if (!/空港|[机機][场場]|airport|仁川|金浦|\bincheon\b|\bgimpo\b/i.test(s) ||
-      !/着|到着|到[达達]|抵[达達]|落地|下[飞飛][机機]|入国|入境|一到|到(?:了)?(?=\s*[^，,。.]{0,6}[机機][场場])|\bland(?:ing|s)?\b|\barriv/i.test(s) ||
+      !/着|到着|到[达達]|抵[达達]|落地|下[飞飛][机機]|入国|入境|一到|到(?:了)?(?=\s*[^，,。.]{0,6}[机機][场場])|\bland(?:ed|ing|s)?\b|\btouch(?:ed|es)? down\b|\barriv/i.test(s) ||
       !/観光|見物|見て回|巡|观光|觀光|旅游|旅遊|逛|游览|遊覽|\bsightsee|\bexplore\b|\btour\b/i.test(s)) return null;
   const city = plannerLanguageCities.find(([re]) => re.test(s))?.[1] || "";
   const day = String.raw`(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*(?:日|号|號)\s*(?:の|的)?\s*`;
   const arrive = s.match(new RegExp(day + String.raw`([^\d、，,。.]{0,4}?)[^\d。.]{0,16}?(?:着|到着|到[达達]|抵[达達]|落地|入国|入境|到(?:了)?(?=\s*[^，,。.]{0,6}[机機][场場]))`)) ||
-    s.match(/\b(?:arriv\w*|land\w*)\b[^.]{0,30}?\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b([^.]{0,20})/i);
+    s.match(/\b(?:arriv\w*|land\w*|touch(?:ed|es)? down)\b[^.]{0,30}?\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b([^.]{0,20})/i);
   const leave = s.match(new RegExp(day + String.raw`([^\d、，,。.]{0,4}?)[^\d。.]{0,12}?(?:帰国|出国|帰る|[回归歸]国|[回歸]國|离开|離開|返回)`)) ||
     s.match(/\b(?:leav\w*|fly(?:ing)? (?:back|home)|depart\w*)\b[^.]{0,30}?\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b([^.]{0,20})/i);
   const pick = (m) => m && (m.length > 3 ? { month: m[1], day: m[2], part: plannerLanguagePart(m[3]) || plannerLanguagePart(m[0]) }

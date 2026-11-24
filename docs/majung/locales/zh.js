@@ -287,6 +287,7 @@ localePacks["zh"] = {
   "How much of my budget is left?": "预算还剩多少？",
   "I applied the change you confirmed.": "已按您确认的内容更改。",
   "I can help with trip details, places, directions, schedule changes, receipts and spending, ordering in Korean, and airport departure times. Try ‘How do I get from Seoul Station to Gyeongbokgung Palace?’": "我可以帮您登记住处、推荐地点、查路线、调整行程、记录收据和支出、用韩语点餐，以及计算去机场的出发时间。比如可以说“从首尔站到景福宫怎么走”。",
+  "I can’t tell whether your manually added stops are indoors. Choose an afternoon stop, enter your new place, and save it.": "无法判断您手动添加的地点是否在室内。请选择要更改的下午行程，输入新地点后保存。",
   "I can’t verify a photo stop within your return deadline without the rental shop location and round-trip walking time. You can ask the shop: “반납 전에 걸어서 다녀올 만한 촬영 장소가 있나요?” (Is there a nearby photo spot I can walk to and back before my return time?)": "不知道归还地点和往返步行时间，无法确认能否在归还前拍完照回来。可以这样问租赁店。\n\n반납 전에 걸어서 다녀올 만한 촬영 장소가 있나요?\n\n（归还前有没有步行可往返的拍照地点？）",
   "I cancelled the request.": "已取消请求。",
   "I could not check the latest forecast for Seoul.": "未能获取首尔的最新预报。",
