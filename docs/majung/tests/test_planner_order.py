@@ -351,6 +351,25 @@ class PlannerOrderApi(unittest.TestCase):
             body = ask(query, lang)
             self.assertEqual((body["action"], body["values"], body["message"]),
                              ("form/depart", {"target": "", "minutes": ""}, serve.ASK_TARGET[lang]), query)
+        # A statement with the target and travel time, no question word, gets the same computed sentence.
+        for lang, query, reply in [
+            ("zh", "我想明天00:20到机场，从酒店到机场要50分钟。",
+             {"action": "form/depart", "values": {"target": "00:20", "minutes": 50}, "message": "已为您计算。请确认航班号及出发机场。"}),
+            ("en", "I want to get to the airport tomorrow at 00:20. It takes 50 minutes from my hotel.",
+             {"action": "form/depart", "values": {"target": "04:15"}, "message": "Please confirm your flight number."}),
+            ("ko", "공항에는 내일 00:20에 도착하고 싶어. 숙소에서 공항까지는 50분 걸려.",
+             {"action": None, "values": {}, "message": "항공편 번호를 알려 주세요."}),
+        ]:
+            FakeOllama.reply = reply
+            body = ask(query, lang)
+            self.assertEqual((body["action"], body["values"], body["message"]),
+                             ("form/depart", {"target": "00:20", "minutes": 50, "buffer": 30},
+                              serve.depart_sentence(lang, "00:20", 50, 30, True)), query)
+            self.assertIn("23:00", body["message"])
+        # Not about the airport, even when the model picks the departure form: no airport sentence is made up.
+        FakeOllama.reply = {"action": "form/depart", "values": {}, "message": "명동까지는 지하철로 갈 수 있어요."}
+        body = ask("경복궁 관람은 60분 걸린대. 오후 3시까지 명동에 가야 해.", "ko")
+        self.assertEqual(body["message"], "명동까지는 지하철로 갈 수 있어요.")
         # A travel time written in Chinese numerals reaches the same computed answer.
         FakeOllama.reply = {"action": None, "values": {}, "message": "请在下午1点半出发。"}
         body = ask("我的航班是晚上6点，去机场要一个半小时，我想下午3点前到机场。我几点从酒店出发？", "zh")
@@ -373,6 +392,15 @@ class PlannerOrderApi(unittest.TestCase):
         self.assertEqual((body["action"], body["values"], body["message"]),
                          ("form/depart", {"target": "", "minutes": 60, "buffer": 30}, serve.ASK_ARRIVAL["zh"]))
         # The empty target keeps the form from showing the saved 08:30 as if it were theirs.
+
+    def test_evening_airport_arrival_before_a_morning_flight(self):
+        text = "My flight is at 2am, and I want to be at the airport by 11pm."
+        self.assertEqual(serve.stated_target([text]), "23:00")
+        self.assertFalse(serve.flight_time_as_target("target", "23:00", [text]))
+        self.assertTrue(serve.flight_time_as_target("target", "02:00", [text]))
+        self.assertIsNone(serve.stated_target(["I can arrive at the airport by 2am or 3am."]))
+        inbound = "I want to be at my hotel by 3pm. The ride from the airport takes 50 minutes."
+        self.assertIsNone(serve.stated_target([inbound], require_airport=True))
 
     def test_chat_reply_keeps_the_korean_question_in_its_own_paragraph(self):
         FakeOllama.reply = "Please ask staff on site about wheelchair access. 휠체어로 들어갈 수 있는 입구가 있나요?"
