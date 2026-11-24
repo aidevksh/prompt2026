@@ -291,7 +291,7 @@ function renderReply(row) {
       if (!changed) return itineraryCard(row);
       return '<p>' + esc(t("이 답변은 일정을 바꾸기 전에 받았어요.", "This reply shows your itinerary before it changed.")) +
         '</p>' + button("go/plan", t("내 일정 보기", "View saved itinerary"), "ma-link") +
-        itineraryCard({ ...row, canChange: false });
+        (row.chooseManual ? "" : itineraryCard({ ...row, canChange: false }));
     }
     case "itinerary-change":
       return itineraryCard(row);
