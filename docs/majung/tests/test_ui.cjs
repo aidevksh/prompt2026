@@ -28,7 +28,7 @@ function loadApp() {
     },
   });
   context.history = { state: null, replaceState: (_state, _title, url) => { context.location.hash = url; } };
-  for (const filename of ["catalog", "views", "transit", "records", "routes", "conditions", "journey-demo", "app", "vision", "menu"]) {
+  for (const filename of ["catalog", "views", "transit", "records", "routes", "conditions", "journey-demo", "itinerary", "planner-save", "planner-ui", "app", "vision", "menu"]) {
     const source = readFileSync(join(__dirname, "..", "scripts", filename + ".js"), "utf8");
     vm.runInContext(source, context, { filename: filename + ".js" });
   }

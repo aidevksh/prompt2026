@@ -1,4 +1,13 @@
 "use strict";
+function newRecordId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  // Local Wi-Fi previews run over HTTP, where browsers expose getRandomValues.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
 const t = (ko, en, language = state.lang) =>
   language === "ko" ? ko : (localePacks[language]?.[en] ?? en);
 const pair = (a) => t(a[0], a[1]);
@@ -98,7 +107,7 @@ const localDate = () => {
     : d.toISOString().slice(0, 10);
 };
 const nameOf = (item) =>
-  item.name ||
+  plannerDefaultLabel(item) || item.name ||
   (places[item.place] ? pair(places[item.place][0]) : t("새 일정", "New stop"));
 const sum = (rows) => rows.reduce((total, row) => total + Number(row.cost), 0);
 const costTotal = () =>
@@ -106,6 +115,10 @@ const costTotal = () =>
     state.itinerary.filter((i) => !state.expenses.some((e) => e.item === i.id)),
   ) + sum(state.expenses);
 const getItem = (rows, id) => rows.find((row) => row.id === id);
+function sampleStopLabel(item) {
+  if (!item.sampleItinerary) return "";
+  return item.locked ? t("예시 예약", "Sample booking") : t("예시 방문", "Sample stop");
+}
 const ordered = () =>
   [...state.itinerary].sort((a, b) =>
     (a.date + a.time).localeCompare(b.date + b.time),
@@ -125,7 +138,8 @@ function timeline(rows) {
               "</b><small>" +
               esc(i.date) +
               " · " +
-              (i.locked ? t("예약 고정", "Locked booking") : money(i.cost)) +
+              (i.locked ? sampleStopLabel(i) || t("예약 고정", "Locked booking") :
+                [sampleStopLabel(i), i.costKnown === false ? t("비용 미확인", "Cost unverified") : money(i.cost)].filter(Boolean).join(" · ")) +
               "</small></span>" +
               icon(i.locked ? "lock" : "pen") +
               "</button>",
@@ -216,8 +230,20 @@ function external(id, url, label) {
     " ↗</a>"
   );
 }
+function plannerTransferLink(leg, params = {}, style = "chip") {
+  const query = new URLSearchParams({ scope: "trip", ...params, journey: leg });
+  const label = leg === "arrival" ? t("입국 · 숙소로", "Arrival · to accommodation") : t("귀국 · 공항으로", "Departure · to airport");
+  return '<a class="' + style + '" href="#planner?' + esc(query.toString()) + '">' + esc(label) + '</a>';
+}
+function plannerTransferChoices(params = {}) {
+  const day = params.start && dateLabel(params.start, { weekday: "short", month: "short", day: "numeric" });
+  const label = [t("공항 이동 계획", "Airport transfer plan"), day].filter(Boolean).join(" · ");
+  return '<nav class="planner-transfers" aria-label="' + esc(label) + '">' +
+    (day ? '<time datetime="' + esc(params.start) + '">' + esc(day) + '</time>' : '') +
+    plannerTransferLink("arrival", params) + plannerTransferLink("departure", params) + '</nav>';
+}
 function plan() {
-  return nextTripTravelCard(nextTripStop()) + panel(
+  return plannerEntry("trip") + plannerTransferChoices() + nextTripTravelCard(nextTripStop()) + panel(
     t("방문 순서", "Your stops"),
     '<div class="actions">' +
       button("new/entry", t("일정 추가", "Add a stop"), "primary", "plus") +
@@ -233,7 +259,9 @@ function plan() {
       linkPage("rescue", "chip") +
       linkPage("trip", "chip") +
       "</div>" +
-      timeline(ordered()),
+      timeline(ordered()) +
+      (itineraryDemo ? "" : '<a class="chip" href="?demo=itinerary#home">' +
+        esc(t("일정 변경 시연 보기", "Try the itinerary demo")) + "</a>"),
   );
 }
 function itemForm() {
@@ -308,14 +336,14 @@ function trip() {
       ) +
         field(
           "arrival",
-          t("입국일", "Arrival"),
+          t("입국일", "Arrival date"),
           "date",
           d.arrival,
           "required",
         ) +
         field(
           "departure",
-          t("출국일", "Departure"),
+          t("출국일", "Departure date"),
           "date",
           d.departure,
           "required",

@@ -596,7 +596,7 @@ function detailsPage() {
           '" alt="">'
         : "") +
     '<div class="detail-section"><small>' +
-    esc(p ? pair(categories[p.type]) + " / " + p.area : "Wikimedia") +
+    esc(p ? pair(categories[p.type]) + " / " + pair(places[id][1]) : "Wikimedia") +
     "</small><h2>" +
     esc(pair(places[id][0])) +
     "</h2><p>" +

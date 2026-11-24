@@ -1,7 +1,7 @@
 "use strict";
 
 function turn(role, kind, data = {}) {
-  const row = { ...data, id: crypto.randomUUID(), role, kind };
+  const row = { ...data, id: newRecordId(), role, kind };
   turns().push(row);
   return row;
 }
@@ -234,6 +234,15 @@ function expenseReply() {
     estimate: costTotal(),
   };
 }
+// Saved chat replies also contain standalone Korean questions to show local staff.
+function replyParagraphs(text) {
+  return String(text).split(/\n\s*\n/).map(paragraph => {
+    const korean = /\p{Script=Hangul}/u.test(paragraph) &&
+      /^[\p{Script=Hangul}\p{P}\p{N}\s]+$/u.test(paragraph);
+    return (korean ? '<p lang="ko">' : '<p>') + esc(paragraph) + '</p>';
+  }).join("");
+}
+
 function renderReply(row) {
   if (row.cancelled) return "<p>" + t("취소했어요.", "Cancelled.") + "</p>";
   if (row.done && row.confirmedByMessage)
@@ -254,8 +263,56 @@ function renderReply(row) {
       esc(row.receipt) +
       "</p>"
     );
-  const msg = row.text ? "<p>" + esc(row.text) + "</p>" : "";
+  const msg = row.text ? replyParagraphs(row.text) : "";
   switch (row.kind) {
+    case "airport-targets":
+      return msg + '<div class="actions airport-targets">' + row.targets.map(target =>
+        '<a class="chip" href="#depart?' + esc(new URLSearchParams({ id: row.id, target }).toString()) +
+        '">' + esc(target) + '</a>').join("") + '</div>';
+    case "airport-departure":
+      return msg + '<div class="actions">' + plannerTransferLink("departure") +
+        button("go/depart", t("출발 시각 계산", "Calculate departure"), "chip") + '</div>';
+    case "planner-transfers": {
+      const choices = row.dates.length ? row.dates.map(day => plannerTransferChoices({
+        ...row.params, scope: "request", start: day, end: day, basis: row.basis,
+      })).join("") : plannerTransferChoices(row.params);
+      return '<p>' + esc(t("공항 이동 계획", "Airport transfer plan")) + '</p>' + choices;
+    }
+    case "planner-city":
+      return msg + '<div class="actions planner-city-links">' +
+        Object.entries(plannerCities).map(([city, names]) => '<a class="chip" href="#planner?' +
+          esc(new URLSearchParams({ ...row.params, city }).toString()) + '">' + esc(pair(names)) + '</a>').join("") + '</div>';
+    case "arrival-visit": {
+      const transfer = new URLSearchParams(row.transfer || { scope: "trip", journey: "arrival" });
+      if (!transfer.has("city") && row.city) transfer.set("city", row.city);
+      const visits = new URLSearchParams(transfer.get("scope") === "request" ? transfer : { scope: "today" });
+      visits.delete("journey");
+      if (row.city) visits.set("city", row.city);
+      return msg + '<div class="actions"><a class="chip" href="#planner?' + esc(transfer.toString()) + '">' +
+        esc(t("공항에서 시내로", "From the airport to the city")) + '</a>' +
+        (row.city ? '<a class="chip" href="#planner?' + esc(visits.toString()) + '">' +
+          esc(t("시내 도착 뒤 코스 보기", "See stops after reaching the city")) + '</a>' : '') + '</div>';
+    }
+    case "rail-alternatives":
+      return msg + '<div class="actions">' + external("rail", transport[4][7], t("코레일 열차 조회", "Check trains with KORAIL")) +
+        external("express-bus", transport[3][7], t("고속버스 조회", "Check express buses")) + '</div>';
+    case "planner-link":
+      return '<a class="ma-inline-action" href="#planner?' +
+        esc(new URLSearchParams(row.params).toString()) + '">' +
+        esc(row.params?.journey === "departure" ? t("귀국 · 공항으로", "Departure · to airport") :
+          row.params?.journey === "arrival" ? t("입국 · 숙소로", "Arrival · to accommodation") :
+          t("추천 코스 미리보기", "Preview your suggested itinerary")) + "</a>";
+    case "itinerary-day": {
+      const current = ordered().filter(item => item.date === row.date);
+      const changed = current.length !== row.rows.length || current.some((item, i) =>
+        ["id", "time", "end", "place", "name", "locked"].some(key => item[key] !== row.rows[i][key]));
+      if (!changed) return itineraryCard(row);
+      return '<p>' + esc(t("이 답변은 일정을 바꾸기 전에 받았어요.", "This reply shows your itinerary before it changed.")) +
+        '</p>' + button("go/plan", t("내 일정 보기", "View saved itinerary"), "ma-link") +
+        (row.chooseManual ? "" : itineraryCard({ ...row, canChange: false }));
+    }
+    case "itinerary-change":
+      return itineraryCard(row);
     case "decision":
       return renderDecision(row);
     case "builder":
@@ -502,29 +559,11 @@ function actionReply(action, text, label, glyph) {
 function localPage(key) {
   return actionReply("go/" + key, "", pair(pages[key]), pages[key][2]);
 }
-const airportReply = () => {
-  const departure = airportDeparture();
-  return {
-    ...localPage("depart"),
-    text:
-      t("출발 권장 시각", "Recommended departure") +
-      " · " +
-      departure.time +
-      (departure.previousDay ? " · " + t("전날", "Previous day") : "") +
-      "\n" +
-      t("공항 도착 목표", "Target arrival") +
-      " " +
-      state.departTarget +
-      " · " +
-      t("이동", "Travel") +
-      " " +
-      state.travelMinutes +
-      t("분 ", " min ") +
-      " + " +
-      state.extraMinutes +
-      t("분 ", " min "),
-  };
-};
+const airportReply = () => ({
+  kind: "airport-departure",
+  text: t("탑승권의 터미널과 수속 마감을 기준으로 출발 시각을 정하세요.",
+    "Plan your departure around the terminal and check-in deadline on your ticket."),
+});
 function rescueReply() {
   const { target, anchor, available } = rescueContext();
   const options = ["gallery", "rest"]
@@ -611,8 +650,15 @@ function matchPlace(q) {
   );
 }
 function requestedTime(q) {
-  const clock = q.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
-  if (clock) return clock[1].padStart(2, "0") + ":" + clock[2];
+  const clock = q.match(/\b([01]?\d|2[0-3]):([0-5]\d)(?:\s*(am|pm))?\b/i);
+  if (clock) {
+    let hour = Number(clock[1]);
+    if (clock[3]) {
+      if (hour < 1 || hour > 12) return "";
+      hour = hour % 12 + (clock[3].toLowerCase() === "pm" ? 12 : 0);
+    }
+    return asClock(hour * 60 + Number(clock[2]));
+  }
   const kr = q.match(
     /(오전|오후)?\s*(\d{1,2})\s*시(?:\s*(?:(\d{1,2})\s*분|(반)))?/,
   );
@@ -878,8 +924,9 @@ function postChatReply(reply) {
   persist();
   studio.follow = true;
   if (ui.page === "home") render();
-  document.getElementById("chat-status").textContent =
-    reply?.text || t("마중의 답장이 도착했어요.", "Majung replied.");
+  document.getElementById("chat-status").innerHTML = replyParagraphs(
+    reply?.text || t("마중의 답장이 도착했어요.", "Majung replied.")
+  );
 }
 
 function applyConversationReply(q, reply) {
@@ -1063,7 +1110,82 @@ function reviseProposal(q, pending, ctx) {
     : null;
 }
 
+function answerItinerary(q, pending) {
+  if (pending?.manual) {
+    const conflict = plannerStorageConflict();
+    if (conflict) return { ok: false, message: conflict };
+  }
+  const reply = itineraryRequest(q, pending);
+  if (!reply) return null;
+  if (reply.chooseManual) {
+    const conflict = plannerStorageConflict();
+    if (conflict) return { ok: false, message: conflict };
+  }
+  turn("user", "text", { text: q });
+  studio.draft = "";
+  studio.follow = true;
+  if (ui.page !== "home") historyToHome();
+  postChatReply(reply);
+  return { ok: true };
+}
+
 async function sendTravelRequest(q, starter, proposal) {
+  if (plannerJourney.blockStaleWrite(pair(pages.home))) return;
+  if (!starter) {
+    const arrival = plannerArrivalVisit(q);
+    const params = arrival?.params || plannerChatRequest(q);
+    let reply;
+    if (/KTX|케이티엑스/i.test(q) && /매진|표가?\s*없|sold out|fully booked|満席|售罄/i.test(q)) {
+      reply = { kind: "rail-alternatives", text: t(
+        "코레일에서 같은 날의 다른 열차와 환승편을 확인해 보세요. 고속버스도 선택할 수 있어요. 저녁까지 도착하려면 도착역이나 터미널에서 숙소까지 가는 시간도 남겨 두세요. 잔여 좌석과 운행 시각은 예매처에서 확인할 수 있어요.",
+        "Check other departures and connecting trains for that day with KORAIL, or compare express buses. Leave time to reach your hotel from the station or terminal before evening. Check live seats and departure times with the operator.") };
+    } else if (/공항|\bairport\b|\bAREX\b|空港|[机機][场場]/i.test(q) &&
+      /매표소|표\s*파는\s*곳|ticket (office|counter)|切符売り場|きっぷ売り場|售票[处處口窗]/i.test(q) &&
+      /영업|운영|열[려렸]|몇\s*시|open|clos(?:e|ing)|hours|営業|開い|何時|[营營][业業]|[開开][门門]|[几幾]点/i.test(q)) {
+      reply = { kind: "text", text: t("영업시간", "Opening hours") + " · " + t("미확인", "Unverified") +
+        "\n\n" + t("직원에게 물어보기", "Ask staff") + "\n\n매표소가 지금 열려 있나요? 오늘은 몇 시까지 표를 살 수 있나요?" };
+    } else if (arrival?.kind === "arrival-visit") {
+      const transfer = plannerJourney.prepareArrival(q, arrival.city);
+      if (!transfer) return;
+      const firstDay = /첫\s*날|첫째\s*날|\b(?:first day|day one)\b|初日|[一1１]日目|第[一1１]天/i.test(q);
+      if (firstDay && transfer.scope === "trip" && !transfer.pickDay) {
+        const basis = itineraryClock().date;
+        const statedDate = spokenDate(q, basis);
+        const start = statedDate || state.trip.arrival;
+        if (plannerValidDate(start)) {
+          Object.assign(transfer, { scope: "request", start, end: start, basis });
+          if (!statedDate) transfer.fromArrival = "1";
+        }
+      }
+      reply = { ...arrival, transfer, text: arrival.city
+        ? t("공항에서 시내로 가는 길과 시내에 도착한 뒤의 코스를 열어보세요.",
+          "See your airport transfer and what to do after you reach the city.")
+        : t("입국 심사와 수하물 수령을 마친 뒤 시내로 이동해요. 공항과 도착지를 고르면 첫 이동을 볼 수 있어요.",
+          "After immigration and baggage claim, choose your airport and destination to see the transfer into the city.") };
+    } else if (params?.report && !params.city) {
+      reply = { kind: "planner-city", params, text: t("비가 오는 곳이 어느 도시예요? 고르면 그 도시의 실내 코스를 찾아볼게요.",
+        "Which city are you in? Choose it to see an indoor route for the rain.") };
+    }
+    if (!reply && !arrival && !params)
+      reply = spokenAirport(q, true);
+    if (!reply && !arrival && submitPlannerJourney(q)) return;
+    if (!reply && !params) reply = plannerTransferQuestion(q);
+    if (reply || params) {
+      const user = turn("user", "text", { text: q });
+      if (reply?.transfer?.pickDay) Object.assign(reply.transfer, { source: user.id, mixed: "1" });
+      studio.draft = "";
+      studio.follow = true;
+      if (reply) {
+        if (ui.page !== "home") historyToHome();
+        postChatReply(reply);
+      } else {
+        turn("assistant", "planner-link", { params });
+        persist();
+        route("planner", params);
+      }
+      return;
+    }
+  }
   const ctx = {
     page: ui.page,
     edit: ui.edit,
@@ -1076,6 +1198,15 @@ async function sendTravelRequest(q, starter, proposal) {
     ctx.fields = Object.fromEntries(new FormData(activeForm));
   }
   const pending = proposal || activeProposal();
+  if (!starter) {
+    const reply = pending?.manual
+      ? await withPlannerWriteLock(() => answerItinerary(q, pending))
+      : answerItinerary(q, pending);
+    if (reply) {
+      if (!reply.ok) notify(reply.message);
+      return;
+    }
+  }
   if (!starter && (await respondToProposal(q, pending))) return;
   const choices = starter ? [] : catalog(),
     screen = shell.querySelector(".task-body")?.innerText.slice(0, 2200) || "";
@@ -1187,6 +1318,10 @@ async function sendTravelRequest(q, starter, proposal) {
   } finally {
     studio.busy = false;
   }
+  if (plannerJourney.blockStaleWrite(pair(pages.home))) {
+    render();
+    return;
+  }
   applyConversationReply(q, reply);
 }
 function historyToHome() {
@@ -1195,6 +1330,20 @@ function historyToHome() {
 }
 function runReply(row) {
   if (!row || row.done || row.cancelled) return;
+  if (row.action === "go/depart" && row.calculation) {
+    route("depart", { id: row.id });
+    return;
+  }
+  if (row.action === "go/planner") {
+    const index = turns().findIndex(turn => turn.id === row.id);
+    const question = index > 0 ? turns().slice(0, index).reverse().find(turn => turn.role === "user")?.text : "";
+    const requested = typeof question === "string" && (plannerArrivalVisit(question)?.params || plannerRequest(question));
+    if (requested?.scope === "request") {
+      const city = plannerNamedCity(question);
+      route("planner", city ? { ...requested, city } : requested);
+      return;
+    }
+  }
   if (row.action.startsWith("delete/")) {
     dispatch(row.action, () => completeTurn(row.id));
     return;
@@ -1230,6 +1379,13 @@ document.addEventListener("click", (e) => {
   const id = e.target.closest("[data-action]")?.dataset.action;
   if (!id?.startsWith("chat/")) return;
   const [, action, key, place] = id.split("/");
+  if (action === "indoor") return pickIndoorAlternative(findTurn(key), place);
+  if (action === "rain-plan") sendTurn(t("비 와. 오후만 바꿔줘", "It's raining. Change my afternoon plan."));
+  if (action === "keep-plan" || action === "save-plan") {
+    const row = findTurn(key);
+    if (row?.kind === "itinerary-change" && !row.saved && !row.dismissed)
+      sendTurn(action === "save-plan" ? t("그걸로 해", "Use it") : t("원래대로 둘래", "Keep my plan"), undefined, row);
+  }
   if (action === "trip") {
     studio.inspector = !studio.inspector;
     render();

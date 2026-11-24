@@ -85,23 +85,24 @@ function accessScreen() {
   const selected = activeTransitRoute(), rides = selected?.rides || [];
   const first = rides[0], last = rides.at(-1);
   const stages = [
-    [first?.from || t("출발역·정류장", "Departure station or stop"),
-      t("입구부터 승강장까지 엘리베이터 동선 확인", "Verify lift access from the entrance to the platform")],
-    ...(rides.length > 1 || !selected ? [[t("환승 통로", "Transfer passage"),
-      t("구간 사이 무단차 연결과 운행 여부 확인", "Verify step-free connections and lift operation")]] : []),
-    [last?.to || t("도착역·정류장", "Arrival station or stop"),
-      t("이용할 출구와 엘리베이터 가동 여부 확인", "Verify the exit and whether lifts are in service")],
-    [t("목적지 입구", "Destination entrance"),
+    [t("출발역 승강기", "Departure station lift"),
+      t("입구부터 승강장까지 엘리베이터 동선 확인", "Verify lift access from the entrance to the platform"), first?.from],
+    [t("환승 통로", "Transfer passage"),
+      t("구간 사이 무단차 연결과 운행 여부 확인", "Verify step-free connections and lift operation")],
+    [t("도착역 출구", "Destination exit"),
+      t("이용할 출구와 엘리베이터 가동 여부 확인", "Verify the exit and whether lifts are in service"), last?.to],
+    [t("건물 입구", "Building entrance"),
       t("보도와 건물 입구의 단차 확인", "Verify curb and building entrance access")],
   ];
   return panel(
     t("계단 없는 동선 확인", "Check the step-free route"),
     note(t("교통 경로에는 승강기 운행과 계단 여부가 확인되지 않아요. 아래 항목을 운영사에 확인하세요.",
       "The route does not confirm elevator service or stairs. Verify these points with the operator.")) +
-    '<ul class="ma-travel-rides">' + stages
+    '<ul class="ma-travel-rides ma-access-stages">' + stages
       .map(
-        ([name, check]) => `<li><strong dir="auto">${esc(name)}</strong>
-          <small>${esc(check)}</small></li>`,
+        ([name, check, stop]) => `<li><div class="line"><b>${esc(name)}</b>
+          ${pill(t("현장 확인 필요", "Needs verification"))}</div>
+          ${stop ? `<span dir="auto">${esc(stop)}</span>` : ""}<small>${esc(check)}</small></li>`,
       )
       .join("") + "</ul>" +
       '<div class="actions">' +
@@ -181,7 +182,7 @@ function confirmCandidate(candidates, onComplete) {
     () => {
       for (const r of rows)
         state.itinerary.push({
-          id: crypto.randomUUID(),
+          id: newRecordId(),
           place: r.id,
           name: "",
           date: r.date,

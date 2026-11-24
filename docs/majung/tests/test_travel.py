@@ -21,6 +21,19 @@ SAMPLE = {"temperature": 7, "condition": "rain", "rainChance": 60, "rainMm": 1}
 
 
 class RequestValidationTests(unittest.TestCase):
+    def test_weather_keeps_planner_and_route_response_shapes(self):
+        hourly = {"hourly": {"time": ["2026-12-10T10:00"], "precipitation": [0]}}
+        route_sample = {"status": "ok", "at": "2026-12-10T10:00", **SAMPLE}
+        request = SimpleNamespace(path="/api/weather", local_host=lambda: True,
+                                  reply=lambda status, body: (status, body))
+        with patch("serve.planner_weather", return_value=hourly) as planner, \
+             patch.object(travel, "weather_for", return_value=route_sample) as forecast:
+            self.assertEqual(App.do_GET(request), (200, hourly))
+            request.path += "?lat=37.57&lon=126.98&at=2026-12-10T10:30"
+            self.assertEqual(App.do_GET(request), (200, route_sample))
+            planner.assert_called_once_with()
+            forecast.assert_called_once_with(37.57, 126.98, datetime(2026, 12, 10, 10, 30, tzinfo=travel.KST))
+
     def test_malformed_post_bodies_get_a_client_error(self):
         for endpoint in ("menu", "docent", "receipt", "transit"):
             for payload, error in ((b"{", "invalid_json"), (b"\xff", "invalid_json"),

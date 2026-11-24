@@ -48,7 +48,7 @@ function captureDecision(work) {
     captureChatConfirmation = previous;
   }
   if (!task) return null;
-  const token = crypto.randomUUID();
+  const token = newRecordId();
   chatDecisionTasks.set(token, { run: task.run, snapshot: decisionSnapshot() });
   if (chatDecisionTasks.size > 12)
     chatDecisionTasks.delete(chatDecisionTasks.keys().next().value);

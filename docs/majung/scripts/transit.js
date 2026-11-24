@@ -42,7 +42,7 @@ const transitSample = {
 const travelStop = () => getItem(state.itinerary, ui.travelStopId);
 const stopSlot = (stop) => stop.date + "T" + stop.time;
 const transitClock = () => {
-  const now = koreaClock();
+  const now = itineraryClock();
   return now.date + "T" + now.time;
 };
 function upcomingTransitStops() {

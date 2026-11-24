@@ -607,7 +607,7 @@ button.ma-image-tool:active {
 .ma-trip-finances {
   padding: 5px 12px 10px;
 }
-.ma-section-heading,
+.ma-section-heading button,
 .ma-budget > div,
 .ma-facts div {
   display: flex;
@@ -615,12 +615,20 @@ button.ma-image-tool:active {
   align-items: center;
   gap: 7px;
 }
-.ma-section-heading h3 {
+.ma-section-heading {
+  margin: 0;
   font-size: 0.92rem;
   letter-spacing: -0.02em;
 }
-.ma-section-heading .glyph-btn {
-  margin-inline-end: -7px;
+.ma-section-heading button {
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
 }
 .ma-section-heading svg,
 .ma-saved > svg:last-child {
@@ -1257,3 +1265,33 @@ button.ma-image-tool:active {
     border: 1px solid currentColor;
   }
 }
+.ma-answer .ma-day-card {
+  border-inline-start: 3px solid var(--accent);
+  padding: clamp(16px, 3vw, 26px);
+}
+.ma-day-card .ma-day-label,
+.ma-day-card .ma-day-anchor,
+.ma-day-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ma-day-card .ma-day-label {
+  color: var(--muted);
+  margin-block-end: 8px;
+}
+.ma-day-label svg, .ma-day-anchor svg { width: 16px; height: 16px; }
+.ma-day-diff {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-block: 16px 8px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  padding: 14px;
+  border-radius: 12px;
+}
+.ma-day-diff time { font-variant-numeric: tabular-nums; font-weight: 650; }
+.ma-day-diff del, .ma-day-diff strong { display: block; }
+.ma-day-diff del { color: var(--muted); font-size: .88em; }
+.ma-day-actions { margin-block-start: 12px; }

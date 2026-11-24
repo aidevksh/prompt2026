@@ -158,7 +158,7 @@ function journeyDirections(stop) {
   );
 }
 function nextTripStop() {
-  const now = koreaClock();
+  const now = itineraryClock();
   return ordered().find(
     (i) =>
       i.date >= state.trip.arrival &&
@@ -188,9 +188,9 @@ function journeyContext() {
     const upcoming = nextTripStop();
     label = upcoming
       ? [
-          upcoming.locked
+          sampleStopLabel(upcoming) || (upcoming.locked
             ? t("다음 고정 예약", "Next fixed booking")
-            : t("다음 일정", "Next stop"),
+            : t("다음 일정", "Next stop")),
           dateLabel(upcoming.date),
         ].join(" · ")
       : pair(pages.plan);
@@ -199,12 +199,9 @@ function journeyContext() {
       ? journeyDirections("next")
       : linkPage("plan", "ma-journey-action");
   } else if (phase === 3) {
-    label = t("숙소 출발 시각", "Leave your hotel at");
-    const departure = airportDeparture();
-    detail =
-      (departure.previousDay ? t("전날 ", "Previous day ") : "") +
-      departure.time;
-    action = linkPage("depart", "ma-journey-action");
+    label = state.trip.sampleDates ? t("예시 날짜", "Sample dates") : t("귀국일", "Departure");
+    detail = dateLabel(state.trip.departure);
+    action = plannerTransferLink("departure", {}, "ma-journey-action");
   } else {
     label = t("기록한 지출", "Recorded spending");
     detail = money(sum(state.expenses));
@@ -232,17 +229,9 @@ function refreshJourneyClock() {
 window.setInterval(refreshJourneyClock, 60000);
 document.addEventListener("visibilitychange", refreshJourneyClock);
 function inspectorHeading(label, action) {
-  return (
-    '<div class="ma-section-heading"><h3>' +
-    esc(label) +
-    "</h3>" +
-    glyphButton(
-      action,
-      label + " · " + t("자세히 보기", "View details"),
-      "chevron",
-    ) +
-    "</div>"
-  );
+  return '<h3 class="ma-section-heading"><button type="button" data-action="' + esc(action) +
+    '" aria-label="' + esc(label + " · " + t("자세히 보기", "View details")) + '"><span>' +
+    esc(label) + '</span>' + icon("chevron") + '</button></h3>';
 }
 function agendaRows(rows) {
   if (!rows.length)
@@ -269,7 +258,7 @@ function agendaRows(rows) {
               weekday: "short",
               month: "short",
               day: "numeric",
-            }) + (i.locked ? " · " + t("고정 예약", "Locked booking") : ""),
+            }) + (i.sampleItinerary || i.locked ? " · " + (sampleStopLabel(i) || t("고정 예약", "Locked booking")) : ""),
           ) +
           "</small></span>" +
           (i.locked ? icon("lock") : "") +

@@ -1,15 +1,14 @@
 "use strict";
-const storageKey = "majung.travel.v1";
-const newRecordId = () => crypto.randomUUID?.() ?? Array.from(
-  crypto.getRandomValues(new Uint32Array(4)), (value) => value.toString(16).padStart(8, "0"),
-).join("");
+const storageKey = itineraryDemo ? "majung.itinerary-demo.v1" : "majung.travel.v1";
+let lastStoredState = null;
 function restore() {
   try {
-    const data = JSON.parse(localStorage.getItem(storageKey));
+    lastStoredState = localStorage.getItem(storageKey);
+    const data = JSON.parse(lastStoredState);
     if (data?.version === 1 && Array.isArray(data.itinerary) && pages.home)
       return { ...structuredClone(initial), ...data };
   } catch {}
-  return structuredClone(initial);
+  return itineraryDemo ? itinerarySample() : structuredClone(initial);
 }
 let state = restore();
 if (!Object.hasOwn(themeModes, state.themeMode)) state.themeMode = "system";
@@ -71,7 +70,9 @@ function notify(s) {
 }
 function persist() {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(state));
+    const serialized = JSON.stringify(state);
+    localStorage.setItem(storageKey, serialized);
+    lastStoredState = serialized;
     return true;
   } catch {
     notify(t("기기 저장 공간을 확인하세요.", "Device storage unavailable."));
@@ -110,6 +111,8 @@ function readRoute() {
   const [raw, query] = location.hash.slice(1).split("?"),
     params = new URLSearchParams(query);
   ui.page = Object.hasOwn(pages, raw) ? raw : "home";
+  if (ui.page === "planner") enterPlanner(params);
+  else leavePlanner();
   ui.imageSample = ui.page === "images" && (params.get("sample") === "1" || params.get("journey") === "1");
   ui.sampleJourney = readSampleJourney(ui.page, params);
   ui.travelSample = ["transit", "weather"].includes(ui.page) && (ui.sampleJourney !== null || params.get("sample") === "1");
@@ -360,7 +363,12 @@ function dispatch(id, onComplete) {
       t("이전 일정으로 복원할까요?", "Restore the previous stop?"),
       nameOf(last.before),
       () => {
-        Object.assign(item, last.before);
+        const conflict = plannerStorageConflict();
+        if (conflict) return notify(conflict);
+        const index = state.itinerary.findIndex(row => row.id === last.before.id);
+        if (JSON.stringify(state.itinerary[index]) !== last.after || state.expenses.some(expense => expense.item === item.id))
+          return notify(t("일정이 달라졌어요. 현재 일정에서 다시 골라주세요.", "The itinerary has changed. Choose again from the current plan."));
+        state.itinerary[index] = { ...last.before };
         delete state.lastRoute;
         if (onComplete) onComplete();
         else success("plan");
@@ -627,6 +635,7 @@ function dispatch(id, onComplete) {
         money(places[key][3]),
       () => {
         const before = { ...target };
+        delete target.sampleItinerary;
         Object.assign(target, { place: key, name: "", cost: places[key][3] });
         state.lastRoute = { before, after: JSON.stringify(target) };
         if (onComplete) onComplete();
@@ -733,6 +742,7 @@ function submitForm(f) {
       return;
     }
     Object.assign(state.trip, d, { limit: Number(d.limit) });
+    delete state.trip.sampleDates;
     finish("home");
     return;
   }
@@ -782,10 +792,11 @@ function submitForm(f) {
       );
       return;
     }
+    if (old) delete old.sampleItinerary;
     upsert("itinerary", {
       ...d,
       place: old?.place || ui.place,
-      name: d.name.trim(),
+      ...plannerEditedName(old, d.name),
       locked: d.locked === "yes",
       cost: Number(d.cost),
     });
@@ -864,12 +875,13 @@ function submitForm(f) {
     return;
   }
   if (kind === "depart") {
+    if (plannerJourney.blockStaleWrite(pair(pages.depart))) return;
     Object.assign(state, {
       departTarget: d.target,
       travelMinutes: Number(d.minutes),
       extraMinutes: Number(d.buffer),
     });
-    finish(null);
+    finish(ui.edit ? "depart" : null);
     return;
   }
 }
@@ -904,5 +916,12 @@ window.addEventListener("DOMContentLoaded", () =>
       state.lang = "en";
     })
     .then(() => Promise.allSettled([loadLanguage(menuLanguage()), loadLanguage(docentLanguage())]))
-    .then(readRoute),
+    .then(() => {
+      if (itineraryDemo && !turns().length) {
+        turn("user", "text", { text: t("오늘 뭐 해?", "What's on today?") });
+        const reply = itineraryToday();
+        turn("assistant", reply.kind, reply);
+      }
+      readRoute();
+    }),
 );

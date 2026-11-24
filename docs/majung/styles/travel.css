@@ -63,6 +63,7 @@
 }
 .ma-travel-rides li > * { display: block; }
 .ma-travel-rides li { padding-inline-start: .15rem; }
+.ma-access-stages li > .line { display: flex; flex-wrap: wrap; gap: .35rem .65rem; }
 .ma-travel-source { color: var(--muted); font-size: .85em; }
 .ma-google-attribution { font: 400 .875rem Roboto, sans-serif; white-space: nowrap; }
 .ma-travel-route-detail { border: 1px solid var(--line); border-radius: 14px; padding: .65rem; }
