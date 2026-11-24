@@ -93,7 +93,8 @@ function spokenMinutes(q, noun) {
     new RegExp("(?:" + duration + ")\\s*(?:" + labels + ")", "i"),
   );
   const tripDuration = noun === "travel" && q.match(
-    new RegExp("\\b(?:it takes|it will take|it['’]ll take)\\s+(?:" + duration + ")\\s+to get (?:there|to (?:the )?airport)\\b", "i"),
+    new RegExp("\\b(?:it takes|it will take|it['’]ll take)\\s+(?:" + duration +
+      ")\\s+(?:to get (?:there|to (?:the )?airport)\\b|from (?:my|our|the) (?:hotel|accommodation)(?=\\s*(?:$|[.!?,;]|to (?:the )?airport\\b)))", "i"),
   );
   const result = before || after || tripDuration;
   if (!result) return undefined;
@@ -103,16 +104,16 @@ function spokenMinutes(q, noun) {
 }
 
 function spokenAirport(q, requireTarget = false) {
-  if (
-    !/공항|\bairport\b/i.test(q) ||
-    !/(몇\s*시|언제|도착|계산|target|\bwhen\b|airport\s+by\b|arriv)/i.test(q)
-  )
-    return null;
+  if (!/공항|\bairport\b/i.test(q)) return null;
+  const desiredArrival = q.match(/\bI (?:want|need|have|would like) to (?:get to|be at|arrive at) (?:the )?airport(?:\s+(?:today|tomorrow))?\s+(?:at|by)\s+([^,.;!?]+)/i)?.[1] ||
+    q.match(/공항(?:에는|엔|에)?\s*(?:오늘|내일)?\s*((?:오전|오후)?\s*\d{1,2}(?::\d{2}|\s*시(?:\s*(?:\d{1,2}\s*분|반))?))\s*(?:까지|에)?\s*도착(?:하고\s*싶|해야|하려고)/)?.[1];
+  if (!desiredArrival && !/(몇\s*시|언제|도착|계산|target|\bwhen\b|airport\s+by\b|arriv)/i.test(q)) return null;
   const arrival = q.match(
     /([^,.;!?]*?(?:까지|목표|by))\s*(?:공항에?\s*)?(?:도착|arriv)|(?:공항\s*도착|arrival\s+target|airport\s+by\b)([^,.;!?]*)|공항(?:에|엔|까지)?\s+([^,.;!?]*?(?:까지|목표))/i,
   );
-  const phrase = arrival && (arrival[1] || arrival[2] || arrival[3]);
+  const phrase = desiredArrival || (arrival && (arrival[1] || arrival[2] || arrival[3]));
   const clock = phrase?.match(/\b\d{1,2}:\d{2}(?:\s*[ap]m)?\b|(?:오전|오후)?\s*\d{1,2}\s*시(?!간)(?:\s*(?:\d{1,2}\s*분|반))?|\b\d{1,2}\s*(?:am|pm)\b/i);
+  if (clock && plannerTicketClockUnclear(phrase.slice(0, clock.index), phrase.slice(clock.index + clock[0].length))) return null;
   const target = clock && requestedTime(clock[0]);
   if (requireTarget && !target) return null;
   const travel = spokenMinutes(q, "travel"), extra = spokenMinutes(q, "buffer");

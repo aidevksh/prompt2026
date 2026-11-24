@@ -82,6 +82,39 @@ test('영어로 말한 공항 이동 시간과 계산기 여유를 구분하고 
   assert.match(await nextDay.innerText(), /Previous day 23:15[\s\S]*00:15[\s\S]*Buffer 0 min/);
 });
 
+test('내일 자정 뒤 공항에 도착하고 싶다고 하면 전날 숙소 출발 시각을 계산해요', async t => {
+  const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
+  t.after(() => browser.close());
+  const cases = [
+    ['ko', 360, '공항에는 내일 00:20에 도착하고 싶어. 숙소에서 공항까지는 50분 걸려.', '전날 23:00'],
+    ['en-US', 375, 'I want to get to the airport tomorrow at 00:20. It takes 50 minutes from my hotel.', 'Previous day 23:00'],
+  ];
+  for (const [locale, width, question, departure] of cases) {
+    const page = await browser.newPage({ locale, viewport: { width, height: 667 }, isMobile: true, hasTouch: true });
+    if (locale === 'en-US') {
+      await page.goto(app + '#trip');
+      const trip = page.locator('form[data-form=trip]');
+      await trip.locator('[name=hotel]').fill('Myeongdong Station Hotel');
+      await trip.locator('[name=departureTime]').fill('19:50');
+      await trip.locator('[type=submit]').tap();
+      await page.waitForFunction(() => state.trip.departureTime === '19:50');
+    }
+    await page.goto(app + '#home');
+    const before = await page.evaluate(() => state.trip);
+    await page.locator('#askForm textarea').fill(question);
+    await page.locator('#askForm [type=submit]').tap();
+    const reply = page.locator('.ma-answer').last();
+    await reply.getByText(departure, { exact: false }).waitFor();
+    assert.equal(new URL(page.url()).hash, '#home');
+    assert.deepEqual(await page.evaluate(() => state.trip), before);
+    await reply.getByRole('button').tap();
+    await page.waitForURL(url => url.hash.startsWith('#depart?'));
+    const form = page.locator('.task-body form[data-form=depart]');
+    assert.deepEqual(await form.evaluate(el => Object.fromEntries(new FormData(el))), { target: '00:20', minutes: '50', buffer: '30' });
+    await page.close();
+  }
+});
+
 test('공항철도 매표소 영업을 물으면 현장에서 확인할 질문을 보여줘요', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
