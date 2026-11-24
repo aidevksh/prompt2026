@@ -144,8 +144,8 @@ const plannerLanguageAreas = [
 
 // Ticket times are displayed in Korea time. Keep alternatives and other time zones unresolved.
 function plannerTicketClockUnclear(before, after) {
-  const another = /^\s*(?:또는|아니면|혹은|이나|か|または|或(?:者)?|[还還]是|or\b|[/~–-])\s*\d{1,2}:/i;
-  const prior = /\d{1,2}:\d{2}\s*(?:또는|아니면|혹은|이나|か|または|或(?:者)?|[还還]是|or|[/~–-])\s*$/i;
+  const another = /^\s*(?:또는|아니면|혹은|이나|か|または|或(?:者)?|[还還]是|or\b|[/~–-])\s*(?:午前|午後|朝|夜|夕方|凌晨|上午|早上|中午|下午|晚上|傍晚|夜里|夜裡)?\s*\d{1,2}\s*[:時时点點]/i;
+  const prior = /\d{1,2}\s*(?::\d{2}|[時时点點](?:\s*(?:\d{1,2}\s*分|半))?)\s*(?:또는|아니면|혹은|이나|か|または|或(?:者)?|[还還]是|or|[/~–-])\s*$/i;
   if (another.test(after) || prior.test(before)) return true;
   const zone = after.match(/^\s*\(?\s*((?:UTC|GMT)\s*(?:[+-]\d{1,2}(?::?\d{2})?)?|[+-]\d{2}:?\d{2}|Z\b|[PMCE][SD]T\b|CES?T\b)/i);
   return !!zone && !/^(?:(?:UTC|GMT)\s*)?\+0?9(?::?00)?$/i.test(zone[1].trim());
@@ -165,7 +165,7 @@ function plannerLanguageFlightClock(s, outbound) {
     const askingTime = /^[^、，。,.!?？]{0,12}(?:ですか|ますか|でしょうか|かもしれ|[吗嗎]|[还還]是)/.test(after);
     if ((!flight && !landing) || askingTime) continue;
     const [, period, hourText, spokenMinute, half, ticketMinute] = match;
-    if (ticketMinute !== undefined && plannerTicketClockUnclear(before, after)) continue;
+    if (plannerTicketClockUnclear(before, after)) continue;
     const hour = Number(hourText), minute = half ? 30 : Number(ticketMinute ?? spokenMinute ?? 0);
     const is24Hour = !period && ticketMinute !== undefined && hourText.length === 2;
     if (minute > 59 || (period ? hour < 1 || hour > 12 : hour > 23 || (!is24Hour && hour >= 1 && hour <= 12))) continue;

@@ -730,6 +730,39 @@ test('숙소에서 언제 나설지 물으면 항공권 시각을 쓰고 말하�
   }
 });
 
+test('후보로 말한 항공편 시각은 비워 두고 이미 정해 둔 같은 날 시각도 지켜요', async t => {
+  for (const [locale, route, unknown, setTime, confirmed] of [
+    ['ja-JP', '明日、金浦空港から帰国します。', '飛行機は午前2時か午前3時に出発します。まだ分かりません。',
+      '飛行機は04:15に出発します。', '飛行機は午前2時に出発します。電車は午後2時か午後3時です。'],
+    ['zh-CN', '明天从酒店去金浦机场回国。', '航班在凌晨2点或凌晨3点起飞，还不确定。',
+      '航班在04:15起飞。', '航班在凌晨2点起飞。火车是下午2点或下午3点。'],
+  ]) {
+    await t.test(locale, async t => {
+      const page = await openApp(t, { locale, mobile: true, mobileViewport: { width: 375, height: 667 } });
+      await page.locator('[data-action="go/trip"]:visible').first().tap();
+      const form = page.locator('[data-form=trip]');
+      const original = { arrival: '2026-11-24', departure: '2026-12-02', departureTime: '19:50', hotel: 'Seoul Station Hotel' };
+      for (const [key, value] of Object.entries(original)) await form.locator('[name=' + key + ']').fill(value);
+      await form.locator('[type=submit]').tap();
+      await page.locator('.ma-scroll[data-page=home]').waitFor();
+      const home = page.locator('.ma-mobile-brand [data-action="go/home"]');
+      for (const [words, expected] of [[unknown, null], [setTime, '04:15'], [unknown, '04:15'], [confirmed, '02:00']]) {
+        await home.tap();
+        await ask(page, route + words, true);
+        const panel = page.locator('#planner-journey');
+        await panel.getByText(/2026-11-25/).first().waitFor();
+        await page.reload();
+        const date = await panel.getByText(/2026-11-25/).first().innerText();
+        if (expected) assert.ok(date.includes(expected), date);
+        else assert.doesNotMatch(date, /02:00|03:00/);
+        const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('majung.travel.v1')).trip);
+        assert.equal(saved.datedJourneyChoices['2026-11-25'].seoul.departure.clock ?? null, expected);
+        for (const [key, value] of Object.entries(original)) assert.equal(saved[key], value, key);
+      }
+    });
+  }
+});
+
 test('내일 새벽 두 시 비행기면 숙소에서 출발하고 귀국일 아침 관광을 비워요', async t => {
   const page = await openApp(t, { locale: 'en-US', mobile: true, mobileViewport: { width: 375, height: 667 } });
   await ask(page, 'My flight leaves tomorrow at 2 am. What time should I leave my hotel for the airport?', true);
