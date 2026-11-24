@@ -19,6 +19,7 @@ test('공항에 언제 가야 하는지 물으면 항공권을 확인하고, 도
   }
   for (const [question, locale] of [
     ['공항에 몇 시에 가야 돼?', 'ko'], ['공항에 몇 시까지 도착해야 해?', 'ko'],
+    ['마지막 날 공항에 몇 시에 출발하면 돼?', 'ko'],
     ['What time should I get to the airport?', 'en'],
   ]) {
     const page = await ask(question, locale);
