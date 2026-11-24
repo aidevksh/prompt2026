@@ -41,7 +41,7 @@ test("기본 장소명은 화면 언어를 따르고 저장 ID와 교체 자격�
   const draft = { days: [day(today)] };
   assert.ok(app.browser.plannerSaveDraft(draft, ctx).ok);
   const [row] = app.state.itinerary;
-  assert.equal(app.label(row), "ソウル市立美術館");
+  assert.equal(app.label(row), app.browser.localePacks.ja["Seoul Museum of Art"]);
   const reloaded = tab(app.storage);
   reloaded.state.lang = "ko";
   const [restored] = reloaded.state.itinerary;
@@ -55,21 +55,24 @@ test("기본 장소명은 화면 언어를 따르고 저장 ID와 교체 자격�
 });
 
 test("기존 일본어 기본명만 복원하고 사용자가 편집한 이름과 근거 없는 이름은 보존한다", () => {
-  const app = tab();
-  const row = { id: "saved", place: "sema", name: "ソウル市立美術館", date: today, time: "10:00",
+  const legacyName = "ソウル市立美術館";
+  const legacy = { id: "saved", place: "sema", name: legacyName, date: today, time: "10:00",
     end: "11:00", cost: 0, source: "majung-planner" };
-  row.plannerOriginal = JSON.stringify(["sema", today, "10:00", "11:00", row.name, 0]);
-  app.state.itinerary = [row];
+  legacy.plannerOriginal = JSON.stringify(["sema", today, "10:00", "11:00", legacyName, 0]);
+  const app = tab(new Map([["trip", JSON.stringify({ ...initial, itinerary: [legacy] })]]));
+  const [row] = app.state.itinerary;
+  assert.equal(app.label(row), app.browser.localePacks.ja["Seoul Museum of Art"]);
   app.state.lang = "ko";
   assert.equal(app.label(row), "서울시립미술관 서소문본관");
+  assert.equal(row.name, legacyName);
   assert.equal(app.label({ ...row, time: "12:00" }), "서울시립미술관 서소문본관");
   assert.equal(app.label({ ...row, name: "친구와 전시" }), "친구와 전시");
-  assert.equal(app.label({ ...row, plannerOriginal: "invalid" }), "ソウル市立美術館");
-  assert.equal(app.label({ ...row, source: undefined }), "ソウル市立美術館");
-  assert.equal(app.label({ ...row, place: "retired" }), "ソウル市立美術館");
+  assert.equal(app.label({ ...row, plannerOriginal: "invalid" }), legacyName);
+  assert.equal(app.label({ ...row, source: undefined }), legacyName);
+  assert.equal(app.label({ ...row, place: "retired" }), legacyName);
   // An explicit rename may even equal the old stored translation.
-  Object.assign(row, app.browser.plannerEditedName(row, "ソウル市立美術館"));
-  assert.equal(app.label(row), "ソウル市立美術館");
+  Object.assign(row, app.browser.plannerEditedName(row, legacyName));
+  assert.equal(app.label(row), legacyName);
   assert.equal(app.context([today], true).replaceIds.length, 0);
 });
 

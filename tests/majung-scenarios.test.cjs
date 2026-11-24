@@ -1,0 +1,167 @@
+// Run with Playwright installed: node --test tests/majung-scenarios.test.cjs
+// Set MAJUNG_BROWSER=chrome to use installed Chrome. MAJUNG_URL can point at a running app.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { createInterface } = require('node:readline');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const trip = '나 27일부터 3일간 한국가는데 여행일정 짜줘';
+const rain = '나 오늘 비와서 여행 계획다 무너졌어 다시 세워줘';
+const hanbok = '경복궁 앞까지 왔는데 오늘 문을 닫았대. 한복 반납까지 90분 남았어. 여기서 걸어가서 사진 찍고 돌아올 만한 데 있어?';
+let browser, server, url = process.env.MAJUNG_URL;
+
+before(async () => {
+  if (!url) {
+    server = spawn('python3', ['-u', '-m', 'http.server', '0', '--bind', '127.0.0.1'], {
+      cwd: path.resolve(__dirname, '../docs/majung'), stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    url = await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.once('exit', code => reject(new Error('Static server exited: ' + code)));
+      const lines = createInterface({ input: server.stdout });
+      lines.on('line', line => {
+        const port = line.match(/port (\d+)/);
+        if (port) resolve('http://127.0.0.1:' + port[1]);
+      });
+    });
+  }
+  browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
+});
+after(async () => {
+  server?.kill();
+  await browser?.close();
+});
+
+async function openApp(t, { locale = 'ko-KR', mobile = false, entry = '/' } = {}) {
+  const ctx = await browser.newContext({
+    locale, timezoneId: 'Asia/Seoul', isMobile: mobile, hasTouch: mobile,
+    viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 },
+  });
+  t.after(() => ctx.close());
+  // Exercise the app's offline rules without sending test utterances to a model.
+  await ctx.route('**/*', route => {
+    const target = new URL(route.request().url());
+    if (target.origin !== new URL(url).origin || target.pathname.startsWith('/api/'))
+      return route.fulfill({ status: 503, body: '{}' });
+    return route.continue();
+  });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  t.after(() => assert.deepEqual(errors, []));
+  await page.clock.setFixedTime(new Date('2026-11-24T13:30:00+09:00'));
+  await page.goto(new URL(entry, url).href);
+  return page;
+}
+
+async function ask(page, text, mobile = false) {
+  const form = page.locator('#askForm');
+  await form.locator('textarea').fill(text);
+  const send = form.locator('[type=submit]');
+  if (mobile) await send.tap();
+  else await send.click();
+}
+
+const days = ['2026-11-27', '2026-11-28', '2026-11-29'];
+async function expectTrip(page) {
+  await page.locator('.planner-day').first().waitFor();
+  assert.equal(await page.locator('.planner-range').innerText(), days[0] + ' – ' + days[2]);
+  assert.equal(await page.locator('.planner-day').count(), 3);
+  for (const day of await page.locator('.planner-day').all())
+    assert.ok(await day.locator('li time').count(), await day.innerText());
+}
+
+test('home request → three dates → save → reload the saved stops', async t => {
+  const page = await openApp(t);
+  await ask(page, trip);
+  await expectTrip(page);
+  const expected = [];
+  for (const [i, day] of (await page.locator('.planner-day').all()).entries()) {
+    for (const stop of await day.locator('li').all())
+      expected.push([days[i], (await stop.locator('time').innerText()).split('–')[0], await stop.locator('span').innerText()]);
+  }
+  await page.locator('[data-planner=save]').click();
+  await page.locator('#planner-result a[href="#plan"]').click();
+  await page.reload();
+  const actual = await page.locator('.timeline .stop').evaluateAll(stops =>
+    stops.map(stop => [stop.querySelector('small').textContent.slice(0, 10),
+      stop.querySelector('time').textContent, stop.querySelector('b').textContent]));
+  assert.deepEqual(actual.filter(([date]) => days.includes(date)), expected);
+});
+
+for (const [locale, words] of [
+  ['en-US', 'Plan my trip to Korea from the 27th for 3 days.'],
+  ['ja-JP', '27日から3日間韓国に行くので、旅行プランを作って'],
+  ['zh-CN', '27号开始去韩国玩三天，帮我安排行程'],
+]) {
+  test(locale + ' phone request and consecutive route choices', async t => {
+    const page = await openApp(t, { locale, mobile: true });
+    await ask(page, words, true);
+    await expectTrip(page);
+    await page.locator('.planner-settings > summary').tap();
+    const choice = value => page.locator('[data-planner=companion][data-value=' + value + ']');
+    await choice('kids').tap();
+    await choice('parents').tap();
+    assert.equal(await choice('parents').getAttribute('aria-pressed'), 'true');
+    assert.equal(await choice('kids').getAttribute('aria-pressed'), 'false');
+    await expectTrip(page);
+  });
+}
+
+test('reported rain preserves a manually entered stop and the 18:00 booking after applying', async t => {
+  // The public demo supplies an editable outdoor stop plus a locked dinner at 18:00.
+  const page = await openApp(t, { entry: '/?demo=itinerary#plan' });
+  await page.locator('[data-action="new/entry"]').click();
+  const form = page.locator('[data-form=item]');
+  await form.locator('[name=name]').fill('수동 약속');
+  await form.locator('[name=date]').fill('2026-11-28');
+  await form.locator('[name=time]').fill('17:10');
+  await form.locator('[type=submit]').click();
+  const manual = page.locator('.timeline .stop', { hasText: '수동 약속' });
+  const dinner = page.locator('.timeline [data-action="edit/dinner"]');
+  await manual.waitFor();
+  const originalManual = await manual.innerText(), originalDinner = await dinner.innerText();
+  assert.match(originalManual, /17:10/);
+  assert.match(originalDinner, /18:00/);
+  await ask(page, rain);
+  await page.locator('.planner-day').waitFor();
+  assert.match(await page.locator('.planner-source').innerText(), /여행자가 알려준 비/);
+  const day = await page.locator('.planner-day').innerText();
+  assert.match(day, /17:10\s+수동 약속/);
+  assert.match(day, /18:00\s+성수 저녁 약속/);
+  await page.locator('[data-planner=save]').click();
+  await page.locator('#planner-result a[href="#plan"]').click();
+  await page.reload();
+  assert.equal(await manual.innerText(), originalManual);
+  assert.equal(await dinner.innerText(), originalDinner);
+  assert.equal(await page.locator('[data-action="edit/forest-walk"]').count(), 0);
+  assert.ok((await page.locator('.timeline .stop').count()) > 2);
+});
+
+test('unknown airport and origin require explicit choices before showing a route', async t => {
+  const page = await openApp(t, { mobile: true });
+  await ask(page, '나 이제 공항 가야 돼?', true);
+  const panel = page.locator('#planner-journey');
+  await panel.waitFor();
+  const map = panel.locator('a[href*="maps/dir"]');
+  assert.equal(await map.count(), 0);
+  assert.equal(await panel.locator('[data-journey=airport][aria-pressed=true]').count(), 0);
+  await panel.locator('[data-journey=airport][data-choice=gmp]').tap();
+  assert.equal(await map.count(), 0);
+  await panel.locator('[data-journey=place][data-choice=hongdae]').tap();
+  const route = new URL(await map.getAttribute('href'));
+  assert.match(route.searchParams.get('origin'), /홍대/);
+  assert.match(route.searchParams.get('destination'), /김포/);
+});
+
+test('reported palace closure with a hanbok deadline does not offer the closed palace', async t => {
+  const page = await openApp(t);
+  await ask(page, hanbok);
+  const response = await page.locator('.ma-assistant-msg').last().innerText();
+  assert.match(response, /반납/);
+  assert.match(response, /왕복/);
+  assert.equal(await page.getByRole('button', { name: '일정에 추가', exact: true }).count(), 0);
+});

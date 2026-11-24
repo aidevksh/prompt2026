@@ -91,6 +91,12 @@ function itineraryRequest(q, pending) {
       return itineraryToday(t("원래 일정을 유지했어요.", "I kept your original plan."));
     }
   }
+  if (/한복/.test(words) && /반납/.test(words) && /사진|촬영/.test(words) && /\d+\s*(?:분|시간)\s*(?:정도\s*)?남/.test(words)) {
+    return { kind: "text", text: t(
+      "반납 전까지 사진을 찍고 돌아올 수 있는지는 반납처와 왕복 도보 시간에 따라 달라요. 지금은 그 시간을 확인할 수 없어요. 대여점에 “반납 전에 걸어서 다녀올 만한 촬영 장소가 있나요?”라고 물어보세요.",
+      "I can’t verify a photo stop within your return deadline without the rental shop location and round-trip walking time. You can ask the shop: “반납 전에 걸어서 다녀올 만한 촬영 장소가 있나요?” (Is there a nearby photo spot I can walk to and back before my return time?)"
+    ) };
+  }
   if (/^(?:나\s*)?오늘\s*뭐\s*(?:해|하지|할까)$|^오늘\s*(남은\s*)?일정\s*(다시\s*)?(보여\s*줘|알려\s*줘)?$|^what['’]?s on today$|^show (?:me )?today['’]?s (?:plan|itinerary)$/i.test(words))
     return itineraryToday();
   if (!/내일|모레|어제|tomorrow|yesterday|\d{4}-\d{2}-\d{2}/i.test(words) &&
