@@ -214,7 +214,7 @@ function plannerLanguageArrival(s) {
 
 // Direction comes from explicit arrival/departure words first, then from word order:
 // "空港からホテル" / "从机场到明洞" is arrival, "ホテルから空港" / "从酒店去机场" is departure.
-function plannerLanguageJourney(s) {
+function plannerLanguageJourney(s, { requireReturnFlight = false } = {}) {
   const airportAt = s.search(/空港|[机機][场場]|airport/i);
   if (airportAt < 0) return null;
   const airport = plannerLanguageAirportNames(s).join(" 또는 ") || "공항";
@@ -231,6 +231,7 @@ function plannerLanguageJourney(s) {
   if (!leaving && !arriving && placeAt < 0) return null;
   const outbound = leaving && !arriving ? true : arriving && !leaving ? false : placeAt >= 0 && placeAt < airportAt;
   const clock = plannerLanguageFlightClock(s, outbound);
+  if (requireReturnFlight && (!outbound || !clock)) return null;
   if (outbound) {
     return endpoint + "에서 " + airport + "으로" + mode + " 가야 해" + (clock ? ". 비행기는 " + clock : "");
   }
@@ -289,14 +290,16 @@ function plannerLanguageCanonical(q) {
   const trip = plannerLanguageTrip(s);
   if (trip) return trip;
   // English transfer requests already reach the native handler with airport names intact.
-  // "ホテルは何時に出ればいい？" / "我几点从酒店出发？" asks for a leave time, not a transfer route.
+  // A leave-time question can open a return card when the traveler has already given the flight time.
   const leaveTime = /何時に(?:ホテルを)?(?:出|出発)|いつ(?:ホテルを)?出(?:れ|発)|几点(?:[^，,。？?]{0,8})?(?:出发|出發|出门|出門|走|离开|離開)|什么时候(?:[^，,。？?]{0,8})?(?:出发|出發|走|离开|離開)|什麼時候(?:[^，,。？?]{0,8})?(?:出發|走|離開)/.test(s);
   // "00:20に空港に着きたい。ホテルから空港まで50分" gives an airport arrival target and a travel time:
   // that is a departure calculation, so the original words go on to the calculator and model.
   const travelTime = /\d{1,3}\s*(?:分|分钟|分鐘)|\d{1,2}(?:\.\d)?\s*(?:時間|个?小[时時]|個小[时時])|[一两兩二三]?个?半\s*小[时時]|半小[时時]|一個半小時/.test(s);
   const airportTarget = /(?:\d{1,2}:\d{2}|\d{1,2}\s*[時点點])[^。．.！!？?]{0,12}(?:空港|[机機][场場])|(?:空港|[机機][场場])[^。．.！!？?]{0,6}(?:\d{1,2}:\d{2}|\d{1,2}\s*[時点點])/.test(s);
-  const departureCalc = travelTime && airportTarget && /着|到/.test(s);
-  const journey = /[\u3040-\u30ff\u3400-\u9fff]/.test(s) && !leaveTime && !departureCalc ? plannerLanguageJourney(s) : null;
+  const departureCalc = airportTarget && /着|到|抵/.test(s) &&
+    (travelTime || (leaveTime && /着きたい|到着したい|希望|想|需要/.test(s)));
+  const journey = /[\u3040-\u30ff\u3400-\u9fff]/.test(s) && !departureCalc
+    ? plannerLanguageJourney(s, { requireReturnFlight: leaveTime }) : null;
   if (journey) return journey;
 
   if (/^(?:私|僕|俺)?(?:は)?\s*今日(?:は|って)?\s*(?:何(?:を)?\s*(?:しよう(?:かな)?|する|したらいい|すればいい|しようか)|どこ(?:に|へ)?\s*行こう(?:かな)?)(?:か|かな)?$/.test(s) ||
