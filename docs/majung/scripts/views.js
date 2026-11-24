@@ -317,14 +317,14 @@ function trip() {
       ) +
         field(
           "arrival",
-          t("입국일", "Arrival"),
+          t("입국일", "Arrival date"),
           "date",
           d.arrival,
           "required",
         ) +
         field(
           "departure",
-          t("출국일", "Departure"),
+          t("출국일", "Departure date"),
           "date",
           d.departure,
           "required",
