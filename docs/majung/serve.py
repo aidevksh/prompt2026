@@ -385,25 +385,35 @@ def stated_depart_values(texts):
     return found
 
 
-def stated_target(texts):
-    """The airport arrival time the traveler asked for: with a flight time, the other time they gave
-    ("flight at 6pm … at the airport by 3pm"); without one, a single time they must arrive by."""
+ARRIVAL_CUE = re.compile(r"\bby\b|까지|までに|之前|以前|[点點時]\s*前|arriv|get to the airport|"
+                         r"도착|到着|到达|到達|到机场|到機場", re.I)
+
+
+AIRPORT_WORDS = re.compile(r"airport|공항|空港|机场|機場|\b(?:ICN|GMP|PUS|CJU)\b", re.I)
+
+
+def stated_target(texts, *, require_airport=False):
+    """Read the desired arrival separately from a flight, including late evening before a morning flight."""
     for text in texts:
-        times = clock_minutes(text)
-        if FLIGHT_WORDS.search(text):
-            times = [t for t in times if t != max(times)] if len(times) > 1 else []
-        elif not re.search(r"\bby\b|까지|までに|之前|以前|[点點時]\s*前", text, re.I):
-            times = []
-        if len(times) == 1:
-            return f"{times[0] // 60:02d}:{times[0] % 60:02d}"
+        clauses = re.split(r"[,，;；。!?！？]|(?<![aApP])\.\s+|\band\b|그리고", text, flags=re.I)
+        candidates = [time for clause in clauses
+                      if not FLIGHT_WORDS.search(clause) and ARRIVAL_CUE.search(clause)
+                      and (not require_airport or AIRPORT_WORDS.search(clause))
+                      for time in clock_minutes(clause)]
+        if candidates:
+            if len(set(candidates)) == 1:
+                minutes = candidates[0]
+                return f"{minutes // 60:02d}:{minutes % 60:02d}"
+            return None
     return None
 
 
 def flight_time_as_target(key, value, texts):
-    """The airport arrival target can't be the flight time itself (the latest time the traveler gave)."""
-    said = [t for text in texts if FLIGHT_WORDS.search(text) for t in clock_minutes(text)]
-    target = clock_minutes(value) if key == "target" else []
-    return bool(said and target) and target[0] == max(said)
+    """A model-proposed time must agree with the traveler's stated airport arrival."""
+    if key != "target":
+        return False
+    target = stated_target(texts)
+    return not target or clock_minutes(value) != clock_minutes(target)
 
 
 def departure_time_reply(message, data):
@@ -590,13 +600,16 @@ class App(SimpleHTTPRequestHandler):
             depart = actions.get("form/depart", {})
             query, lang = str(data.get("query") or ""), data.get("lang")
             leave_question = bool(LEAVE_WORDS.search(query) and TRIP_END_WORDS.search(query))
+            stated = stated_depart_values(own)
+            # "I want to get to the airport at 00:20. It takes 50 minutes." is the same request as a question.
+            arrival_target = stated_target(own)
+            arrival_statement = "minutes" in stated and bool(stated_target([query], require_airport=True))
             if {"target", "minutes", "buffer"} <= {field.get("key") for field in depart.get("fields", [])} and \
-                    (action in ("go/depart", "form/depart") or leave_question):
+                    (action in ("go/depart", "form/depart") or leave_question or arrival_statement):
                 # The departure calculator: the traveler's own travel time and no buffer they never asked for.
                 # Otherwise the form, or the page opened by go/depart, falls back to 75 and 30 minutes.
-                stated = stated_depart_values(own)
                 if "minutes" in stated:
-                    target = (values.get("target") if action == "form/depart" else None) or stated_target(own)
+                    target = arrival_target
                     saved = re.findall(r"\d+", str(next((field.get("value") for field in depart["fields"]
                                                           if field.get("key") == "buffer"), "")))
                     from_setting = "buffer" not in stated
@@ -605,7 +618,7 @@ class App(SimpleHTTPRequestHandler):
                     action = "form/depart"
                     # An unknown target is sent empty; a missing one would show the saved 08:30 in the form.
                     values = {"target": target or "", "minutes": minutes, "buffer": buffer}
-                    if leave_question and target:
+                    if target and (leave_question or arrival_statement):
                         message = composed = depart_sentence(lang, target, minutes, buffer, from_setting)
                     elif leave_question:
                         message = composed = ASK_ARRIVAL.get(lang, ASK_ARRIVAL["en"])
