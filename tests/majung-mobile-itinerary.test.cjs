@@ -42,3 +42,70 @@ test('큰 글씨로 저장한 일정에서 입국과 귀국을 바로 열어요'
     });
   }
 });
+
+test('비 변경안은 제보한 도시의 그날 오후만 바꾸고, 자정 뒤에는 다시 확인해요', async t => {
+  const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  page.setDefaultTimeout(5000);
+  const failed = route => route.fulfill({ status: 503, body: '{}' });
+  await page.route('**/api/**', failed);
+  await page.route('https://api.open-meteo.com/**', failed);
+  const at = date => page.clock.setFixedTime(new Date(date + '+09:00'));
+  const saved = () => page.evaluate(() => state.itinerary);
+  const save = page.locator('.planner-save');
+  const settled = () => page.waitForFunction(() => plannerSession?.pending === false);
+  async function ask(text) {
+    await page.goto(app + '#home');
+    await page.locator('#askForm textarea').fill(text);
+    await page.locator('#askForm [type=submit]').tap();
+    await settled();
+  }
+  await at('2026-11-24T15:00:00');
+  await ask('25일부터 3일간 서울 여행 일정 짜줘');
+  await save.tap();
+  await page.locator('#planner-result [role=status]').waitFor();
+  for (const [name, time, place] of [['아침 관람', '09:00', 'history'], ['서울역 열차', '18:00', ''], ['저녁 예약', '19:30', '']]) {
+    await page.goto(app + '#entry?place=' + place);
+    const form = page.locator('form[data-form=item]');
+    for (const [key, value] of Object.entries({ name, time, date: '2026-11-25' })) {
+      await form.locator('[name=' + key + ']').fill(value);
+    }
+    await form.locator('[name=locked]').selectOption(place ? 'no' : 'yes');
+    await form.locator('[type=submit]').tap();
+  }
+  await at('2026-11-25T13:00:00');
+  const original = await saved();
+  const protectedRow = row => row.date !== '2026-11-25' || row.time < '12:00' || row.time >= '18:00' || row.locked;
+  const unaffected = original.filter(protectedRow);
+  await ask('서울에 비 와. 오후만 다시 짜줘');
+  const rainLink = page.url();
+  await page.locator('.planner-settings > summary').tap();
+  await page.locator('[data-planner=scope][data-value=trip]').tap();
+  await page.locator('[data-planner=city][data-value=busan]').tap();
+  await settled();
+  assert.equal(await save.count(), 0);
+  assert.doesNotMatch(await page.locator('.planner-source').innerText(), /여행자가 알려준 비/);
+  await page.locator('[data-planner=city][data-value=seoul]').tap();
+  await settled();
+  await save.scrollIntoViewIfNeeded();
+  const rect = await save.boundingBox();
+  const tapAgain = () => page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await tapAgain();
+  await page.locator('#planner-result [role=status]').waitFor();
+  await tapAgain();
+  assert.ok(await save.isDisabled());
+  await page.reload();
+  const changed = await saved();
+  assert.deepEqual(changed.filter(protectedRow), unaffected);
+  assert.notDeepEqual(changed, original);
+  await page.goto(rainLink);
+  await settled();
+  await at('2026-11-26T00:01:00');
+  await save.tap();
+  assert.match(await page.locator('#planner-result [role=status]').innerText(), /시간이 지나/);
+  assert.equal(await save.count(), 0);
+  await page.reload();
+  assert.deepEqual(await saved(), changed);
+  assert.equal(await save.count(), 0);
+});
