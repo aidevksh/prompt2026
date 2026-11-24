@@ -11,6 +11,7 @@ from http.cookies import SimpleCookie
 from time import monotonic
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Lock
 from urllib.error import URLError
 from urllib.parse import urlsplit, parse_qs, urlencode
 from urllib.request import Request, urlopen
@@ -38,8 +39,10 @@ PLANNER_PACES = {"easy", "full"}
 PLANNER_INTERESTS = {"history", "nature", "view", "activity", "shopping", "art"}
 PLANNER_PROMPT = (
     "Rank candidate places for a Korea trip preview. Return JSON {\"order\": [ids]} with the most suitable first. "
-    "Use only candidate ids, each at most once. Leave out a candidate only when it clearly conflicts with the stated "
-    "rain or pace. Base the ranking only on the stated companion, pace, interests and rain flag. Do not infer "
+    "Use only candidate ids, each at most once, and rank every candidate: put weaker matches last instead of "
+    "leaving them out. rainDays is how many of the trip days have rain; when it is below days, keep outdoor places "
+    "ranked because the app moves them to dry days. Base the ranking only on the stated companion, pace, interests, "
+    "rain and rainDays. Do not infer "
     "preferences from gender, nationality, religion or any other personal attribute. Do not assign dates or times: "
     "the app checks opening hours, travel time and the traveler's saved plans.")
 weather_cache = (0, None)
@@ -125,13 +128,15 @@ def planner_request(data):
     candidates = {}
     for item in raw:
         place = item.get("id") if isinstance(item, dict) else None
-        if not isinstance(place, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", place):
+        # Seoul IDs are lowercase; regional demo IDs such as busanMuseum use camelCase.
+        if not isinstance(place, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,39}", place):
             return None
         text = lambda key: re.sub(r"[^\w .'·-]", "", str(item.get(key) or ""))[:60]
         candidates.setdefault(place, {"id": place, "name": text("name"), "type": text("type"),
                                       "area": text("area"),
                                       "indoor": item["indoor"] if isinstance(item.get("indoor"), bool) else None})
-    interests, days = data.get("interests"), data.get("days")
+    interests, days, rain_days = data.get("interests"), data.get("days"), data.get("rainDays")
+    days = min(max(days, 1), 14) if isinstance(days, int) and not isinstance(days, bool) else 1
     return {
         "candidates": list(candidates.values()),
         "companion": data.get("companion") if data.get("companion") in PLANNER_COMPANIONS else "any",
@@ -139,15 +144,44 @@ def planner_request(data):
         "interests": sorted({i for i in interests if isinstance(i, str) and i in PLANNER_INTERESTS})
                      if isinstance(interests, list) else [],
         "rain": data["rain"] if isinstance(data.get("rain"), bool) else None,
-        "days": min(max(days, 1), 14) if isinstance(days, int) and not isinstance(days, bool) else 1,
+        "rainDays": min(max(rain_days, 0), days)
+                    if isinstance(rain_days, int) and not isinstance(rain_days, bool) else 0,
+        "days": days,
     }
 
 
+planner_turn = Lock()
+planner_ticket_lock = Lock()
+planner_latest = 0
+
+
 def planner_order(request):
-    """Ask the local model once for a whole-trip ranking of the approved candidate IDs."""
+    """Ask the local model once for a whole-trip ranking of the approved candidate IDs.
+
+    One ranking runs at a time. A request that was still waiting when a newer one
+    arrived is skipped, so rapid taps do not queue model calls behind each other."""
+    global planner_latest
+    with planner_ticket_lock:
+        planner_latest += 1
+        ticket = planner_latest
+    deadline = monotonic() + PLANNER_TIMEOUT
+    if not planner_turn.acquire(timeout=PLANNER_TIMEOUT):
+        return 503, {"error": "planner_busy"}
+    try:
+        if ticket != planner_latest:
+            return 409, {"error": "superseded"}
+        return planner_model_order(request, deadline)
+    finally:
+        planner_turn.release()
+
+
+def planner_model_order(request, deadline):
     entry = model_entry()
     if not entry:
         return 503, {"error": "no_local_model"}
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        return 503, {"error": "planner_busy"}
     ids = [place["id"] for place in request["candidates"]]
     payload = {"model": entry["name"], "stream": False,
                "format": {"type": "object", "required": ["order"], "properties": {"order": {
@@ -158,7 +192,7 @@ def planner_order(request):
     if "thinking" in (entry.get("capabilities") or ()):
         payload["think"] = False
     started = monotonic()
-    answer = json.loads(model_api("/api/chat", payload, timeout=PLANNER_TIMEOUT)["message"]["content"])
+    answer = json.loads(model_api("/api/chat", payload, timeout=remaining)["message"]["content"])
     order = answer.get("order") if isinstance(answer, dict) else None
     chosen = list(dict.fromkeys(i for i in order if i in ids)) if isinstance(order, list) else []
     return 200, {"order": chosen or None, "model": entry["name"],

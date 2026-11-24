@@ -1,0 +1,145 @@
+"""Planner model API checks against a fake local Ollama.
+
+Run from docs/majung: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests/test_planner_order.py
+"""
+import json
+import sys
+import threading
+import time
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import serve  # noqa: E402
+
+
+class FakeOllama(BaseHTTPRequestHandler):
+    capabilities = ["completion", "thinking"]
+    delay = 0.0
+    chats = []
+
+    def log_message(self, *args):
+        pass
+
+    def send(self, body):
+        data = json.dumps(body).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        self.send({"models": [{"name": "fake-model", "capabilities": FakeOllama.capabilities}]})
+
+    def do_POST(self):
+        payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        FakeOllama.chats.append(payload)
+        time.sleep(FakeOllama.delay)
+        ids = payload["format"]["properties"]["order"]["items"]["enum"]
+        # A model that also tries an unknown place and repeats an approved one.
+        self.send({"message": {"content": json.dumps({"order": ["lotteWorld", *reversed(ids), ids[0]]})}})
+
+
+class QuietApp(serve.App):
+    def log_message(self, *args):
+        pass
+
+
+def start(handler):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+class PlannerOrderApi(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ollama = start(FakeOllama)
+        cls.app = start(QuietApp)
+        serve.PORT = cls.app.server_address[1]
+        cls.base = f"http://127.0.0.1:{serve.PORT}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.app.shutdown()
+        cls.ollama.shutdown()
+
+    def setUp(self):
+        serve.OLLAMA = f"http://127.0.0.1:{self.ollama.server_address[1]}"
+        serve.PLANNER_TIMEOUT = 5
+        FakeOllama.capabilities = ["completion", "thinking"]
+        FakeOllama.delay = 0.0
+        FakeOllama.chats = []
+
+    def post(self, body):
+        request = Request(self.base + "/api/planner-order", data=json.dumps(body).encode(), headers={
+            "Content-Type": "application/json", "Origin": self.base})
+        try:
+            with urlopen(request, timeout=20) as response:
+                return response.status, json.load(response)
+        except HTTPError as error:
+            return error.code, json.load(error)
+
+    def test_regional_camel_case_ids_reach_the_model(self):
+        status, body = self.post({"days": 3, "candidates": [{"id": "busanMuseum"}, {"id": "busanBeach"}]})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["order"], ["busanBeach", "busanMuseum"])
+        enum = FakeOllama.chats[0]["format"]["properties"]["order"]["items"]["enum"]
+        self.assertEqual(enum, ["busanMuseum", "busanBeach"])
+
+    def test_invalid_ids_are_rejected(self):
+        for place in ["../serve", "busan museum", "9tower", "x" * 41]:
+            status, _ = self.post({"candidates": [{"id": place}]})
+            self.assertEqual(status, 400, place)
+        self.assertEqual(FakeOllama.chats, [])
+
+    def test_only_stated_preferences_and_bounded_rain_days_are_sent(self):
+        status, _ = self.post({"days": 3, "rainDays": 9, "rain": "yes", "companion": "male", "hotel": "명동",
+                               "interests": ["religion", "art"], "candidates": [{"id": "sema", "type": "museums"}]})
+        self.assertEqual(status, 200)
+        sent = json.loads(FakeOllama.chats[0]["messages"][1]["content"])
+        self.assertEqual(set(sent), {"candidates", "companion", "pace", "interests", "rain", "rainDays", "days"})
+        self.assertEqual((sent["companion"], sent["interests"], sent["rain"], sent["rainDays"]), ("any", ["art"], None, 3))
+
+    def test_think_false_only_for_thinking_models(self):
+        self.post({"candidates": [{"id": "sema"}]})
+        FakeOllama.capabilities = ["completion"]
+        self.post({"candidates": [{"id": "history"}]})
+        self.assertIs(FakeOllama.chats[0].get("think"), False)
+        self.assertNotIn("think", FakeOllama.chats[1])
+
+    def test_rapid_requests_only_run_the_latest_waiting_one(self):
+        FakeOllama.delay = 0.4
+        results = {}
+
+        def send(index):
+            results[index] = self.post({"candidates": [{"id": "sema"}, {"id": "history"}], "days": index + 1})
+
+        threads = []
+        for index in range(5):
+            threads.append(threading.Thread(target=send, args=(index,)))
+            threads[-1].start()
+            time.sleep(0.05)
+        for thread in threads:
+            thread.join()
+        self.assertEqual(results[4][0], 200, results)
+        self.assertLessEqual(len(FakeOllama.chats), 2, "stale taps still reached the model")
+        self.assertTrue(all(results[i][0] in {200, 409} for i in range(4)), results)
+
+    def test_unreachable_model_and_time_limit_fail_closed(self):
+        FakeOllama.delay = 1.0
+        serve.PLANNER_TIMEOUT = 0.3
+        status, _ = self.post({"candidates": [{"id": "sema"}]})
+        self.assertEqual(status, 503)
+        serve.OLLAMA = "http://127.0.0.1:9"
+        status, _ = self.post({"candidates": [{"id": "sema"}]})
+        self.assertEqual(status, 503)
+
+
+if __name__ == "__main__":
+    unittest.main()
