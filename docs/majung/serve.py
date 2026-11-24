@@ -289,12 +289,26 @@ ASK_TARGET = {
 # With the target and travel time stated, the leave time is plain arithmetic; the model got it wrong
 # (flight 18:00 - 60 min = 17:00, ignoring the 15:00 target), so the server states it.
 DEPART_RESULT = {
-    "ko": "공항 도착 목표 {target}, 이동 {minutes}분, 여유 {buffer}분이면 숙소에서 {leave}에 출발하면 돼요.",
-    "en": "To be at the airport by {target} with {minutes} min of travel and {buffer} min of buffer, leave at {leave}.",
-    "ja": "空港到着目標{target}、移動{minutes}分、余裕{buffer}分なら、{leave}にホテルを出発してください。",
-    "zh": "目标{target}到达机场，路程{minutes}分钟，预留{buffer}分钟的话，请在{leave}从酒店出发。",
+    "ko": "공항 도착 목표 {target}, 이동 {minutes}분, {buffer}이면 숙소에서 {leave}에 출발하면 돼요.",
+    "en": "To be at the airport by {target} with {minutes} min of travel and {buffer}, leave at {leave}.",
+    "ja": "空港到着目標{target}、移動{minutes}分、{buffer}なら、{leave}にホテルを出発してください。",
+    "zh": "目标{target}到达机场，路程{minutes}分钟，{buffer}的话，请在{leave}从酒店出发。",
 }
+BUFFER_TEXT = {"ko": "여유 {minutes}분", "en": "{minutes} min of buffer", "ja": "余裕{minutes}分", "zh": "预留{minutes}分钟"}
+# A buffer the traveler didn't mention comes from the calculator, like the rule path, and says so.
+SETTING_LABEL = {"ko": "(계산기 설정)", "en": " (calculator setting)", "ja": "（出発計算の設定）", "zh": "（出发计算的设定）"}
 PREVIOUS_DAY = {"ko": "전날 {time}", "en": "{time} the previous day", "ja": "前日の{time}", "zh": "前一天{time}"}
+
+
+def depart_sentence(lang, target, minutes, buffer, from_setting):
+    """The leave time for an arrival target, travel time and buffer, in the traveler's language."""
+    pick = lambda table: table.get(lang, table["en"])
+    start = clock_minutes(target)[0] - minutes - buffer
+    leave = f"{start % 1440 // 60:02d}:{start % 60:02d}"
+    if start < 0:  # 00:15 with 60 minutes of travel means 23:15 the day before.
+        leave = pick(PREVIOUS_DAY).format(time=leave)
+    buffer_text = pick(BUFFER_TEXT).format(minutes=buffer) + (pick(SETTING_LABEL) if from_setting else "")
+    return pick(DEPART_RESULT).format(target=target, minutes=minutes, buffer=buffer_text, leave=leave)
 ASK_ARRIVAL = {
     "ko": "이동 시간은 알겠어요. 공항에 몇 시까지 도착하고 싶은지 알려 주시면 출발 시각을 계산해 드릴게요.",
     "en": "Got your travel time. What time do you want to be at the airport? Then I can work out when to leave.",
@@ -335,6 +349,8 @@ MINUTE_UNIT = r"(?:min(?:ute)?s?|분|分钟|分鐘|分)"
 DURATION = re.compile(rf"(\d+)\s*(?:hours?|hrs?|시간|小时|小時|時間)(?:\s*(\d+)\s*{MINUTE_UNIT})?|(\d+)\s*{MINUTE_UNIT}", re.I)
 BUFFER_WORD = r"(?:buffer|spare|extra|여유|余裕|缓冲|緩衝|预留|預留)"
 BUFFER = re.compile(rf"{BUFFER_WORD}\D{{0,12}}?(\d+)\s*{MINUTE_UNIT}|(\d+)[\s-]*{MINUTE_UNIT}\s*(?:of\s+)?{BUFFER_WORD}", re.I)
+NO_BUFFER = re.compile(r"no buffer|without (?:a |any )?buffer|여유\s*(?:없이|없어|는\s*없|0\s*분)|余裕(?:なし|は?いらない|0分)|"
+                       r"不(?:需要|用)(?:预留|預留|缓冲|緩衝)", re.I)
 TIME_WITH_MINUTES = re.compile(r"\d{1,2}\s*(?:[:：]|시|時|点|點)\s*\d{1,2}\s*(?:분|分)?")
 
 
@@ -344,6 +360,8 @@ def stated_depart_values(texts):
     found = {}
     for text in texts:
         text = TIME_WITH_MINUTES.sub(" ", text)
+        if NO_BUFFER.search(text):
+            found.setdefault("buffer", 0)
         buffer = BUFFER.search(text)
         if buffer:
             found.setdefault("buffer", int(buffer.group(1) or buffer.group(2)))
@@ -567,16 +585,15 @@ class App(SimpleHTTPRequestHandler):
                 stated = stated_depart_values(own)
                 if "minutes" in stated:
                     target = (values.get("target") if action == "form/depart" else None) or stated_target(own)
-                    minutes, buffer = stated["minutes"], stated.get("buffer", 0)
+                    saved = re.findall(r"\d+", str(next((field.get("value") for field in depart["fields"]
+                                                          if field.get("key") == "buffer"), "")))
+                    from_setting = "buffer" not in stated
+                    minutes = stated["minutes"]
+                    buffer = int(saved[0]) if from_setting and saved else stated.get("buffer", 0)
                     action = "form/depart"
                     values = {**({"target": target} if target else {}), "minutes": minutes, "buffer": buffer}
                     if leave_question and target:
-                        start = clock_minutes(target)[0] - minutes - buffer
-                        leave = f"{start % 1440 // 60:02d}:{start % 60:02d}"
-                        if start < 0:  # 00:15 with 60 minutes of travel means 23:15 the day before.
-                            leave = PREVIOUS_DAY.get(lang, PREVIOUS_DAY["en"]).format(time=leave)
-                        message = DEPART_RESULT.get(lang, DEPART_RESULT["en"]).format(
-                            target=target, minutes=minutes, buffer=buffer, leave=leave)
+                        message = depart_sentence(lang, target, minutes, buffer, from_setting)
                     elif leave_question:
                         message = ASK_ARRIVAL.get(lang, ASK_ARRIVAL["en"])
                 elif "buffer" in stated and action == "form/depart":
