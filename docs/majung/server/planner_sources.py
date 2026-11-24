@@ -131,29 +131,32 @@ def start_catalog():
 
 # A dated whole-building closure is actionable. A branch, service or room notice
 # can never close the main museum. Ambiguous main-building notices remain unknown.
-closure = re.compile(r"^(?:\[공지\]\s*)?[\[(]?서울역사박물관(?:\s*본관)?[\])]?\s*(?:전체\s*)?(?:임시\s*)?휴관(?:일|\s|안내|\(|$)")
-specific_date = re.compile(r"(?<!\d)(20\d\d)\s*[.년/-]\s*(\d{1,2})\s*[.월/-]\s*(\d{1,2})(?=[.일)\s]|$)")
+closure = re.compile(
+    r"(?:\[공지\]\s*)?[\[(]?서울역사박물관(?:\s*본관)?[\])]?\s*(?:전체\s*)?(?:임시\s*)?휴관(?:일)?"
+    r"\s*(?:안내)?\s*[:(\[]?\s*(20\d\d)\s*[.년/-]\s*(\d{1,2})\s*[.월/-]\s*(\d{1,2})"
+    r"\s*(?:[.일])?\s*(?:\([월화수목금토일](?:요일)?\))?\s*[)\]]?\s*(?:안내)?\s*"
+)
 
 
 def notice_status(titles, visit_date):
     if not titles:
         return "unknown"
-    undecided = False
+    possible_closure = False
+    confirmed_closure = False
     for title in titles:
-        if not closure.search(title):
-            if "휴관" in title and ("본관" in title or title.startswith("서울역사박물관")):
-                undecided = True
-            continue
-        dates = specific_date.findall(title)
-        if len(dates) != 1 or re.search(r"(?:부터|까지|연장|취소|정정|종료|재개|변경|일부|전시실|~|～|…|\.\.\.)", title):
-            undecided = True
+        match = closure.fullmatch(title)
+        if not match:
+            if "휴관" in title and "서울역사박물관" in title:
+                possible_closure = True
             continue
         try:
-            if date(*(int(v) for v in dates[0])) == visit_date:
-                return "closed"
+            if date(*(int(v) for v in match.groups())) == visit_date:
+                confirmed_closure = True
         except ValueError:
-            undecided = True
-    return "unknown" if undecided else "no_match"
+            possible_closure = True
+    if possible_closure:
+        return "unknown"
+    return "closed" if confirmed_closure else "no_match"
 
 
 def evidence(day):
