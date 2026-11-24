@@ -158,7 +158,7 @@ function journeyDirections(stop) {
   );
 }
 function nextTripStop() {
-  const now = koreaClock();
+  const now = itineraryClock();
   return ordered().find(
     (i) =>
       i.date >= state.trip.arrival &&

@@ -15,7 +15,7 @@ from urllib.error import URLError
 from urllib.parse import urlsplit, parse_qs, urlencode
 from urllib.request import Request, urlopen
 
-from server import review_store
+from server import planner_sources, review_store
 
 ROOT = Path(__file__).resolve().parent
 OLLAMA = "http://127.0.0.1:11434"
@@ -23,13 +23,25 @@ PORT = int(os.environ.get("MAJUNG_PORT", "8765"))
 FILES = {"/", "/index.html", "/assets/seoul.webp", "/assets/photos/credits.js"}
 FILES.update(f"/styles/{name}.css" for name in (
     "design", "atlas", "conversation", "command", "voice", "glass", "brand",
-    "theme", "mobile", "liquid",
+    "theme", "mobile", "liquid", "planner",
 ))
 FILES.update(f"/scripts/{name}.js" for name in (
     "app", "assistant", "catalog", "command", "community", "conditions",
     "context", "decisions", "dialogue", "discovery", "handsfree", "i18n",
-    "records", "routes", "studio", "views", "vision", "voice",
+    "records", "routes", "studio", "views", "vision", "voice", "itinerary",
+    "planner-engine", "planner-data", "planner-model", "planner-ui", "planner-save",
+    "planner-journey", "planner-languages",
 ))
+PLANNER_TIMEOUT = float(os.environ.get("MAJUNG_PLANNER_TIMEOUT", "12"))
+PLANNER_COMPANIONS = {"any", "solo", "couple", "friends", "family", "parents", "kids"}
+PLANNER_PACES = {"easy", "full"}
+PLANNER_INTERESTS = {"history", "nature", "view", "activity", "shopping", "art"}
+PLANNER_PROMPT = (
+    "Rank candidate places for a Korea trip preview. Return JSON {\"order\": [ids]} with the most suitable first. "
+    "Use only candidate ids, each at most once. Leave out a candidate only when it clearly conflicts with the stated "
+    "rain or pace. Base the ranking only on the stated companion, pace, interests and rain flag. Do not infer "
+    "preferences from gender, nationality, religion or any other personal attribute. Do not assign dates or times: "
+    "the app checks opening hours, travel time and the traveler's saved plans.")
 weather_cache = (0, None)
 
 
@@ -95,10 +107,62 @@ def model_api(path, payload=None, timeout=2):
         return json.load(response)
 
 
-def model_name():
-    models = [m["name"] for m in model_api("/api/tags")["models"]]
+def model_entry():
+    models = model_api("/api/tags")["models"]
     preferred = os.environ.get("MAJUNG_MODEL")
-    return preferred if preferred in models else next(iter(models), "")
+    return next((m for m in models if m["name"] == preferred), next(iter(models), {}))
+
+
+def model_name():
+    return model_entry().get("name", "")
+
+
+def planner_request(data):
+    """Validate a ranking request. It carries catalog facts and stated preferences only."""
+    raw = data.get("candidates") if isinstance(data, dict) else None
+    if not isinstance(raw, list) or not 1 <= len(raw) <= 40:
+        return None
+    candidates = {}
+    for item in raw:
+        place = item.get("id") if isinstance(item, dict) else None
+        if not isinstance(place, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", place):
+            return None
+        text = lambda key: re.sub(r"[^\w .'·-]", "", str(item.get(key) or ""))[:60]
+        candidates.setdefault(place, {"id": place, "name": text("name"), "type": text("type"),
+                                      "area": text("area"),
+                                      "indoor": item["indoor"] if isinstance(item.get("indoor"), bool) else None})
+    interests, days = data.get("interests"), data.get("days")
+    return {
+        "candidates": list(candidates.values()),
+        "companion": data.get("companion") if data.get("companion") in PLANNER_COMPANIONS else "any",
+        "pace": data.get("pace") if data.get("pace") in PLANNER_PACES else "easy",
+        "interests": sorted({i for i in interests if isinstance(i, str) and i in PLANNER_INTERESTS})
+                     if isinstance(interests, list) else [],
+        "rain": data["rain"] if isinstance(data.get("rain"), bool) else None,
+        "days": min(max(days, 1), 14) if isinstance(days, int) and not isinstance(days, bool) else 1,
+    }
+
+
+def planner_order(request):
+    """Ask the local model once for a whole-trip ranking of the approved candidate IDs."""
+    entry = model_entry()
+    if not entry:
+        return 503, {"error": "no_local_model"}
+    ids = [place["id"] for place in request["candidates"]]
+    payload = {"model": entry["name"], "stream": False,
+               "format": {"type": "object", "required": ["order"], "properties": {"order": {
+                   "type": "array", "maxItems": len(ids), "items": {"type": "string", "enum": ids}}}},
+               "messages": [{"role": "system", "content": PLANNER_PROMPT},
+                            {"role": "user", "content": json.dumps(request, ensure_ascii=False)}],
+               "options": {"temperature": 0, "num_predict": 32 + 12 * len(ids)}}
+    if "thinking" in (entry.get("capabilities") or ()):
+        payload["think"] = False
+    started = monotonic()
+    answer = json.loads(model_api("/api/chat", payload, timeout=PLANNER_TIMEOUT)["message"]["content"])
+    order = answer.get("order") if isinstance(answer, dict) else None
+    chosen = list(dict.fromkeys(i for i in order if i in ids)) if isinstance(order, list) else []
+    return 200, {"order": chosen or None, "model": entry["name"],
+                 "ms": round((monotonic() - started) * 1000)}
 
 
 def completion(model, instruction, content, image=None):
@@ -140,6 +204,12 @@ class App(SimpleHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/api/reviews":
             return self.reply(200, {"reviews":review_store.recent(self.review_token())})
+        if path == "/api/planner-evidence":
+            day = parse_qs(urlsplit(self.path).query).get("date", [""])[0]
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+                return self.reply(400, {"error": "invalid_date"})
+            evidence = planner_sources.evidence(day)
+            return self.reply(400 if "error" in evidence else 200, evidence)
         if path == "/api/status":
             try:
                 name = model_name()
@@ -170,7 +240,7 @@ class App(SimpleHTTPRequestHandler):
     def do_POST(self):
         if not self.local_host() or self.headers.get("Origin") != "http://" + self.headers["Host"]:
             return self.reply(403, {})
-        if self.path not in {"/api/intent", "/api/vision", "/api/reviews"}:
+        if self.path not in {"/api/intent", "/api/vision", "/api/reviews", "/api/planner-order"}:
             return self.reply(404, {})
         try:
             length = int(self.headers.get("Content-Length", 0))
@@ -185,6 +255,11 @@ class App(SimpleHTTPRequestHandler):
                 except PermissionError:
                     return self.reply(403, {})
                 return self.reply(200, {"id":record}, "" if saved_token else token)
+            if self.path == "/api/planner-order":
+                request = planner_request(data)
+                if not request:
+                    return self.reply(400, {"error": "invalid_planner_request"})
+                return self.reply(*planner_order(request))
             try:
                 model = model_name()
             except (URLError, TimeoutError, OSError):
@@ -228,5 +303,6 @@ class App(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    planner_sources.start_catalog()
     print(f"Majung: http://127.0.0.1:{PORT}", flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), App).serve_forever()

@@ -1,0 +1,194 @@
+"use strict";
+// Japanese, Simplified Chinese and English entry phrases for the planner.
+// plannerLanguageCanonical(q) rewrites a recognised request into the Korean
+// sentence that plannerRequest(), itineraryRequest() and the airport transfer
+// handler already understand, so date handling, confirmations and saved
+// choices stay in one place. Unknown or Korean input returns null.
+// plannerLanguageInstall() runs once on DOMContentLoaded and passes the
+// canonical sentence to those three handlers; the visible message keeps
+// the traveler's original words.
+
+const plannerKanjiDigits = { 〇: 0, 零: 0, 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+
+// "二十七" → 27, "十" → 10, "三" → 3. Only used on a matching copy of the input.
+function plannerKanjiNumber(text) {
+  if (!text.includes("十")) return [...text].reduce((n, c) => n * 10 + plannerKanjiDigits[c], 0);
+  const [tens, ones] = text.split("十");
+  return (tens ? plannerKanjiDigits[tens] : 1) * 10 + (ones ? plannerKanjiDigits[ones] : 0);
+}
+
+function plannerLanguageNormalize(q) {
+  return String(q || "")
+    .normalize("NFKC")
+    .trim()
+    .replace(/[〇零一二两兩三四五六七八九十]+(?=\s*(?:月|日|号|號|天|晚|泊|日間|日间))/g, plannerKanjiNumber)
+    .replace(/[.!?。！？、，,~〜…]+$/g, "")
+    .replace(/\s+/g, " ");
+}
+
+function plannerLanguagePeriod(month, day, count) {
+  day = Number(day);
+  count = Number(count);
+  month = month ? Number(month) : 0;
+  if (!(day >= 1 && day <= 31 && count >= 1 && count <= 30)) return null;
+  if (month && !(month >= 1 && month <= 12)) return null;
+  return (month ? month + "월 " : "") + day + "일부터 " + count + "일간 여행 일정 짜줘";
+}
+
+// "27日から3日間", "27日から29日まで", "2泊3日" / "27号开始玩三天", "27号到29号".
+function plannerLanguageTrip(s) {
+  const ja = /[ぁ-んァ-ン]/.test(s);
+  const asksJa = /(旅行|日程|予定|プラン|スケジュール|コース|旅程|計画)/.test(s) &&
+    /(作|立て|組|考え|練|お願い|ほしい|欲しい|提案|おすすめ)/.test(s);
+  const asksZh = /(行程|日程|计划|計劃|攻略|路线|路線|安排)/.test(s) &&
+    /(做|排|安排|规划|規劃|定|制定|帮|幫|推荐|推薦|设计|設計|给|給)/.test(s);
+  const asksEn = /\b(?:itinerary|plan|schedule|trip)\b/i.test(s) &&
+    /\b(?:plan|make|build|create|draft|put together|suggest)\b/i.test(s);
+
+  if (ja && asksJa) {
+    const start = s.match(/(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*日\s*(?:から|〜|~|より)/);
+    if (!start) return null;
+    const rest = s.slice(start.index + start[0].length);
+    const nights = rest.match(/(\d{1,2})\s*泊\s*(\d{1,2})\s*日/);
+    const days = rest.match(/^\s*(\d{1,2})\s*日間/) || rest.match(/(\d{1,2})\s*日間/);
+    const until = rest.match(/^\s*(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*日\s*(?:まで)?/);
+    if (nights) return plannerLanguagePeriod(start[1], start[2], nights[2]);
+    if (days) return plannerLanguagePeriod(start[1], start[2], days[1]);
+    if (until && !until[1] && Number(until[2]) >= Number(start[2]))
+      return plannerLanguagePeriod(start[1], start[2], Number(until[2]) - Number(start[2]) + 1);
+    return null;
+  }
+
+  if (!ja && asksZh) {
+    const start = s.match(/(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*(?:日|号|號)/);
+    if (!start) return null;
+    const rest = s.slice(start.index + start[0].length);
+    const until = rest.match(/^\s*(?:开始|開始|起)?\s*(?:到|至|-|~)\s*(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*(?:日|号|號)/);
+    const days = rest.match(/(\d{1,2})\s*(?:天|日游|日遊)/);
+    const nights = rest.match(/(\d{1,2})\s*晚/);
+    if (until && !until[1] && Number(until[2]) >= Number(start[2]))
+      return plannerLanguagePeriod(start[1], start[2], Number(until[2]) - Number(start[2]) + 1);
+    if (days) return plannerLanguagePeriod(start[1], start[2], days[1]);
+    if (nights) return plannerLanguagePeriod(start[1], start[2], Number(nights[1]) + 1);
+    return null;
+  }
+
+  if (asksEn) {
+    const months = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
+    const start = s.match(/\b(?:from|starting(?: on)?|on|arriving(?: on)?)\s+(?:the\s+)?(?:([a-z]{3})[a-z]*\.?\s+)?(\d{1,2})(?:st|nd|rd|th)?\b/i);
+    if (!start) return null;
+    const month = start[1] ? months.indexOf(start[1].toLowerCase()) + 1 : 0;
+    if (start[1] && !month) return null;
+    const rest = s.slice(start.index + start[0].length);
+    const days = rest.match(/\b(?:for\s+)?(\d{1,2})\s+days?\b/i);
+    const until = rest.match(/^\s*(?:to|until|through|-|–)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b/i);
+    if (days) return plannerLanguagePeriod(month, start[2], days[1]);
+    if (until && Number(until[1]) >= Number(start[2]))
+      return plannerLanguagePeriod(month, start[2], Number(until[1]) - Number(start[2]) + 1);
+  }
+  return null;
+}
+
+const plannerLanguageAirports = [
+  [/仁川|インチョン|\bICN\b/i, "인천공항"], [/金浦|キンポ|\bGMP\b/i, "김포공항"],
+  [/金海|キメ|\bPUS\b/i, "김해공항"], [/[济濟済]州|チェジュ|\bCJU\b/i, "제주공항"],
+];
+const plannerLanguageAreas = [
+  [/ソウル駅|首[尔爾]站|首[尔爾]火[车車]站/, "서울역"], [/明洞|ミョンドン/, "명동"], [/弘大|ホンデ/, "홍대"],
+  [/釜山駅|釜山站/, "부산역"], [/海[雲云]台|ヘウンデ/, "해운대"], [/西[帰归歸]浦|ソギポ/, "서귀포"],
+];
+
+// "夜10時", "22時半", "晚上10点", "下午3点30分" → "22시 30분". A bare 1–12 hour stays ambiguous.
+function plannerLanguageClock(s) {
+  const m = s.match(/(午前|午後|朝|夜|夕方|上午|早上|中午|下午|晚上|傍晚|夜里|夜裡)?\s*(\d{1,2})\s*(?:時|时|点|點)\s*(?:(\d{1,2})\s*分|(半))?/);
+  if (!m) return "";
+  let hour = Number(m[2]);
+  const minute = m[4] ? 30 : Number(m[3] || 0);
+  const pm = /午後|夜|夕方|下午|晚上|傍晚|夜里|夜裡/.test(m[1] || "");
+  if (m[1] && hour <= 12) hour = (hour % 12) + (pm ? 12 : 0);
+  if (/中午/.test(m[1] || "") && hour < 12) hour += 12;
+  if (hour > 23 || minute > 59 || (!m[1] && hour <= 12)) return "";
+  return hour + "시" + (minute ? " " + minute + "분" : "");
+}
+
+// Direction comes from explicit arrival/departure words first, then from word order:
+// "空港からホテル" / "从机场到明洞" is arrival, "ホテルから空港" / "从酒店去机场" is departure.
+function plannerLanguageJourney(s) {
+  const airportAt = s.search(/空港|[机機][场場]|airport/i);
+  if (airportAt < 0) return null;
+  const airport = plannerLanguageAirports.find(([re]) => re.test(s))?.[1] || "공항";
+  const area = plannerLanguageAreas.find(([re]) => re.test(s))?.[1] || "";
+  const placeAt = s.search(/ホテル|宿|[酒]店|住[处處]|民宿|旅[馆館]|hotel|accommodation|ソウル駅|首[尔爾]站|明洞|ミョンドン|弘大|ホンデ|釜山駅|釜山站|海[雲云]台|西[帰归歸]浦/i);
+  const mode = /タクシー|出租|打[车車]|的士|taxi/i.test(s) ? " 택시로" :
+    /電車|鉄道|AREX|[铁鐵]路|[机機][场場]快[线線]|地[铁鐵]|\btrain\b|\brail\b/i.test(s) ? " 철도로" : "";
+  const clock = plannerLanguageClock(s);
+  const leaving = /帰国|出国|[回归歸]国|[回歸]國|出境|登[机機]|搭[机機]|flight home|\bto (?:the )?airport\b|\bleave for (?:the )?airport\b/i.test(s);
+  const arriving = /到着|着いたら|着く|着いて|入国|落地|到[达達]|抵[达達]|入境|下[飞飛][机機]|\bfrom (?:the )?airport\b|\barriv/i.test(s);
+  if (!leaving && !arriving && placeAt < 0) return null;
+  const outbound = leaving && !arriving ? true : arriving && !leaving ? false : placeAt >= 0 && placeAt < airportAt;
+  if (outbound) {
+    const origin = area || "숙소";
+    return origin + "에서 " + airport + "으로" + mode + " 가야 해" + (clock ? ". 비행기는 " + clock : "");
+  }
+  const destination = area || "숙소";
+  return airport + (clock ? "에 " + clock + " 도착, " : "에서 ") + destination + "로" + mode + " 가는 방법";
+}
+
+function plannerLanguageCanonical(q) {
+  const s = plannerLanguageNormalize(q);
+  if (!s || /[가-힣]/.test(s)) return null;
+
+  // Confirm or dismiss a pending afternoon change ("그걸로 해" / "원래대로 둘래").
+  if (/^(?:それ(?:で|に)(?:お願い|して|する)?|それでいい|それにします|就(?:这个|這個|用这个|用這個)|用这个|用這個|就这样|就這樣)$/.test(s))
+    return "그걸로 해";
+  if (/^(?:元のまま(?:で|にして)?|そのままで|変えないで|保持原(?:计划|計劃|行程)|不用改|还是原来的|還是原來的)$/.test(s))
+    return "원래대로 둘래";
+
+  const rain = /雨|\brain(?:ing|y|ed)?\b/i.test(s);
+  const replan = /(?:立て直|組み直|作り直|考え直|練り直|やり直|再計画|もう一度.{0,6}(?:立て|組|作|考え)|重新|再(?:安排|规划|規劃|计划|計劃|排|做|定)|重排|重做|\b(?:re-?plan|redo|rebuild|re-?arrange|start over)\b|\bplan (?:it |my day |everything )?again\b)/i.test(s);
+  const afternoonOnly = /(?:午後だけ|午後の予定(?:だけ)?|只(?:改|换|換)?下午|下午(?:的(?:行程|安排))?(?:改|换|換)|\b(?:just|only) (?:(?:change|replan|swap|redo) )?(?:the |my |this )?afternoon\b|\bchange (?:only |just )?(?:the |my |this )?afternoon\b|\bafternoon only\b)/i.test(s);
+  if (rain && afternoonOnly) return "비 와. 오후만 바꿔줘";
+  if (rain && replan) return "오늘 비 와서 다시 짜줘";
+
+  const trip = plannerLanguageTrip(s);
+  if (trip) return trip;
+  // English transfer requests already reach the native handler with airport names intact.
+  const journey = /[\u3040-\u30ff\u3400-\u9fff]/.test(s) ? plannerLanguageJourney(s) : null;
+  if (journey) return journey;
+
+  if (/^(?:私|僕|俺)?(?:は)?\s*今日(?:は|って)?\s*(?:何(?:を)?\s*(?:しよう(?:かな)?|する|したらいい|すればいい|しようか)|どこ(?:に|へ)?\s*行こう(?:かな)?)(?:か|かな)?$/.test(s) ||
+      /^(?:我)?\s*今天\s*(?:我)?\s*(?:该|該|要|可以|能)?\s*(?:做|干|幹|玩)\s*(?:点|點)?\s*(?:什么|什麼|啥)(?:好|呢|吧)?$|^(?:我)?\s*今天\s*(?:该|該|要)?\s*去哪(?:儿|兒|里|裡)?\s*(?:玩)?(?:好|呢)?$/.test(s) ||
+      /^what (?:should|can|could|shall) (?:i|we) do today$|^what to do today$|^any plans? for today$/i.test(s))
+    return "오늘 뭐 할까";
+  return null;
+}
+
+// Example chips per language; every entry is recognised by the planner.
+function plannerLanguageExamples(lang) {
+  const rows = {
+    ko: ["오늘 뭐 할까?", "오늘 비 와서 다시 짜줘", "27일부터 3일간 여행 일정 짜줘"],
+    en: ["What should I do today?", "It's raining today. Replan my day.", "Plan my trip from the 27th for 3 days."],
+    ja: ["今日何しよう？", "雨で予定が崩れたので立て直して", "27日から3日間の旅行プランを作って"],
+    zh: ["今天做什么好？", "下雨了，帮我重新安排行程", "27号开始玩三天，帮我安排行程"],
+  }[lang] || [];
+  return rows.map((text) => ({ text, canonical: lang === "ko" ? text : plannerLanguageCanonical(text) }));
+}
+
+// Wrap the global request handlers once, after every deferred script has run.
+function plannerLanguageInstall() {
+  if (plannerLanguageInstall.done) return;
+  plannerLanguageInstall.done = true;
+  for (const name of ["handlePlannerJourneyRequest", "plannerRequest", "itineraryRequest"]) {
+    const original = globalThis[name];
+    if (typeof original !== "function" || original.plannerLanguage) continue;
+    const wrapped = function (q, ...rest) {
+      return original.call(this, (typeof q === "string" && plannerLanguageCanonical(q)) || q, ...rest);
+    };
+    wrapped.plannerLanguage = true;
+    globalThis[name] = wrapped;
+  }
+}
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", plannerLanguageInstall, { once: true });
+  else plannerLanguageInstall();
+}

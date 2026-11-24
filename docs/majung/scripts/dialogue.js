@@ -256,6 +256,13 @@ function renderReply(row) {
     );
   const msg = row.text ? "<p>" + esc(row.text) + "</p>" : "";
   switch (row.kind) {
+    case "planner-link":
+      return '<a class="ma-inline-action" href="#planner?' +
+        esc(new URLSearchParams(row.params).toString()) + '">' +
+        esc(t("추천 코스 미리보기", "Preview your suggested itinerary")) + "</a>";
+    case "itinerary-day":
+    case "itinerary-change":
+      return itineraryCard(row);
     case "decision":
       return renderDecision(row);
     case "builder":
@@ -1060,6 +1067,17 @@ function reviseProposal(q, pending, ctx) {
 }
 
 async function sendTravelRequest(q, starter, proposal) {
+  if (!starter && handlePlannerJourneyRequest(q)) return;
+  const plannerParams = !starter && plannerRequest(q);
+  if (plannerParams) {
+    turn("user", "text", { text: q });
+    turn("assistant", "planner-link", { params: plannerParams });
+    studio.draft = "";
+    studio.follow = true;
+    persist();
+    route("planner", plannerParams);
+    return;
+  }
   const ctx = {
     page: ui.page,
     edit: ui.edit,
@@ -1072,6 +1090,15 @@ async function sendTravelRequest(q, starter, proposal) {
     ctx.fields = Object.fromEntries(new FormData(activeForm));
   }
   const pending = proposal || activeProposal();
+  const itineraryReply = !starter && itineraryRequest(q, pending);
+  if (itineraryReply) {
+    turn("user", "text", { text: q });
+    studio.draft = "";
+    studio.follow = true;
+    if (ui.page !== "home") historyToHome();
+    postChatReply(itineraryReply);
+    return;
+  }
   if (!starter && (await respondToProposal(q, pending))) return;
   const choices = starter ? [] : catalog(),
     screen = shell.querySelector(".task-body")?.innerText.slice(0, 2200) || "";
@@ -1224,6 +1251,12 @@ document.addEventListener("click", (e) => {
   const id = e.target.closest("[data-action]")?.dataset.action;
   if (!id?.startsWith("chat/")) return;
   const [, action, key, place] = id.split("/");
+  if (action === "rain-plan") sendTurn(t("비 와. 오후만 바꿔줘", "It's raining. Change my afternoon plan."));
+  if (action === "keep-plan" || action === "save-plan") {
+    const row = findTurn(key);
+    if (row?.kind === "itinerary-change" && !row.saved && !row.dismissed)
+      sendTurn(action === "save-plan" ? t("그걸로 해", "Use it") : t("원래대로 둘래", "Keep my plan"), undefined, row);
+  }
   if (action === "trip") {
     studio.inspector = !studio.inspector;
     render();

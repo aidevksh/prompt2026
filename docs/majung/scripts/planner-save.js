@@ -1,0 +1,117 @@
+"use strict";
+
+function plannerSaveSignature(snapshot = state) {
+  return JSON.stringify([snapshot.itinerary, snapshot.trip, !!snapshot.stepfree,
+    (snapshot.expenses || []).map((expense) => expense.item).filter(Boolean)]);
+}
+
+// The existing edit form updates records in place. An edited planner stop becomes an anchor.
+function plannerSavedFields(row) {
+  return JSON.stringify([row.place, row.date, row.time, row.end, row.name, row.cost]);
+}
+
+function plannerSaveContext(dates, now, replan, scenario) {
+  const range = [...new Set(dates)];
+  const linked = new Set((state.expenses || []).map((expense) => expense.item));
+  const rain = scenario === "rain" || scenario === "reported-rain";
+  const anchors = [], replaceIds = [];
+  for (const row of state.itinerary) {
+    const upcoming = row.date > now.date || (row.date === now.date && row.time >= now.time);
+    const generated = row.source === "majung-planner" && row.plannerOriginal === plannerSavedFields(row);
+    const demoWalk = rain && row.date === now.date && row.id === "forest-walk" &&
+      row.place === "seoulForestWalk" && !row.name && !row.source;
+    if (replan && range.includes(row.date) && upcoming && !row.locked && !linked.has(row.id) &&
+        (generated || demoWalk)) {
+      replaceIds.push(row.id);
+    } else {
+      anchors.push({ ...row });
+    }
+  }
+  const live = koreaClock();
+  return { dates: range, now: { ...now }, liveClock: live.date === now.date && live.time === now.time,
+    anchors, replaceIds, signature: plannerSaveSignature() };
+}
+
+function plannerSaveDraft(preview, ctx) {
+  const changed = () => ({ ok: false, message: t("일정이 달라졌어요. 코스를 다시 확인해 주세요.",
+    "Your plans have changed. Refresh the preview.") });
+  const invalid = () => ({ ok: false, message: t("저장할 수 있는 방문 일정이 없어요.",
+    "There are no visits to save from this preview.") });
+  const already = () => ({ ok: true, message: t("이미 내 여행에 저장했어요.", "Already saved to your trip.") });
+  if (!ctx || !Array.isArray(preview?.days)) return invalid();
+
+  const signature = plannerSaveSignature();
+  const draft = JSON.stringify(preview.days);
+  // persist() replaces the whole trip, including bookings saved by another tab.
+  try {
+    if (typeof storageKey !== "undefined") {
+      const saved = JSON.parse(localStorage.getItem(storageKey));
+      if (saved?.version === 1 && Array.isArray(saved.itinerary) &&
+          plannerSaveSignature({ ...initial, ...saved }) !== signature)
+        return { ok: false, message: t("다른 탭에서 여행이 변경됐어요. 새로고침 후 다시 확인해 주세요.",
+          "Your trip changed in another tab. Reload to see the latest itinerary.") };
+    }
+  } catch {
+    // restore() also tolerates unreadable storage; persist() reports write failures below.
+  }
+  if (ctx.savedSignature === signature && ctx.savedDraft === draft) return already();
+  if (ctx.signature !== signature) return changed();
+
+  const now = ctx.liveClock ? koreaClock() : ctx.now;
+  const visitedDates = new Set();
+  const replace = new Set(ctx.replaceIds);
+  const originals = state.itinerary;
+  const additions = [];
+  const keptIds = new Set();
+  for (const day of preview.days) {
+    if (!ctx.dates.includes(day.date) || visitedDates.has(day.date) || !Array.isArray(day.stops))
+      return invalid();
+    visitedDates.add(day.date);
+    if (!day.stops.length) continue;
+    const existing = originals.filter((row) => row.date === day.date);
+    const busy = existing.filter((row) => !replace.has(row.id)).map((row) => {
+      const start = plannerMinutes(row.time);
+      const visit = plannerRegional[row.place] || plannerVisits[row.place];
+      const duration = row.place === "seoulForestWalk" ? 60 : visit?.minutes;
+      const end = plannerMinutes(row.end) ??
+        (start !== null && duration && !row.locked ? start + duration : 1440);
+      return { start: start ?? 0, end: start !== null && end > start ? end : 1440 };
+    });
+    for (const stop of day.stops) {
+      const start = plannerMinutes(stop?.time), end = plannerMinutes(stop?.end);
+      if (typeof stop?.id !== "string" || start === null || end === null || end <= start) return invalid();
+      if (day.date < now.date || (day.date === now.date && stop.time < now.time)) return changed();
+      if (!Object.hasOwn(plannerRegional, stop.id) && !Object.hasOwn(directory, stop.id)) return invalid();
+      const names = plannerPlaceNames(stop.id);
+      if (busy.some((slot) => start < slot.end && end > slot.start)) return changed();
+      busy.push({ start, end });
+
+      const previous = existing.find((row) => row.place === stop.id && replace.has(row.id) && !keptIds.has(row.id));
+      const estimate = places[stop.id]?.[3];
+      const row = { ...previous, ...stop, id: previous?.id ?? crypto.randomUUID(), place: stop.id,
+        name: pair(names), date: day.date, locked: false, source: "majung-planner",
+        cost: Number.isFinite(estimate) ? estimate : null, costKnown: Number.isFinite(estimate) };
+      row.plannerOriginal = plannerSavedFields(row);
+      keptIds.add(row.id);
+      additions.push(row);
+    }
+  }
+  if (!additions.length) return invalid();
+
+  // A day without replacement visits keeps every original stop.
+  const updatedDays = new Set(additions.map((row) => row.date));
+  const removed = originals.filter((row) => replace.has(row.id) && updatedDays.has(row.date));
+  if (removed.some((row) => row.date < now.date || (row.date === now.date && row.time < now.time))) return changed();
+  const removedIds = new Set(removed.map((row) => row.id));
+  state.itinerary = [...originals.filter((row) => !removedIds.has(row.id)), ...additions];
+  try {
+    if (!persist()) throw new Error("Could not persist itinerary");
+  } catch {
+    state.itinerary = originals;
+    return { ok: false, message: t("일정을 저장하지 못했어요. 기기 저장 공간을 확인해 주세요.",
+      "Could not save the itinerary. Check device storage.") };
+  }
+  ctx.savedSignature = plannerSaveSignature();
+  ctx.savedDraft = draft;
+  return { ok: true, message: t("내 여행에 일정을 저장했어요.", "Itinerary saved to your trip.") };
+}

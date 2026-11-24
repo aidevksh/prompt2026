@@ -1,0 +1,64 @@
+.planner-home {
+  width: min(100%, 59rem);
+  padding: .8rem var(--content-gutter) 0;
+  margin: 0 auto;
+}
+.planner-entry {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  min-height: 48px;
+  margin-bottom: .5rem;
+  padding: .75rem 1rem;
+  color: var(--ink);
+  background: var(--lime);
+  border: 1px solid var(--glass-field);
+  border-radius: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.planner-entry span { flex: 1 }
+.planner { display: grid; gap: .75rem; min-width: 0; color: var(--ink); overflow-wrap: anywhere }
+.planner-controls, #planner-result, .planner-journey {
+  min-width: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: .75rem 1rem;
+}
+.planner summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 650 }
+.planner-settings summary small { color: var(--muted); margin-inline-start: .5rem }
+.planner-group { min-width: 0; border: 0; margin: .5rem 0; padding: 0 }
+.planner-group legend { font-weight: 650; padding: .3rem 0 }
+.planner-group > div, .planner-options { display: flex; flex-wrap: wrap; gap: 6px }
+.planner-group button, .planner [data-planner], .planner-journey .actions a {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: .5rem .8rem;
+  background: var(--paper);
+  color: var(--ink);
+  white-space: normal;
+}
+.planner button[aria-pressed=true], .planner .planner-save {
+  background: var(--ink); color: var(--paper);
+}
+.planner button:disabled { opacity: .6 }
+.planner h2, .planner h3, .planner p { margin: .35rem 0 }
+.planner p, .planner-sources, .planner-day small { color: var(--muted); line-height: 1.45 }
+.planner .planner-range { font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums }
+.planner .planner-source { font-size: .85rem }
+.planner-day { margin-top: .8rem; border-top: 1px solid var(--line); padding-top: .55rem }
+.planner-day ol { list-style: none; margin: 0; padding: 0 }
+.planner-day li { display: grid; grid-template-columns: auto 1fr; gap: .75rem; align-items: baseline; padding: .45rem 0 }
+.planner-day time { font-size: .83rem; font-variant-numeric: tabular-nums; color: var(--muted) }
+.planner .planner-change { color: var(--ink); background: var(--wash); border-radius: 10px; padding: .5rem .65rem }
+.planner-options { margin-top: .6rem }
+.planner-sources { margin-top: .75rem }
+@media (max-width: 600px) {
+  .planner { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  .planner-controls, #planner-result, .planner-journey { padding: .5rem .75rem }
+  .planner .planner-save { flex: 1 0 100% }
+}

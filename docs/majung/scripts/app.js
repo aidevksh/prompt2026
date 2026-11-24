@@ -1,12 +1,12 @@
 "use strict";
-const storageKey = "majung.travel.v1";
+const storageKey = itineraryDemo ? "majung.itinerary-demo.v1" : "majung.travel.v1";
 function restore() {
   try {
     const data = JSON.parse(localStorage.getItem(storageKey));
     if (data?.version === 1 && Array.isArray(data.itinerary) && pages.home)
       return { ...structuredClone(initial), ...data };
   } catch {}
-  return structuredClone(initial);
+  return itineraryDemo ? itinerarySample() : structuredClone(initial);
 }
 let state = restore();
 if (!Object.hasOwn(themeModes, state.themeMode)) state.themeMode = "system";
@@ -67,8 +67,10 @@ function notify(s) {
 function persist() {
   try {
     localStorage.setItem(storageKey, JSON.stringify(state));
+    return true;
   } catch {
     notify(t("기기 저장 공간을 확인하세요.", "Device storage unavailable."));
+    return false;
   }
 }
 function render(focus = false) {
@@ -102,6 +104,8 @@ function readRoute() {
   const [raw, query] = location.hash.slice(1).split("?"),
     params = new URLSearchParams(query);
   ui.page = Object.hasOwn(pages, raw) ? raw : "home";
+  if (ui.page === "planner") enterPlanner(params);
+  else leavePlanner();
   ui.edit = params.get("id") || "";
   ui.place = Object.hasOwn(places, params.get("place"))
     ? params.get("place")
@@ -720,5 +724,12 @@ window.addEventListener("DOMContentLoaded", () =>
     .catch(() => {
       state.lang = "en";
     })
-    .then(readRoute),
+    .then(() => {
+      if (itineraryDemo && !turns().length) {
+        turn("user", "text", { text: t("오늘 뭐 해?", "What's on today?") });
+        const reply = itineraryToday();
+        turn("assistant", reply.kind, reply);
+      }
+      readRoute();
+    }),
 );

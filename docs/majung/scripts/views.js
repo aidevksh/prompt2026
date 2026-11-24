@@ -116,7 +116,7 @@ function timeline(rows) {
               "</b><small>" +
               esc(i.date) +
               " · " +
-              (i.locked ? t("예약 고정", "Locked booking") : money(i.cost)) +
+              (i.locked ? t("예약 고정", "Locked booking") : i.costKnown === false ? t("비용 미확인", "Cost unverified") : money(i.cost)) +
               "</small></span>" +
               icon(i.locked ? "lock" : "pen") +
               "</button>",
@@ -208,7 +208,7 @@ function external(id, url, label) {
   );
 }
 function plan() {
-  return panel(
+  return plannerEntry("trip") + panel(
     t("방문 순서", "Your stops"),
     '<div class="actions">' +
       button("new/entry", t("일정 추가", "Add a stop"), "primary", "plus") +
@@ -224,7 +224,9 @@ function plan() {
       linkPage("rescue", "chip") +
       linkPage("trip", "chip") +
       "</div>" +
-      timeline(ordered()),
+      timeline(ordered()) +
+      (itineraryDemo ? "" : '<a class="chip" href="?demo=itinerary#home">' +
+        esc(t("일정 변경 시연 보기", "Try the itinerary demo")) + "</a>"),
   );
 }
 function itemForm() {

@@ -1208,3 +1208,33 @@
     border: 1px solid currentColor;
   }
 }
+.ma-answer .ma-day-card {
+  border-inline-start: 3px solid var(--accent);
+  padding: clamp(16px, 3vw, 26px);
+}
+.ma-day-card .ma-day-label,
+.ma-day-card .ma-day-anchor,
+.ma-day-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ma-day-card .ma-day-label {
+  color: var(--muted);
+  margin-block-end: 8px;
+}
+.ma-day-label svg, .ma-day-anchor svg { width: 16px; height: 16px; }
+.ma-day-diff {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-block: 16px 8px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  padding: 14px;
+  border-radius: 12px;
+}
+.ma-day-diff time { font-variant-numeric: tabular-nums; font-weight: 650; }
+.ma-day-diff del, .ma-day-diff strong { display: block; }
+.ma-day-diff del { color: var(--muted); font-size: .88em; }
+.ma-day-actions { margin-block-start: 12px; }

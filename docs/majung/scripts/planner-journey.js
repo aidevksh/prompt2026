@@ -1,0 +1,202 @@
+"use strict";
+
+// Airport transfers are independent of sightseeing stops. Keep choices per city and leg.
+const plannerJourney = (() => {
+  const airports = {
+    icn: ["인천국제공항", "Incheon International Airport", /인천(?:국제)?공항|인천발|incheon(?: international)? airport|\bICN\b/i],
+    gmp: ["김포국제공항", "Gimpo International Airport", /김포(?:국제)?공항|김포발|gimpo(?: international)? airport|\bGMP\b/i],
+    pus: ["김해국제공항", "Gimhae International Airport", /김해(?:국제)?공항|gimhae(?: international)? airport|\bPUS\b/i],
+    cju: ["제주국제공항", "Jeju International Airport", /제주(?:국제)?공항|jeju(?: international)? airport|\bCJU\b/i],
+  };
+  const areas = {
+    seoul: {
+      station: ["서울역", "Seoul Station", /서울역|seoul station/i],
+      hongdae: ["홍대입구역", "Hongik Univ. Station", /홍대|hongdae|hongik/i],
+      myeongdong: ["명동", "Myeongdong", /명동|myeong-?dong/i],
+    },
+    busan: {
+      station: ["부산역", "Busan Station", /부산역|busan station/i],
+      haeundae: ["해운대", "Haeundae", /해운대|haeundae/i],
+    },
+    jeju: {
+      cityhall: ["제주시청", "Jeju City Hall", /제주시청|jeju city hall/i],
+      seogwipo: ["서귀포", "Seogwipo", /서귀포|seogwipo/i],
+    },
+  };
+  function region(value) {
+    if (/부산|해운대|광안리|busan|haeundae|gwangalli/i.test(value)) return "busan";
+    if (/제주|서귀포|jeju|seogwipo/i.test(value)) return "jeju";
+    if (/서울|명동|홍대|seoul|myeong-?dong|hongdae/i.test(value)) return "seoul";
+    return "";
+  }
+  const params = () => new URLSearchParams(location.hash.split("?")[1]);
+  const direction = () => params().get("journey") === "departure" ? "departure" : "arrival";
+  function city() {
+    return (typeof plannerPreferences !== "undefined" && region(plannerPreferences.city)) || region(params().get("city")) ||
+      region(state.trip.city) || region(state.trip.hotel) || region(state.trip.name) || "seoul";
+  }
+  function airportCode(text) {
+    return Object.keys(airports).find(id => airports[id][2].test(text || ""));
+  }
+  function settings(leg, cityId) {
+    return state.trip.journeyChoices?.[cityId]?.[leg] || {};
+  }
+  function save(leg, cityId, patch) {
+    const all = state.trip.journeyChoices ||= {};
+    const legs = all[cityId] ||= {};
+    legs[leg] = { ...legs[leg], ...patch };
+    persist();
+  }
+  function placesFor(leg, cityId) {
+    const options = {};
+    const hotel = state.trip.hotel?.trim();
+    if (hotel && (!region(hotel) || region(hotel) === cityId)) options.hotel = hotel;
+    if (leg === "departure") {
+      const last = state.itinerary.filter(s => s.date === state.trip.departure && (s.name || s.place))
+        .sort((a, b) => String(b.time).localeCompare(String(a.time)))[0];
+      if (last) {
+        const known = typeof plannerRegional !== "undefined" && plannerRegional[last.place];
+        const stopName = last.name || (known ? t(...known.names) : nameOf(last));
+        const stopCity = known?.city || (typeof directory !== "undefined" && directory[last.place] ? "seoul" : region(stopName));
+        if (!stopCity || stopCity === cityId) options.stop = stopName;
+      }
+    }
+    for (const [key, words] of Object.entries(areas[cityId])) options[key] = t(words[0], words[1]);
+    return options;
+  }
+  function choices(label, key, options, selected) {
+    return '<fieldset class="planner-group"><legend>' + esc(label) + '</legend><div class="choices">' +
+      Object.entries(options).map(([id, name]) => '<button class="chip' + (id === selected ? ' active' : '') + '" type="button" data-journey="' +
+        key + '" data-choice="' + id + '" aria-pressed="' + (id === selected) + '">' +
+        esc(name) + '</button>').join("") + '</div></fieldset>';
+  }
+  function panelHtml() {
+    const leg = direction(), arrival = leg === "arrival", cityId = city(), trip = state.trip;
+    const selection = settings(leg, cityId);
+    const airport = selection.airport || airportCode(trip[leg + "Airport"]);
+    const options = placesFor(leg, cityId);
+    const endpoint = Object.hasOwn(options, selection.place) ? selection.place :
+      options.hotel ? "hotel" : options.stop ? "stop" : "";
+    const place = options[endpoint];
+    const airportName = airport && airports[airport] ? t(...airports[airport].slice(0, 2)) : "";
+    const mode = selection.mode || (cityId === "seoul" ? "rail" : "taxi");
+    const rail = mode === "rail";
+    const directions = { arrival: t("입국 · 숙소로", "Arrival · to accommodation"),
+      departure: t("귀국 · 공항으로", "Departure · to airport") };
+    const transit = { rail: t("철도", "Rail"), taxi: t("택시", "Taxi") };
+    const airportOptions = {};
+    for (const id of [...new Set([...(cityId === "seoul" ? ["icn", "gmp"] : [cityId === "busan" ? "pus" : "cju"]), airport])]) {
+      if (airports[id]) airportOptions[id] = t(airports[id][0], airports[id][1]);
+    }
+    const placeOptions = { ...options };
+    if (options.hotel) placeOptions.hotel = t("숙소", "Hotel") + " · " + options.hotel;
+    if (options.stop) placeOptions.stop = t("마지막 일정", "Last stop") + " · " + options.stop;
+    const day = trip[leg], clock = selection.clock || trip[leg + "Time"];
+    const flight = trip[leg + "Flight"] || trip.flight;
+    const metadata = [day, clock ? t("한국 시각", "Korea time") + " " + clock : "",
+      flight ? t("등록 편명", "Saved flight number") + " " + flight : ""].filter(Boolean);
+    const airportLabel = airportName || t("공항 선택", "Select airport");
+    const placeLabel = place || (arrival ? t("도착지 선택", "Select destination") : t("출발지 선택", "Select origin"));
+    let routeSteps = [airportLabel, placeLabel];
+    let detail = "";
+    let link = "";
+    if (airportName && place) {
+      const seoulRail = cityId === "seoul" && ["icn", "gmp"].includes(airport);
+      if (rail && seoulRail) {
+        const hub = areas.seoul.hongdae[2].test(place) ? t("홍대입구역", "Hongik Univ. Station") : t("서울역", "Seoul Station");
+        routeSteps = [airportLabel, t("공항철도 일반열차", "AREX all-stop train"), hub];
+        if (place !== hub) routeSteps.push(place);
+        detail = t("일반열차 시간표와 역에서 숙소·경유지까지의 이동을 확인하세요.", "Check the all-stop timetable and the connection between the station and your local stop.");
+        link = external("journey-rail", "https://www.arex.or.kr/", t("공항철도 시간표", "AREX timetable"));
+      } else {
+        routeSteps.splice(1, 0, transit[mode]);
+        detail = rail ? t("이 구간의 철도 연결과 환승은 미확인입니다.", "Rail connections and transfers for this leg are unverified.") :
+          t("택시 승차 위치와 예상 요금을 출발 전에 확인하세요.", "Check the pickup point and fare estimate before leaving.");
+      }
+      const from = arrival ? airportLabel : place, to = arrival ? place : airportLabel;
+      const mapParams = new URLSearchParams({ api: "1", origin: from, destination: to, travelmode: rail ? "transit" : "driving" });
+      link += external("journey-map", "https://www.google.com/maps/dir/?" + mapParams, t("지도에서 구간 확인", "Check this leg on the map"));
+    } else {
+      detail = !airportName ? t("항공권에 적힌 공항을 선택하세요.", "Choose the airport on your ticket.") :
+        t("숙소나 경유할 지역을 선택하세요.", "Choose your accommodation or a local stop.");
+    }
+    if (!arrival) routeSteps.reverse();
+    const airportChoices = choices(arrival ? t("도착 공항", "Arrival airport") : t("귀국편 출발 공항", "Departure airport"), "airport", airportOptions, airport);
+    const placeChoices = choices(arrival ? t("도착지", "Destination") : t("출발지", "Origin"), "place", placeOptions, endpoint);
+    const firstChoice = !airportName ? airportChoices : !place ? placeChoices : "";
+    const controls = (firstChoice !== airportChoices ? airportChoices : "") + (firstChoice !== placeChoices ? placeChoices : "") +
+      choices(t("이동 수단", "Transport"), "mode", cityId === "jeju" ? { taxi: transit.taxi } : transit, mode);
+    const late = arrival && clock && (clock >= "22:00" || clock < "05:00");
+    const advice = arrival ? (late ? t("늦은 도착이에요. 입국·수하물 수령 후에도 탈 수 있는 막차인지 확인하세요.", "Late arrival. Check the last service after immigration and baggage claim.") : "") :
+      t("탑승권의 터미널과 수속 마감을 기준으로 출발 시각을 정하세요.", "Plan your departure around the terminal and check-in deadline on your ticket.");
+    return '<section class="panel planner-journey" id="planner-journey"><h2>' +
+      esc(t("공항 이동 계획", "Airport transfer plan")) + '</h2>' + choices(t("이동 방향", "Direction"), "leg", directions, leg) +
+      '<div aria-live="polite"><h3>' + esc(routeSteps.join(" → ")) + '</h3><p>' +
+      esc(metadata.join(" · ")) + '</p><p>' + esc(detail) + '</p>' +
+      (advice ? '<p>' + esc(advice) + '</p>' : "") + '<small>' +
+      esc(t("소요시간·시간표·요금 미확인", "Travel time, timetable and fare unverified")) +
+      '</small></div>' + firstChoice + '<details><summary>' +
+      esc(t("이동 계획 조정", "Adjust transfer")) + '</summary>' + controls +
+      '</details><div class="actions">' + link + '</div></section>';
+  }
+  function handle(q) {
+    const text = String(q || "").trim();
+    const code = airportCode(text);
+    if (!/공항|인천발|김포발|입국|귀국|출국|airport|\b(?:ICN|GMP|PUS|CJU)\b/i.test(text)) return false;
+    // An airport mentioned as background in a sightseeing request is not a transfer request.
+    if (/둘러보|관광.*추천|여행\s*일정.*(?:짜|추천)|sightseeing itinerary/i.test(text)) return false;
+    const outbound = /공항\s*(?:으로|까지|에?\s*가|언제|몇\s*시)|(?:숙소|서울역|호텔|경유지)(?:에서|\s*→).{0,15}공항|인천발|김포발|(?:to|for) (?:the |incheon |gimpo |jeju |gimhae )?(?:international )?airport|to (?:ICN|GMP|PUS|CJU)\b|flight home/i.test(text) ||
+      /귀국|출국|체크아웃/.test(text) && /이동|공항|택시|철도|출발/.test(text);
+    const inbound = /공항.{0,28}(?:숙소|호텔|명동|홍대|서울역|부산역|해운대|제주시청|서귀포)|(?:숙소|호텔).{0,8}(?:까지|로|가는)|from (?:the |incheon |gimpo |jeju |gimhae )?(?:airport|ICN|GMP|PUS|CJU).{0,22}\bto\b|to (?:my |the |our )?(?:hotel|accommodation)/i.test(text);
+    if (!outbound && !inbound) return false;
+    const leg = outbound ? "departure" : "arrival";
+    const cityId = region(text) || (code === "pus" ? "busan" : code === "cju" ? "jeju" : "") ||
+      (typeof ui !== "undefined" && ui.page !== "planner" && region(state.trip.hotel)) || city();
+    const patch = {};
+    if (code) patch.airport = code;
+    const area = Object.entries(areas[cityId]).find(([, v]) => v[2].test(text));
+    if (area && (!state.trip.hotel || !area[1][2].test(state.trip.hotel) ||
+        (outbound && /지금|경유|now at|currently at/i.test(text)))) patch.place = area[0];
+    else if (/숙소|호텔|hotel|accommodation/i.test(text) && state.trip.hotel) patch.place = "hotel";
+    if (/택시|taxi/i.test(text)) patch.mode = "taxi";
+    else if (cityId !== "jeju" && /철도|전철|지하철|train|rail/i.test(text)) patch.mode = "rail";
+    const time = text.match(/(오전|오후|아침|저녁|밤)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})분)?(?=\s*(?:에?\s*(?:도착|출발|인천발|김포발|비행기|항공편)))/) ||
+      text.match(/(?:비행기|항공편)(?:는|은|가|이)?\s*(오전|오후|아침|저녁|밤)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})분)?/);
+    if (time) {
+      let hour = Number(time[2]);
+      const minute = Number(time[3] || 0);
+      if (time[1] === "밤" && hour === 12) hour = 0;
+      else if (time[1] && hour <= 12) hour = hour % 12 + (/오후|저녁|밤/.test(time[1]) ? 12 : 0);
+      if ((time[1] || hour > 12) && hour < 24 && minute < 60) patch.clock = [hour, minute].map(n => String(n).padStart(2, "0")).join(":");
+    }
+    if (Object.keys(patch).length) save(leg, cityId, patch);
+    if (typeof plannerPreferences !== "undefined") plannerPreferences.city = cityId;
+    route("planner", { scope: "trip", journey: leg, city: cityId });
+    return true;
+  }
+  document.addEventListener("click", event => {
+    const button = event.target.closest?.("#planner-journey [data-journey]");
+    if (!button) return;
+    const { journey, choice } = button.dataset;
+    const panel = button.closest("#planner-journey");
+    const adjusting = !!button.closest("details");
+    if (journey === "leg") {
+      const query = params();
+      query.set("journey", choice);
+      history.replaceState(history.state, "", "#planner?" + query);
+    } else {
+      save(direction(), city(), { [journey]: choice });
+    }
+    panel.outerHTML = panelHtml();
+    const nextPanel = document.getElementById("planner-journey");
+    if (adjusting) nextPanel.querySelector("details").open = true;
+    const selected = nextPanel.querySelector('[data-journey="' + journey + '"][aria-pressed="true"]');
+    const focus = selected?.closest("details:not([open])") ?
+      nextPanel.querySelector(":scope > fieldset:not(:first-of-type) button, summary") : selected;
+    focus?.focus({ preventScroll: true });
+  });
+  return { panelHtml, handle };
+})();
+
+function plannerJourneyPanel() { return plannerJourney.panelHtml(); }
+function handlePlannerJourneyRequest(q) { return plannerJourney.handle(q); }
