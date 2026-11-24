@@ -286,6 +286,20 @@ ASK_TARGET = {
     "ja": "フライトの時刻はわかりました。ホテルから空港までの所要時間と、空港に着きたい時刻を教えていただければ、出発時刻を計算します。",
     "zh": "已了解您的航班时间。请告诉我从酒店到机场需要多长时间，以及您想几点到达机场，我来帮您算出发时间。",
 }
+# With the target and travel time stated, the leave time is plain arithmetic; the model got it wrong
+# (flight 18:00 - 60 min = 17:00, ignoring the 15:00 target), so the server states it.
+DEPART_RESULT = {
+    "ko": "공항 도착 목표 {target}, 이동 {minutes}분, 여유 {buffer}분이면 숙소에서 {leave}에 출발하면 돼요.",
+    "en": "To be at the airport by {target} with {minutes} min of travel and {buffer} min of buffer, leave at {leave}.",
+    "ja": "空港到着目標{target}、移動{minutes}分、余裕{buffer}分なら、{leave}にホテルを出発してください。",
+    "zh": "目标{target}到达机场，路程{minutes}分钟，预留{buffer}分钟的话，请在{leave}从酒店出发。",
+}
+ASK_ARRIVAL = {
+    "ko": "이동 시간은 알겠어요. 공항에 몇 시까지 도착하고 싶은지 알려 주시면 출발 시각을 계산해 드릴게요.",
+    "en": "Got your travel time. What time do you want to be at the airport? Then I can work out when to leave.",
+    "ja": "移動時間はわかりました。空港に何時までに着きたいか教えていただければ、出発時刻を計算します。",
+    "zh": "已了解路程时间。请告诉我您想几点前到达机场，我来帮您算出发时间。",
+}
 PM_WORDS = re.compile(r"(?:오후|저녁|밤|下午|晚上|傍晚|午後|夜)\s*$")
 CJK_HOURS = dict(zip("一二两三四五六七八九", (1, 2, 2, 3, 4, 5, 6, 7, 8, 9)))
 FLIGHT_WORDS = re.compile(r"flight|비행기|항공편|航班|フライト|飛行機|航空便", re.I)
@@ -539,20 +553,29 @@ class App(SimpleHTTPRequestHandler):
             values = {k: v for k, v in (result.get("values") or {}).items()
                       if k in keys and isinstance(v, (int, float, str))
                       and not copied_default(v, defaults.get(k), own) and not flight_time_as_target(k, v, own)}
+            message = str(result.get("message", ""))[:1200]
             depart = actions.get("form/depart", {})
-            if action in ("go/depart", "form/depart") and \
-                    {"target", "minutes", "buffer"} <= {field.get("key") for field in depart.get("fields", [])}:
+            query, lang = str(data.get("query") or ""), data.get("lang")
+            leave_question = bool(LEAVE_WORDS.search(query) and TRIP_END_WORDS.search(query))
+            if {"target", "minutes", "buffer"} <= {field.get("key") for field in depart.get("fields", [])} and \
+                    (action in ("go/depart", "form/depart") or leave_question):
                 # The departure calculator: the traveler's own travel time and no buffer they never asked for.
                 # Otherwise the form, or the page opened by go/depart, falls back to 75 and 30 minutes.
                 stated = stated_depart_values(own)
                 if "minutes" in stated:
                     target = (values.get("target") if action == "form/depart" else None) or stated_target(own)
+                    minutes, buffer = stated["minutes"], stated.get("buffer", 0)
                     action = "form/depart"
-                    values = {**({"target": target} if target else {}),
-                              "minutes": stated["minutes"], "buffer": stated.get("buffer", 0)}
+                    values = {**({"target": target} if target else {}), "minutes": minutes, "buffer": buffer}
+                    if leave_question and target:
+                        leave = (clock_minutes(target)[0] - minutes - buffer) % 1440
+                        message = DEPART_RESULT.get(lang, DEPART_RESULT["en"]).format(
+                            target=target, minutes=minutes, buffer=buffer, leave=f"{leave // 60:02d}:{leave % 60:02d}")
+                    elif leave_question:
+                        message = ASK_ARRIVAL.get(lang, ASK_ARRIVAL["en"])
                 elif "buffer" in stated and action == "form/depart":
                     values["buffer"] = stated["buffer"]
-            message = departure_time_reply(str(result.get("message", ""))[:1200], data)
+            message = departure_time_reply(message, data)
             self.reply(200, {"action": action if action in actions else None, "values": values,
                              "message": korean_question_reply(message, data.get("query"), data.get("lang"))})
         except (URLError, TimeoutError, ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError):

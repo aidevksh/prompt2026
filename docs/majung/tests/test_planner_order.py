@@ -302,6 +302,37 @@ class PlannerOrderApi(unittest.TestCase):
         body = ask("When should I leave for the airport?")  # Nothing stated: the page stays as chosen.
         self.assertEqual((body["action"], body["values"]), ("go/depart", {}))
 
+    def test_stated_numbers_give_the_computed_leave_time_not_the_models_arithmetic(self):
+        depart = {"id": "form/depart", "label": "Departure", "fields": [
+            {"key": "target", "type": "time", "value": "08:30"}, {"key": "minutes", "type": "number", "value": "75"},
+            {"key": "buffer", "type": "number", "value": "30"}]}
+
+        def ask(query, lang):
+            request = Request(self.base + "/api/intent", data=json.dumps({
+                "query": query, "lang": lang, "history": [], "context": {}, "catalog": [depart]}).encode(),
+                headers={"Content-Type": "application/json", "Origin": self.base})
+            with urlopen(request, timeout=20) as response:
+                return json.load(response)
+
+        # The model subtracted the travel time from the flight time (17時), with or without an action.
+        for reply in ({"action": None, "values": {}, "message": "17時にホテルを出発してください。"},
+                      {"action": "form/depart", "values": {"target": "15:00"}, "message": "17時に出発。"}):
+            FakeOllama.reply = reply
+            body = ask("フライトは18時に仁川から出発します。ホテルから空港まで60分かかり、15時までに空港に着きたいです。"
+                       "ホテルは何時に出ればいいですか？", "ja")
+            self.assertEqual(body["action"], "form/depart")
+            self.assertEqual(body["values"], {"target": "15:00", "minutes": 60, "buffer": 0})
+            self.assertEqual(body["message"], serve.DEPART_RESULT["ja"].format(target="15:00", minutes=60, buffer=0, leave="14:00"))
+        FakeOllama.reply = {"action": None, "values": {}, "message": "You should leave at 1:40 PM."}
+        body = ask("My flight is at 6pm, it takes 1 hour 20 minutes and I want a 30 minute buffer, at the airport by 3pm. "
+                   "When should I leave?", "en")
+        self.assertEqual(body["message"], serve.DEPART_RESULT["en"].format(target="15:00", minutes=80, buffer=30, leave="13:10"))
+        # Travel time without an arrival target: ask only for the target, never leave at flight minus travel.
+        FakeOllama.reply = {"action": None, "values": {}, "message": "下午5点从酒店出发。"}
+        body = ask("我的航班是晚上6点，去机场要60分钟。我几点从酒店出发？", "zh")
+        self.assertEqual((body["action"], body["values"], body["message"]),
+                         ("form/depart", {"minutes": 60, "buffer": 0}, serve.ASK_ARRIVAL["zh"]))
+
     def test_chat_reply_keeps_the_korean_question_in_its_own_paragraph(self):
         FakeOllama.reply = "Please ask staff on site about wheelchair access. 휠체어로 들어갈 수 있는 입구가 있나요?"
         request = Request(self.base + "/api/intent", data=json.dumps({
