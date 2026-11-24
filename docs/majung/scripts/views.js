@@ -8,8 +8,8 @@ function newRecordId() {
   const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
-const t = (ko, en) =>
-  state.lang === "ko" ? ko : (localePacks[state.lang]?.[en] ?? en);
+const t = (ko, en, language = state.lang) =>
+  language === "ko" ? ko : (localePacks[language]?.[en] ?? en);
 const pair = (a) => t(a[0], a[1]);
 const esc = (value) =>
   String(value ?? "").replace(

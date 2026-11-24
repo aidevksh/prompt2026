@@ -372,7 +372,7 @@ function composer(showRecommendations) {
   );
 }
 const destinationRoutes = {
-  home: ["home", "scan", "phrases", "showcard", "settings"],
+  home: ["home", "phrases", "showcard", "settings"],
   explore: [
     "explore",
     "place",
@@ -384,6 +384,7 @@ const destinationRoutes = {
     "community",
     "review",
   ],
+  images: ["images", "scan", "docent"],
   mytrip: [
     "mytrip",
     "trip",
@@ -402,6 +403,7 @@ function workspaceNav(destination) {
   const entries = [
     ["home", t("대화", "Conversation"), "chat"],
     ["explore", t("탐색", "Explore"), "compass"],
+    ["images", pair(pages.images), pages.images[2]],
     ["mytrip", pair(pages.mytrip), "case"],
   ];
   return (
@@ -434,10 +436,13 @@ function drawWorkspace(focus, activeCommand) {
   const showInspector = studio.inspector && !tripPage;
   const label = t("대화", "Conversation"),
     myTrip = pair(pages.mytrip);
-  const destination =
+  const receiptReview = ui.page === "expense" && !ui.edit && !!ui.receipt?.receipt;
+  const destination = ui.menuOrder || receiptReview ? "images" : (
     Object.keys(destinationRoutes).find((key) =>
       destinationRoutes[key].includes(ui.page),
-    ) || "home";
+    ) || "home"
+  );
+  const parent = ui.menuOrder || receiptReview ? "scan" : destination;
   const previous = shell.querySelector(".ma-scroll");
   if (previous)
     studio.scrollPositions.set(previous.dataset.route, previous.scrollTop);
@@ -462,8 +467,8 @@ function drawWorkspace(focus, activeCommand) {
       (destination === ui.page
         ? ""
         : button(
-            "go/" + destination,
-            destination === "home" ? label : pair(pages[destination]),
+            ui.menuOrder ? "scan/menu" : receiptReview ? "scan/receipt" : "go/" + parent,
+            receiptReview ? t("영수증", "Receipt") : parent === "home" ? label : pair(pages[parent]),
             "ma-back",
             "back",
           )) +

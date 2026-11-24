@@ -1,0 +1,125 @@
+.ma-photo-language {
+  display: grid;
+  gap: .35rem;
+  max-inline-size: 25rem;
+  margin-block: 0 1rem;
+}
+.ma-photo-language select { min-block-size: 48px; }
+.ma-menu-actions { gap: .5rem; }
+.ma-menu-actions button { min-block-size: 48px; }
+.ma-menu-note { color: var(--muted); margin-block: .5rem 1rem; }
+.ma-menu-feedback {
+  margin-block: 1rem;
+  padding: .75rem 1rem;
+  border-inline-start: 3px solid var(--teal);
+  background: var(--wash);
+  overflow-wrap: anywhere;
+}
+.ma-menu-feedback p { margin-block: 0 .5rem; }
+.ma-menu-feedback .actions { margin-block-start: .5rem; }
+.ma-menu-feedback button { min-block-size: 44px; }
+.ma-menu-original { padding-inline: 1rem; }
+.ma-menu-original summary, .ma-receipt-check summary {
+  min-block-size: 44px;
+  align-content: center;
+  cursor: pointer;
+}
+.ma-menu-original p { margin-block: 0 .5rem; overflow-wrap: anywhere; }
+.ma-menu-results { margin-block: 1.25rem; }
+.ma-menu-results ul {
+  list-style: none;
+  margin: .65rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: .5rem;
+}
+.ma-menu-item {
+  inline-size: 100%;
+  min-block-size: 64px;
+  justify-content: space-between;
+  padding: .75rem 1rem;
+  gap: .75rem;
+  text-align: start;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.ma-menu-item:active { background: var(--wash); }
+.ma-menu-item-name { min-inline-size: 0; }
+.ma-menu-item-name b {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ma-menu-item-name b { font-size: 1.05rem; }
+.ma-menu-item-price {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  max-inline-size: 50%;
+  gap: .35rem;
+  color: var(--teal);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.ma-menu-item-price svg { flex: none; }
+.ma-menu-item-price bdi { overflow-wrap: anywhere; }
+.ma-menu-order h2 {
+  font-size: clamp(2rem, 6vw, 4.5rem);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.22;
+}
+.ma-docent-result {
+  margin-block-start: 1.4rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+.ma-docent-result h3 { margin: 0; }
+.ma-docent-explanation {
+  max-inline-size: 64ch;
+  font-size: 1.05rem;
+  line-height: 1.65;
+  white-space: pre-line;
+}
+.ma-docent-result details { margin-block-start: 1rem; }
+.ma-docent-result summary { min-block-size: 44px; align-content: center; cursor: pointer; }
+.ma-docent-result blockquote { margin: 0; color: var(--muted); white-space: pre-line; }
+.ma-menu-actions [aria-disabled="true"] { opacity: .6; cursor: wait; }
+
+.ma-receipt-group, .ma-receipt-check, .ma-order-draft {
+  min-inline-size: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: .85rem;
+  margin: 0 0 .5rem;
+}
+.ma-receipt-group legend { padding-inline: .3rem; font-weight: 700; }
+.ma-receipt-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: .5rem;
+  align-items: end;
+  padding-block: .65rem;
+  margin-block-end: .5rem;
+  border-block-end: 1px solid var(--line);
+}
+.ma-receipt-row > label, .ma-receipt-row input, .ma-receipt-row select { min-inline-size: 0; }
+.ma-receipt-row button, .ma-receipt-group button, .ma-order-draft button { min-block-size: 44px; }
+.ma-receipt-check {
+  grid-column: 1 / -1;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+.ma-receipt-summary { display: grid; gap: .2rem; margin-block: 0 .25rem; }
+.ma-receipt-check h3, .ma-order-draft h3 { margin-block: 0 .45rem; }
+.ma-receipt-check ul, .ma-order-draft ul { padding-inline-start: 1.25rem; }
+.ma-receipt-check li + li { margin-block-start: .45rem; }
+.ma-receipt-check small { display: block; }
+.ma-receipt-photo summary { min-block-size: 44px; align-content: center; cursor: pointer; }
+.ma-receipt-photo img { display: block; max-inline-size: 100%; max-block-size: 32rem; }
+.ma-order-draft { margin-block: 1rem 0; overflow-wrap: anywhere; }
+.ma-order-quantity { display: grid; gap: .25rem; max-inline-size: 9rem; margin-block: .75rem; }
+.ma-order-quantity input { min-block-size: 44px; inline-size: 100%; }
+.ma-order-draft li button { margin-inline-start: .45rem; }

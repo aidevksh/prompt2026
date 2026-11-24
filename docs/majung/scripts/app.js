@@ -46,7 +46,6 @@ const ui = {
   query: "",
   age: "",
   country: "",
-  photo: "",
   receipt: null,
   phrase: 0,
   customPhrase: "",
@@ -57,7 +56,10 @@ let messageTimer,
   confirmTask,
   returnFocus,
   modelReady = false,
-  nativeOCR = false;
+  nativeOCR = false,
+  menuProvider = "ollama",
+  docentProvider = "",
+  receiptAvailable = false;
 const shell = document.getElementById("shell"),
   layer = document.getElementById("layer");
 function notify(s) {
@@ -110,7 +112,12 @@ function readRoute() {
   ui.page = Object.hasOwn(pages, raw) ? raw : "home";
   if (ui.page === "planner") enterPlanner(params);
   else leavePlanner();
+  ui.menuOrder = ui.page === "showcard" && params.get("from") === "menu" && params.get("order") === "1";
+  ui.menuTranslationLang = "";
   ui.edit = params.get("id") || "";
+  ui.receipt = ui.page === "expense" && (ui.edit || params.get("source") === "receipt")
+    ? getReceiptDraft(ui.edit) || null : null;
+  ui.receiptDetails = false;
   ui.place = Object.hasOwn(places, params.get("place"))
     ? params.get("place")
     : "";
@@ -118,8 +125,7 @@ function readRoute() {
   ui.entryDay =
     ui.page === "entry" && /^\d{4}-\d{2}-\d{2}$/.test(visitDay) ? visitDay : "";
   if (ui.page === "place" && !ui.place) ui.place = "palace";
-  if (ui.page === "scan" && ["menu", "receipt"].includes(params.get("mode")))
-    ui.scan = params.get("mode");
+  if (ui.page === "scan") ui.scan = params.get("mode") === "receipt" ? "receipt" : "menu";
   if (ui.page === "showcard") {
     ui.phrase = Math.min(
       expressions.length - 1,
@@ -131,13 +137,15 @@ function readRoute() {
     if (menu?.original && (order || menu.kind === "menu")) {
       ui.menuText = menu.original;
       ui.menuTranslation = menu.translation || "";
-      ui.customPhrase = order ? menu.original + " 하나 주세요." : menu.original;
+      ui.menuTranslationLang = languageCodes.includes(menu.language) ? menu.language : "";
+      ui.customPhrase = order ? menuOrderPhrase(menu) : menu.original;
     }
   }
-  if (ui.page !== "scan" && ui.photo) {
-    URL.revokeObjectURL(ui.photo);
-    ui.photo = "";
+  if (!(ui.page === "scan" && ui.scan === "menu") && !ui.menuOrder) {
+    clearMenuPhoto();
   }
+  if (ui.page !== "docent") clearDocentPhoto();
+  if (ui.page !== "scan" || ui.scan !== "receipt") clearReceiptScan();
   render(true);
   if (ui.page === "trip" && params.get("focus") === "hotel")
     shell.querySelector('form[data-form="trip"] [name="hotel"]')?.focus();
@@ -207,6 +215,68 @@ function success(key, msg) {
 }
 function dispatch(id, onComplete) {
   const [action, key, sub] = id.split("/");
+  if (["menu-cancel", "receipt-cancel", "docent-cancel"].includes(action)) {
+    cancelPhotoAnalysis(action.split("-")[0]);
+    return;
+  }
+  if (action === "menu-camera" || action === "menu-file") {
+    if (!menuScan.pending) document.getElementById(action)?.click();
+    return;
+  }
+  if (action === "menu-retry") {
+    readMenuPhoto();
+    return;
+  }
+  if (action === "menu-item") {
+    selectMenuItem(Number(key));
+    return;
+  }
+  if (action === "record-order") {
+    recordOrderItem();
+    return;
+  }
+  if (action === "remove-order") {
+    state.orderItems = state.orderItems.filter((row) => row.id !== key);
+    persist();
+    render();
+    return;
+  }
+  if (action === "clear-order") {
+    confirmChange(
+      t("이번 주문 기록을 비울까요?", "Clear the current order?"),
+      t("저장된 영수증의 주문 기록은 그대로 유지돼요.", "Orders on saved receipts are kept."),
+      () => {
+        state.orderItems = [];
+        persist();
+        render();
+      },
+    );
+    return;
+  }
+  if (action === "receipt-camera" || action === "receipt-file") {
+    if (!receiptScan.pending) document.getElementById(action)?.click();
+    return;
+  }
+  if (action === "receipt-retry") {
+    readReceiptPhoto();
+    return;
+  }
+  if (action === "receipt-add" || action === "receipt-remove") {
+    updateReceiptRows(action, key, Number(sub));
+    return;
+  }
+  if (action === "docent-camera" || action === "docent-file") {
+    if (!docentScan.pending) document.getElementById(action)?.click();
+    return;
+  }
+  if (action === "docent-retry") {
+    readDocentPhoto();
+    return;
+  }
+  if (action === "docent-listen") {
+    playDocentAudio();
+    return;
+  }
   if (action === "hotel") {
     route("trip", { focus: "hotel" });
     return;
@@ -215,7 +285,11 @@ function dispatch(id, onComplete) {
     ui.menuText = "비빔밥";
     ui.menuTranslation = t("비빔밥", "Mixed rice bowl");
     render();
-    shell.querySelector('form[data-form="menu"] [name="original"]')?.focus();
+    const original = shell.querySelector('form[data-form="menu"] [name="original"]');
+    if (original) {
+      original.closest("details").open = true;
+      original.focus();
+    }
     return;
   }
   if (action === "go") {
@@ -224,18 +298,20 @@ function dispatch(id, onComplete) {
     route(key);
     return;
   }
-  if (action === "readimage") {
-    readImage();
-    return;
-  }
   if (action === "back") {
+    if (ui.page === "expense" && ui.receipt?.receipt && !ui.edit) {
+      route("scan", { mode: "receipt" });
+      return;
+    }
     route(
       {
         entry: "plan",
         expense: "wallet",
         place: "explore",
         review: "community",
-        showcard: "phrases",
+        scan: "images",
+        docent: "images",
+        showcard: ui.menuOrder ? "scan" : "phrases",
       }[ui.page] || "home",
     );
     return;
@@ -418,6 +494,7 @@ function dispatch(id, onComplete) {
     return;
   }
   if (action === "speak") {
+    if (ui.menuOrder && ui.customPhrase && !updateOrderQuantity(true)) return;
     if (!window.speechSynthesis) {
       notify(
         t(
@@ -427,11 +504,14 @@ function dispatch(id, onComplete) {
       );
       return;
     }
-    const u = new SpeechSynthesisUtterance(
-      ui.customPhrase || expressions[ui.phrase][2],
-    );
+    const phrase = ui.customPhrase ? koreanOrderSpeech(ui.customPhrase) : expressions[ui.phrase][2];
+    const u = new SpeechSynthesisUtterance(phrase);
     u.lang = "ko-KR";
     u.rate = 0.88;
+    const koreanVoice = speechSynthesis.getVoices().find((voice) =>
+      /^ko(?:-|_|$)/i.test(voice.lang),
+    );
+    if (koreanVoice) u.voice = koreanVoice;
     u.onerror = () =>
       notify(
         t("한국어 음성을 확인하세요.", "Check Korean voice availability."),
@@ -449,13 +529,30 @@ function dispatch(id, onComplete) {
     return;
   }
   if (action === "receipt") {
-    ui.receipt = {
-      name: t("국수 2개", "Two noodle bowls"),
-      original: "국수 2개",
-      cost: 18000,
-      item: "",
-    };
-    route("expense", { source: "sample" });
+    if (key === "discard") {
+      const id = ui.page === "expense" ? ui.edit : "";
+      if (!getReceiptDraft(id)) return;
+      confirmChange(
+        t("영수증 초안을 삭제할까요?", "Discard this receipt draft?"),
+        t("초안에 입력한 내용이 지워져요.", "The draft and its changes will be cleared."),
+        () => {
+          setReceiptDraft(null, id);
+          if (!id) clearReceiptPreview();
+          readRoute();
+        },
+      );
+      return;
+    }
+    if (getReceiptDraft()) {
+      route("expense", { source: "receipt" });
+      return;
+    }
+    if (key === "resume") return;
+    startReceiptReview(key === "sample" ? {
+      merchant: t("예시 식당", "Sample restaurant"),
+      items: [{ name: "국수", quantity: 2, unitPrice: 9000, amount: 18000 }],
+      total: 18000,
+    } : {});
     return;
   }
   if (action === "apply") {
@@ -508,6 +605,7 @@ function dispatch(id, onComplete) {
         .join(" · "),
       () => {
         state[collection] = state[collection].filter((r) => r.id !== sub);
+        if (key === "expense") setReceiptDraft(null, sub);
         if (key === "item")
           state.expenses.forEach((e) => {
             if (e.item === sub) e.item = "";
@@ -648,11 +746,40 @@ function submitForm(f) {
     return;
   }
   if (kind === "expense") {
+    const detailed = f.querySelector("[data-receipt-check]") && ui.receipt?.receipt;
+    const expense = detailed ? reviewedExpense(f) : { ...d, name: d.name.trim(), cost: Number(d.cost) };
+    if (!expense.name) {
+      f.elements.namedItem("name").focus();
+      notify(t("가게명이나 품목을 입력하세요.", "Enter the merchant or item name."));
+      return;
+    }
+    const save = () => {
+      if (detailed) {
+        const previous = state.expenses;
+        const old = getItem(previous, editId);
+        state.expenses = old
+          ? previous.map((row) => row === old ? { ...row, ...expense } : row)
+          : [...previous, { id: newRecordId(), ...expense }];
+        if (!persist()) {
+          state.expenses = previous;
+          return;
+        }
+        setReceiptDraft(null, editId);
+        if (!editId) clearReceiptPreview();
+        ui.receipt = null;
+        route("wallet");
+        notify(t("저장했어요.", "Saved."));
+        return;
+      }
+      upsert("expenses", expense);
+      ui.receipt = null;
+      finish("wallet");
+    };
     if (
-      !ui.edit &&
+      !editId &&
       state.expenses.some(
-        (e) =>
-          e.name === d.name && e.cost === Number(d.cost) && e.item === d.item,
+        (e) => e.name === expense.name && e.cost === expense.cost && e.item === expense.item &&
+          (!e.receipt?.date || !expense.receipt?.date || e.receipt.date === expense.receipt.date),
       )
     ) {
       confirmChange(
@@ -661,17 +788,11 @@ function submitForm(f) {
           "별도 결제라면 한 건 더 저장하세요.",
           "Confirm only if this is a separate payment.",
         ),
-        () => {
-          upsert("expenses", { ...d, cost: Number(d.cost) });
-          ui.receipt = null;
-          finish("wallet");
-        },
+        save,
       );
       return;
     }
-    upsert("expenses", { ...d, cost: Number(d.cost) });
-    ui.receipt = null;
-    finish("wallet");
+    save();
     return;
   }
   if (kind === "review") {
@@ -680,11 +801,11 @@ function submitForm(f) {
     return;
   }
   if (kind === "menu") {
-    state.lastMenu = { original: d.original, translation: d.translation };
+    state.lastMenu = { original: d.original, translation: d.translation, language: menuLanguage(), quantity: 1 };
     persist();
     ui.menuText = d.original;
     ui.menuTranslation = d.translation;
-    route("showcard", { n: 1, order: 1 });
+    route("showcard", { n: 1, order: 1, from: "menu" });
     return;
   }
   if (kind === "depart") {
@@ -721,15 +842,6 @@ document.addEventListener("change", (e) => {
     applyTheme();
     persist();
   }
-  if (e.target.id === "photo" && e.target.files[0]) {
-    if (ui.photo) URL.revokeObjectURL(ui.photo);
-    ui.photo = URL.createObjectURL(e.target.files[0]);
-    if (ui.scan === "menu") {
-      ui.menuText = "";
-      ui.menuTranslation = "";
-    }
-    render();
-  }
 });
 window.addEventListener("hashchange", readRoute);
 window.addEventListener("DOMContentLoaded", () =>
@@ -737,6 +849,7 @@ window.addEventListener("DOMContentLoaded", () =>
     .catch(() => {
       state.lang = "en";
     })
+    .then(() => Promise.allSettled([loadLanguage(menuLanguage()), loadLanguage(docentLanguage())]))
     .then(() => {
       if (itineraryDemo && !turns().length) {
         turn("user", "text", { text: t("오늘 뭐 해?", "What's on today?") });

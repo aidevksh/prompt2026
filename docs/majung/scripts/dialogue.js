@@ -177,7 +177,7 @@ function placeCards(row) {
       return `
         <article class="ma-result ${layout}">
           <button type="button" class="ma-place-main" data-action="place/${esc(id)}">
-            <img class="ma-place-photo" src="photos/${esc(id)}.webp" alt="" decoding="async">
+            <img class="ma-place-photo" src="assets/photos/${esc(id)}.webp" alt="" decoding="async">
             <span class="ma-place-copy">
               <b class="ma-place-name">${esc(name)}</b>
               <small class="ma-place-facts">
@@ -1456,74 +1456,5 @@ document.addEventListener("click", (e) => {
     dispatch("apply/" + place, () =>
       completeTurn(key, { name: pair(places[place][0]) }),
     );
-  }
-});
-
-document.addEventListener("change", async (e) => {
-  const fromScan = e.target.id === "photo" && ui.page === "scan";
-  const mode = fromScan ? ui.scan : e.target.dataset.chatPhoto,
-    file = e.target.files?.[0];
-  if (!mode || !file || studio.busy) return;
-  closeDialog(false);
-  if (!modelReady && !nativeOCR) {
-    if (fromScan) return;
-    ui.scan = mode;
-    if (ui.photo) URL.revokeObjectURL(ui.photo);
-    ui.photo = URL.createObjectURL(file);
-    if (mode === "menu") {
-      ui.menuText = "";
-      ui.menuTranslation = "";
-    }
-    route("scan");
-    return;
-  }
-  voiceBeforeTurn();
-  const title =
-    mode === "menu"
-      ? t("메뉴판 읽기", "Read a menu")
-      : t("영수증 읽기", "Read a receipt");
-  turn("user", "text", { text: title + " · " + file.name });
-  studio.busy = true;
-  studio.follow = true;
-  persist();
-  if (ui.page === "home") render();
-  else historyToHome();
-  try {
-    const r = await extractPhoto(file, mode);
-    if (mode === "menu")
-      turn("assistant", "menu", {
-        original: r.original,
-        translation: r.translation,
-      });
-    else {
-      const receipt = {
-        name: (r.translation || r.original).split("\n")[0].slice(0, 100),
-        original: r.original.slice(0, 120),
-        cost: Number.isFinite(r.amount) ? r.amount : "",
-        item: "",
-      };
-      turn("assistant", "form", formReply("expense", receipt));
-    }
-  } catch {
-    turn("assistant", "action", {
-      ...localPage("scan"),
-      text:
-        file.size > 4000000
-          ? t("4MB 이하 사진을 선택하세요.", "Choose a photo under 4 MB.")
-          : t(
-              "사진을 읽지 못했어요. 직접 입력하거나 이미지 지원 모델을 확인하세요.",
-              "Could not read the image. Enter details or check the vision model.",
-            ),
-    });
-  } finally {
-    studio.busy = false;
-    studio.follow = true;
-    persist();
-    if (ui.page === "home") render();
-    document.getElementById("chat-status").textContent = t(
-      "마중의 답장이 도착했어요.",
-      "Majung replied.",
-    );
-    voiceAfterTurn();
   }
 });
