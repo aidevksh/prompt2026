@@ -64,6 +64,23 @@ test("광안리 예약이 있는 날에는 제주 관람을 끼워 넣지 않아
   }
 });
 
+test("직접 적은 부산박물관 예약이 있는 날에는 제주 관람을 넣지 않아요", () => {
+  const booking = { date, place: "", time: "17:00", locked: true };
+  const order = ["jejuMuseum", "jejuFolklore"];
+  for (const name of ["부산박물관", "Busan Museum", "釜山博物館", "釜山博物馆"]) {
+    const anchors = [Object.freeze({ ...booking, name })];
+    const jeju = preview("jeju", "13:00", { anchors, order });
+    assert.equal(jeju.stops.length, 0, name);
+    assert.match(jeju.reason, /도시 간 이동/);
+    assert.ok(preview("busan", "13:00", { anchors }).stops.length);
+  }
+  for (const name of ["박물관", "부산박물관 근처 식사"]) {
+    assert.ok(preview("jeju", "13:00", { anchors: [{ ...booking, name }], order }).stops.length);
+  }
+  const knownJeju = { ...booking, place: "jejuMok", name: "부산박물관" };
+  assert.ok(preview("jeju", "13:00", { anchors: [knownJeju], order }).stops.length);
+});
+
 test("당일 입국·귀국이면 공항 카드에서 바꾼 두 시각 사이에만 방문해요", () => {
   for (const city of ["seoul", "busan", "jeju"]) {
     const legs = { arrival: { clock: "08:00" }, departure: { clock: "19:00" } };

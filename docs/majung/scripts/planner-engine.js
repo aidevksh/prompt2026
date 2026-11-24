@@ -56,6 +56,17 @@ const plannerBookingNames = {
   jejuMok: ["済州牧官衙", "济州牧官衙"],
 };
 
+const plannerPlaceIds = [...Object.keys(plannerVisits), ...Object.keys(plannerRegional)];
+function plannerBookedPlace(row) {
+  if (row.place || !row.name) return row.place;
+  const typed = row.name.trim().toLowerCase();
+  return plannerPlaceIds.find(id => {
+    const names = plannerPlaceNames(id);
+    const labels = [...names, pair(names), ...(plannerBookingNames[id] || [])];
+    return labels.some(label => label.toLowerCase() === typed);
+  });
+}
+
 function plannerHours(id, date) {
   if (plannerRegional[id]) {
     // Regular hours; holiday substitutions and same-day notices still need a venue check.
@@ -208,7 +219,7 @@ function plannerDay(date, input, city) {
   const arrivedHere = today && localArrival !== null && clock !== null && localArrival <= clock;
   day.note = notes.join(" · ");
   for (const anchor of input.anchors.filter((row) => row.date === date)) {
-    const point = plannerLocation(anchor.place, anchor.name, city);
+    const point = plannerLocation(plannerBookedPlace(anchor), anchor.name, city);
     const start = plannerMinutes(anchor.time);
     const explicitEnd = plannerMinutes(anchor.end);
     if (point && point.city !== city) {
@@ -272,14 +283,7 @@ function planPreview(input) {
   const days = dates.map((date) => plannerDay(date, input, city));
   const itineraryDates = input.itineraryDates || dates;
   const booked = input.anchors.filter(row => itineraryDates.includes(row.date));
-  const used = new Set(booked.map(row => row.place));
-  const typedNames = new Set(booked.filter(row => !row.place && row.name?.trim())
-    .map(row => row.name.trim().toLowerCase()));
-  for (const [id] of visits) {
-    const names = plannerPlaceNames(id);
-    const labels = [...names, pair(names), ...(plannerBookingNames[id] || [])];
-    if (labels.some(name => typedNames.has(name.toLowerCase()))) used.add(id);
-  }
+  const used = new Set(booked.map(plannerBookedPlace));
   const order = [...new Set(input.order || [])].filter((id) => visits.some(([known]) => known === id));
   const localRain = conditions.city ? conditions.city === city :
     city === "seoul" || conditions.sample || conditions.rainSource === "reported";
