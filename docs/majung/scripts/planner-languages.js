@@ -152,6 +152,18 @@ function plannerLanguageJourney(s) {
   return airport + (clock ? "에 " + clock + " 도착, " : "에서 ") + destination + "로" + mode + " 가는 방법";
 }
 
+// "韓服の返却まであと90分、写真を撮れる所は？" / "还有一个半小时要还韩服，哪里能拍照" → the Korean hanbok question.
+function plannerLanguageHanbok(s) {
+  if (!/韓服|ハンボク|[韩韓]服|\bhanbok\b/i.test(s) || !/返却|返す|返し|[还還][^\d]{0,4}|[归歸][还還]|\breturn/i.test(s) ||
+      !/写真|撮|拍照|拍|\bphotos?\b|\bpictures?\b/i.test(s)) return null;
+  const half = s.match(/(\d{1,2})\s*(?:時間|个?小[时時]|個小[时時])\s*半|(\d{1,2})\s*个?半\s*小[时時]|(\d{1,2})\s*(?:and a half|½)\s*hours?/i);
+  const m = s.match(/(\d{1,3})\s*(?:分|分钟|分鐘|\s*min(?:ute)?s?\b)|(\d{1,2}(?:\.\d)?)\s*(?:時間|小时|小時|个小时|個小時|\s*hours?\b)|(?:一个?半|一個半)\s*小[时時]|一時間半|an hour and a half/i);
+  if (!half && !m) return null;
+  const minutes = half ? Number(half[1] || half[2] || half[3]) * 60 + 30 :
+    m[1] ? Number(m[1]) : m[2] ? Math.round(Number(m[2]) * 60) : 90;
+  return "한복 반납까지 " + minutes + "분 남았는데 사진 찍고 올 곳 있어?";
+}
+
 function plannerLanguageCanonical(q) {
   const s = plannerLanguageNormalize(q);
   if (!s || /[가-힣]/.test(s)) return null;
@@ -168,6 +180,8 @@ function plannerLanguageCanonical(q) {
   if (rain && afternoonOnly) return "비 와. 오후만 바꿔줘";
   if (rain && replan) return "오늘 비 와서 다시 짜줘";
 
+  const hanbok = plannerLanguageHanbok(s);
+  if (hanbok) return hanbok;
   const trip = plannerLanguageTrip(s);
   if (trip) return trip;
   // English transfer requests already reach the native handler with airport names intact.
