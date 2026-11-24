@@ -97,20 +97,23 @@ function spokenMinutes(q, noun) {
     : Number(result[3]);
 }
 
-function spokenAirport(q) {
+function spokenAirport(q, requireTarget = false) {
   if (
     !/공항|\bairport\b/i.test(q) ||
     !/(몇\s*시|언제|도착|계산|target|\bwhen\b|arriv)/i.test(q)
   )
     return null;
   const arrival = q.match(
-    /([^,.;!?]*?(?:까지|목표|by))\s*(?:공항에?\s*)?(?:도착|arriv)|(?:공항\s*도착|arrival(?:\s+target)?)([^,.;!?]*)|공항(?:에|엔|까지)?\s+([^,.;!?]*?(?:까지|목표))/i,
+    /([^,.;!?]*?(?:까지|목표|by))\s*(?:공항에?\s*)?(?:도착|arriv)|(?:공항\s*도착|arrival(?:\s+target)?|airport\s+by\b)([^,.;!?]*)|공항(?:에|엔|까지)?\s+([^,.;!?]*?(?:까지|목표))/i,
   );
-  const target =
-    (arrival && requestedTime(arrival[1] || arrival[2] || arrival[3])) ||
-    state.departTarget;
-  const minutes = spokenMinutes(q, "travel") ?? state.travelMinutes;
-  const buffer = spokenMinutes(q, "buffer") ?? state.extraMinutes;
+  const phrase = arrival && (arrival[1] || arrival[2] || arrival[3]);
+  const clock = phrase?.match(/\b\d{1,2}:\d{2}\b|(?:오전|오후)?\s*\d{1,2}\s*시(?!간)(?:\s*(?:\d{1,2}\s*분|반))?|\b\d{1,2}\s*(?:am|pm)\b/i);
+  const target = clock && requestedTime(clock[0]);
+  if (requireTarget && !target) return null;
+  const travel = spokenMinutes(q, "travel"), extra = spokenMinutes(q, "buffer");
+  if (!target && travel === undefined && extra === undefined) return airportReply();
+  const minutes = travel ?? state.travelMinutes;
+  const buffer = extra ?? state.extraMinutes;
   if (minutes < 1 || minutes > 900 || buffer < 0 || buffer > 300) {
     return {
       kind: "text",
@@ -120,8 +123,8 @@ function spokenAirport(q) {
       ),
     };
   }
-  if (/(저장|기억|설정|save|remember)/i.test(q))
-    return formReply("depart", { target, minutes, buffer });
+  if (!target || /(저장|기억|설정|save|remember)/i.test(q))
+    return formReply("depart", { target: target || state.departTarget, minutes, buffer });
   const [h, m] = target.split(":").map(Number);
   const total = h * 60 + m - minutes - buffer;
   const departure =
@@ -129,9 +132,7 @@ function spokenAirport(q) {
     asClock((total + 1440) % 1440);
   return actionReply(
     "go/depart",
-    t("숙소에서 ", "Leave your hotel at ") +
-      departure +
-      t("에 출발하세요.", ".") +
+    t("출발 시각 계산", "Calculate departure") + " · " + departure +
       "\n" +
       t("공항 도착 목표 ", "Target airport arrival ") +
       target +
