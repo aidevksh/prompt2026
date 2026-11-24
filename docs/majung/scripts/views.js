@@ -213,7 +213,10 @@ function external(id, url, label) {
   );
 }
 function plan() {
-  return plannerEntry("trip") + panel(
+  const transfers = '<nav class="planner-transfers" aria-label="' + esc(t("공항 이동 계획", "Airport transfer plan")) + '">' +
+    '<a class="chip" href="#planner?scope=trip&amp;journey=arrival">' + esc(t("입국 · 숙소로", "Arrival · to accommodation")) + '</a>' +
+    '<a class="chip" href="#planner?scope=trip&amp;journey=departure">' + esc(t("귀국 · 공항으로", "Departure · to airport")) + '</a></nav>';
+  return plannerEntry("trip") + transfers + panel(
     t("방문 순서", "Your stops"),
     '<div class="actions">' +
       button("new/entry", t("일정 추가", "Add a stop"), "primary", "plus") +
