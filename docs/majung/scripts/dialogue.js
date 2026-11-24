@@ -265,6 +265,10 @@ function renderReply(row) {
     );
   const msg = row.text ? replyParagraphs(row.text) : "";
   switch (row.kind) {
+    case "airport-targets":
+      return msg + '<div class="actions airport-targets">' + row.targets.map(target =>
+        '<a class="chip" href="#depart?' + esc(new URLSearchParams({ id: row.id, target }).toString()) +
+        '">' + esc(target) + '</a>').join("") + '</div>';
     case "airport-departure":
       return msg + '<div class="actions">' + plannerTransferLink("departure") +
         button("go/depart", t("출발 시각 계산", "Calculate departure"), "chip") + '</div>';

@@ -103,23 +103,42 @@ function spokenMinutes(q, noun) {
     : Number(result[3]);
 }
 
-function spokenAirportInputs(q) {
-  if (/空港|[机機][场場]/.test(q)) {
-    const words = q.normalize("NFKC").replace(/\s+/g, "");
-    const goal = words.match(/(午前|午後)?(\d{1,2})(?::(\d{2})|時(?:(\d{1,2})分)?)(?:まで)?に(?:金浦|仁川)?空港(?:へ|に)(?:着きたい|到着したい)/) ||
-      words.match(/(?:我)?(?:想|希望|需要)(?:明天|今天)?(?:在)?(上午|下午)?(\d{1,2})(?::(\d{2})|[点點](?:(\d{1,2})分)?)(?:前)?(?:到[达達]?|抵[达達])(?:金浦|仁川)?[机機][场場]/);
-    const trip = words.match(/(?:ホテル|宿泊先)から(?:(?:金浦|仁川)?空港まで|そこまで)?(?:は|約)?(\d+)分/) ||
-      words.match(/(?:从|從)酒店(?:到(?:金浦|仁川)?[机機][场場]|[过過]去)(?:需要|要|约|約)?(\d+)分/);
-    if (!goal || !trip || plannerTicketClockUnclear(words.slice(0, goal.index), words.slice(goal.index + goal[0].length))) return null;
-    const [, period, hourText, clockMinute, spokenMinute] = goal;
+// Read alternatives attached to the arrival goal. A train or flight can have its own times.
+function airportArrivalTargets(words) {
+  const clock = /(?:午前|午後|上午|下午)?\d{1,2}(?::\d{2}|[時点點](?:\d{1,2}分)?)/;
+  const options = '(' + clock.source + '(?:(?:か|または|或(?:者)?|[还還]是)' + clock.source + ')*)';
+  const goal = words.match(new RegExp(options + '(?:まで)?に(?:金浦|仁川)?空港(?:へ|に)(?:着きたい|到着したい)')) ||
+    words.match(new RegExp('(?:我)?(?:想|希望|需要)(?:明天|今天)?(?:在)?' + options + '(?:前)?(?:到[达達]?|抵[达達])(?:金浦|仁川)?[机機][场場]'));
+  if (!goal) return null;
+  const after = words.slice(goal.index + goal[0].length);
+  if (plannerTicketClockUnclear(words.slice(0, goal.index), after)) return null;
+  const times = goal[1].match(new RegExp(clock, 'g'));
+  const next = after.match(new RegExp('^(?:です)?(?:が|けど|けれども)?[、,。]?(?:それとも|または)?(' + clock.source + ')(?:にするか|にしようか|も検討)')) ||
+    after.match(new RegExp('^[,、。]?(?:但|但是|不过|不過)?(?:也|[还還])?(?:在)?考[虑慮](' + clock.source + ')(?=[,、。!?！？]|$)'));
+  if (next) times.push(next[1]);
+  const targets = [];
+  for (const time of times) {
+    const [, period, hourText, clockMinute, spokenMinute] = time.match(/^(午前|午後|上午|下午)?(\d{1,2})(?::(\d{2})|[時点點](?:(\d{1,2})分)?)$/);
     let hour = Number(hourText);
     const minute = Number(clockMinute ?? spokenMinute ?? 0);
     if (minute > 59 || hour > 23 || (period ? hour < 1 || hour > 12 : !clockMinute && hour >= 1 && hour <= 12)) return null;
     if (period) hour = hour % 12 + (/午後|下午/.test(period) ? 12 : 0);
+    targets.push(asClock(hour * 60 + minute));
+  }
+  return [...new Set(targets)];
+}
+
+function spokenAirportInputs(q) {
+  if (/空港|[机機][场場]/.test(q)) {
+    const words = q.normalize("NFKC").replace(/\s+/g, "");
+    const targets = airportArrivalTargets(words);
+    const trip = words.match(/(?:ホテル|宿泊先)から(?:(?:金浦|仁川)?空港まで|そこまで)?(?:は|約)?(\d+)分/) ||
+      words.match(/(?:从|從)酒店(?:到(?:金浦|仁川)?[机機][场場]|[过過]去)(?:需要|要|约|約)?(\d+)分/);
+    if (!targets || !trip) return null;
     const buffer = words.match(/(?:余裕(?:時間)?[はを]?|[预預]留)(\d+)分/);
     const noBuffer = /余裕(?:時間)?(?:は)?(?:なし|不要)|(?:不用|无需|無需)[预預]留/.test(words);
     if (/余裕|[预預]留/.test(words) && !buffer && !noBuffer) return null;
-    return { target: asClock(hour * 60 + minute), travel: Number(trip[1]), extra: noBuffer ? 0 : buffer ? Number(buffer[1]) : undefined };
+    return { target: targets.length === 1 ? targets[0] : null, targets, travel: Number(trip[1]), extra: noBuffer ? 0 : buffer ? Number(buffer[1]) : undefined };
   }
   if (!/공항|\bairport\b/i.test(q)) return null;
   const desiredArrival = q.match(/\bI (?:want|need|have|would like) to (?:get to|be at|arrive at|reach) (?:the )?airport(?:\s+(?:today|tomorrow))?\s+(?:at|by)\s+([^,.;!?]+)/i)?.[1] ||
@@ -137,8 +156,8 @@ function spokenAirportInputs(q) {
 function spokenAirport(q, requireTarget = false) {
   const inputs = spokenAirportInputs(q);
   if (!inputs) return null;
-  const { target, travel, extra } = inputs;
-  if (requireTarget && !target) return null;
+  const { target, targets, travel, extra } = inputs;
+  if (requireTarget && !target && !targets?.length) return null;
   if (requireTarget && travel === undefined && extra === undefined &&
       !/계산|calculate|(?:when|what time) should I (?:leave|depart)/i.test(q)) return null;
   if (!target && travel === undefined && extra === undefined) return airportReply();
@@ -153,6 +172,11 @@ function spokenAirport(q, requireTarget = false) {
       ),
     };
   }
+  if (targets?.length > 1) return {
+    kind: "airport-targets", targets, minutes, buffer,
+    text: t("공항 도착 목표 (현지)", "Airport arrival target (local)") + " · " +
+      t("목록에서 값을 선택해 주세요.", "Choose an available option."),
+  };
   if (!target || /(저장|기억|설정|save|remember|保存|記憶|[记記]住)/i.test(q))
     return formReply("depart", { target: target || state.departTarget, minutes, buffer });
   const calculation = { target, minutes, buffer };

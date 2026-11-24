@@ -79,7 +79,7 @@
 .planner .planner-show-result { width: 100%; margin-top: .4rem; font-weight: 650 }
 .planner-options { margin-top: .6rem }
 .planner-sources { margin-top: .75rem }
-.planner-city-links .chip { min-height: 44px }
+.planner-city-links .chip, .airport-targets .chip { min-height: 44px }
 #planner-result [role=status] a {
   display: inline-flex;
   align-items: center;
