@@ -709,14 +709,19 @@ test('숙소에서 언제 나설지 물으면 항공권 시각을 쓰고 말하�
   for (const [locale, named] of [
     ['ja-JP', '明日の午前2時の飛行機に乗ります。金浦空港に行くには何時にホテルを出ればいいですか？'],
     ['zh-CN', '我的航班明天凌晨2点起飞。我应该几点从酒店出发去金浦机场？'],
+    ['zh-CN', '我明天凌晨两点的飞机。需要几点从酒店出发去金浦机场？'],
+    ['zh-CN', '我明天凌晨2点的飞机。需要几点从酒店出发去金浦机场？'],
   ]) {
     for (const hasAirport of [false, true]) {
-      await t.test(locale + (hasAirport ? ' · 김포 명시' : ' · 공항 미지정'), async t => {
+      const words = hasAirport ? named : named.replace('金浦', '');
+      await t.test(words, async t => {
         const page = await openApp(t, { locale, mobile: true, mobileViewport: { width: 375, height: 667 } });
-        await ask(page, hasAirport ? named : named.replace('金浦', ''), true);
+        await ask(page, words, true);
         const panel = page.locator('#planner-journey');
         await panel.getByText(/2026-11-25.*02:00/).waitFor();
         assert.match(page.url(), /[?&]journey=departure(?:&|$)/);
+        const advice = locale === 'ja-JP' ? /何時までに着きたいか.*何分/ : /想几点到机场.*需要多少分钟/;
+        await panel.getByText(advice).waitFor();
         const selected = panel.locator('[data-journey=airport][aria-pressed=true]');
         if (!hasAirport) {
           assert.equal(await selected.count(), 0);
