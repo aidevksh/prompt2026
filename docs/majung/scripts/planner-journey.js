@@ -97,7 +97,8 @@ const plannerJourney = (() => {
     return "";
   }
   function flightClock(text, leg) {
-    const times = text.matchAll(/(오전|오후|아침|저녁|밤)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})분)?/g);
+    text = text.normalize("NFKC");
+    const times = text.matchAll(/(오전|오후|아침|저녁|밤)?\s*(?<![\d:])(\d{1,2})(?:\s*시(?:\s*(\d{1,2})분)?|:(\d{2})(?![\d:]))/g);
     for (const match of times) {
       const before = text.slice(0, match.index).trimEnd();
       const after = text.slice(match.index + match[0].length);
@@ -106,8 +107,11 @@ const plannerJourney = (() => {
       const landsAtAirport = leg === "arrival" && /공항에?$/.test(before) && /^에?\s*도착/.test(after);
       const askingTime = /^\s*(?:인가|인지|일까|아니|(?:야|예요|에요|에\s*(?:출발|도착)(?:해|하나요))?\s*[?？]|(?:가|이)?\s*맞(?:아|나|죠))/.test(after);
       if ((!flightNamed && !landsAtAirport) || askingTime) continue;
-      const period = match[1], rawHour = Number(match[2]), minute = Number(match[3] || 0);
-      if (minute > 59 || rawHour > 23 || (period ? rawHour < 1 || rawHour > 12 : rawHour >= 1 && rawHour <= 12)) continue;
+      const [, period, hourText, spokenMinute, ticketMinute] = match;
+      if (ticketMinute !== undefined && plannerTicketClockUnclear(before, after)) continue;
+      const rawHour = Number(hourText), minute = Number(ticketMinute ?? spokenMinute ?? 0);
+      const is24Hour = ticketMinute !== undefined && hourText.length === 2;
+      if (minute > 59 || rawHour > 23 || (period ? rawHour < 1 || rawHour > 12 : !is24Hour && rawHour >= 1 && rawHour <= 12)) continue;
       let hour = rawHour;
       if (period) {
         const afternoon = /오후|저녁|밤/.test(period) && !(period === "밤" && rawHour === 12);
@@ -115,14 +119,17 @@ const plannerJourney = (() => {
       }
       return [hour, minute].map(n => String(n).padStart(2, "0")).join(":");
     }
-    const spoken = text.match(/\b(?:my|our|the) flight (arrives|lands|departs|leaves|is) (?:at )?(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\b/i);
+    const spoken = text.match(/\b(?:my|our|the) flight (arrives|lands|departs|leaves|is) (?:at )?(\d{1,2})(?::(\d{2}))?(?:\s*([ap])\.?m\b)?(?![\w:])/i);
     if (spoken) {
       const [, verb, hourText, minuteText, period] = spoken;
-      if (/^\s*(?:[?？]|,\s*(?:right|correct)\b|\bor\b)/i.test(text.slice(spoken.index + spoken[0].length))) return "";
+      const after = text.slice(spoken.index + spoken[0].length);
+      if (/^\s*(?:[?？]|,\s*(?:right|correct)\b|\bor\b)/i.test(after) ||
+          (minuteText !== undefined && plannerTicketClockUnclear("", after))) return "";
       const correctLeg = /^is$/i.test(verb) || (/^(?:arrives|lands)$/i.test(verb) === (leg === "arrival"));
       const hour = Number(hourText), minute = Number(minuteText || 0);
-      if (correctLeg && hour >= 1 && hour <= 12 && minute < 60) {
-        const localHour = hour % 12 + (/p/i.test(period) ? 12 : 0);
+      const validHour = period ? hour >= 1 && hour <= 12 : hourText.length === 2 && minuteText !== undefined && hour < 24;
+      if (correctLeg && validHour && minute < 60) {
+        const localHour = period ? hour % 12 + (/p/i.test(period) ? 12 : 0) : hour;
         return [localHour, minute].map(n => String(n).padStart(2, "0")).join(":");
       }
     }

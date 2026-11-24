@@ -142,9 +142,18 @@ const plannerLanguageAreas = [
   [/海[雲云]台|ヘウンデ|\bhaeundae\b/i, "해운대"], [/西[帰归歸]浦|ソギポ|\bseogwipo\b/i, "서귀포"],
 ];
 
+// Ticket times are displayed in Korea time. Keep alternatives and other time zones unresolved.
+function plannerTicketClockUnclear(before, after) {
+  const another = /^\s*(?:또는|아니면|혹은|이나|か|または|或(?:者)?|[还還]是|or\b|[/~–-])\s*\d{1,2}:/i;
+  const prior = /\d{1,2}:\d{2}\s*(?:또는|아니면|혹은|이나|か|または|或(?:者)?|[还還]是|or|[/~–-])\s*$/i;
+  if (another.test(after) || prior.test(before)) return true;
+  const zone = after.match(/^\s*\(?\s*((?:UTC|GMT)\s*(?:[+-]\d{1,2}(?::?\d{2})?)?|[+-]\d{2}:?\d{2}|Z\b|[PMCE][SD]T\b|CES?T\b)/i);
+  return !!zone && !/^(?:(?:UTC|GMT)\s*)?\+0?9(?::?00)?$/i.test(zone[1].trim());
+}
+
 // Keep ground transport and hotel times out of the flight field.
 function plannerLanguageFlightClock(s, outbound) {
-  const times = /(午前|午後|朝|夜|夕方|上午|早上|中午|下午|晚上|傍晚|夜里|夜裡)?\s*(\d{1,2})\s*(?:時|时|点|點)\s*(?:(\d{1,2})\s*分|(半))?/g;
+  const times = /(午前|午後|朝|夜|夕方|上午|早上|中午|下午|晚上|傍晚|夜里|夜裡)?\s*(?<![\d:])(\d{1,2})(?:\s*(?:時|时|点|點)\s*(?:(\d{1,2})\s*分|(半))?|:(\d{2})(?![\d:]))/g;
   for (const match of s.matchAll(times)) {
     const before = s.slice(0, match.index).trimEnd();
     const after = s.slice(match.index + match[0].length).trimStart();
@@ -154,8 +163,12 @@ function plannerLanguageFlightClock(s, outbound) {
       /^(?:に\s*[^、，。,.\d]{0,10}空港に(?:到着|着[くきい])|(?:到[达達]?|抵[达達])[^、，。,.\d]{0,8}[机機][场場])/.test(after));
     const askingTime = /^[^、，。,.!?？]{0,12}(?:ですか|ますか|でしょうか|かもしれ|[吗嗎]|[还還]是)/.test(after);
     if ((!flight && !landing) || askingTime) continue;
-    const period = match[1], hour = Number(match[2]), minute = match[4] ? 30 : Number(match[3] || 0);
-    if (minute > 59 || (period ? hour < 1 || hour > 12 : hour > 23 || (hour >= 1 && hour <= 12))) continue;
+    const [, period, hourText, spokenMinute, half, ticketMinute] = match;
+    if (ticketMinute !== undefined && plannerTicketClockUnclear(before, after)) continue;
+    const hour = Number(hourText), minute = half ? 30 : Number(ticketMinute ?? spokenMinute ?? 0);
+    const is24Hour = !period && ticketMinute !== undefined && hourText.length === 2;
+    if (minute > 59 || (period ? hour < 1 || hour > 12 : hour > 23 || (!is24Hour && hour >= 1 && hour <= 12))) continue;
+    if (is24Hour) return hourText + ":" + ticketMinute;
     const pm = /午後|夜|夕方|中午|下午|晚上|傍晚|夜里|夜裡/.test(period || "");
     const night = /^(?:夜|晚上|夜里|夜裡)$/.test(period || "");
     const clockPeriod = night ? "밤 " : pm ? "오후 " : period ? "오전 " : "";

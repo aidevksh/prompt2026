@@ -496,3 +496,30 @@ test('두 날짜와 두 공항을 말하면 고른 날의 이동에만 반영해
     });
   }
 });
+
+test('홈에서 말한 내일 00:35 귀국편을 오늘 공항 이동 안내에 써요', async t => {
+  const page = await openApp(t, { locale: 'ja-JP', mobile: true, mobileViewport: { width: 375, height: 667 } });
+  await page.locator('[data-action="go/trip"]:visible').first().tap();
+  const trip = page.locator('[data-form=trip]');
+  await trip.locator('[name=arrival]').fill('2026-11-23');
+  await trip.locator('[name=departure]').fill('2026-12-02');
+  await trip.locator('[name=departureTime]').fill('19:50');
+  await trip.locator('[name=hotel]').fill('Seoul Station Hotel');
+  await trip.locator('[type=submit]').tap();
+
+  const home = page.locator('[data-action="go/home"]:visible').first();
+  await home.tap();
+  await ask(page, 'ホテルを20:05に出ます。明日、金浦空港から帰国します。飛行機は00:35に出発します。', true);
+  const panel = page.locator('#planner-journey');
+  await panel.getByText(/2026-11-25.*00:35/).waitFor();
+  await page.reload();
+  await panel.getByText(/2026-11-25.*00:35/).waitFor();
+  await home.tap();
+  await ask(page, '今日何しよう？', true);
+  await page.locator('.planner-day').first().getByText(/00:35.*20:35/).waitFor();
+
+  await page.locator('.ma-nav [data-action="go/mytrip"]').tap();
+  await page.locator('.ma-trip-cover [data-action="go/trip"]').tap();
+  assert.equal(await trip.locator('[name=departure]').inputValue(), '2026-12-02');
+  assert.equal(await trip.locator('[name=departureTime]').inputValue(), '19:50');
+});
