@@ -3,7 +3,7 @@
 *{box-sizing:border-box}body{margin:0;background:#f8f7f2;color:#202c2b;font:16px/1.7 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}main{max-width:980px;margin:auto;padding:36px clamp(16px,5vw,60px) 80px}h1{font-size:clamp(28px,5vw,46px);line-height:1.18;margin:12px 0 22px}h2{font-size:25px;line-height:1.35;margin:42px 0 14px;border-top:2px solid #183f39;padding-top:16px}h3{font-size:18px;margin:20px 0 4px}p{margin:5px 0 12px}small,figcaption{color:#495754}strong{color:#13554a}code{background:#e6ebe5;border-radius:3px;padding:1px 3px}figure{margin:0}figure img{width:100%;height:auto;border-radius:10px}figcaption{font-size:14px}.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:14px}li{margin:7px 0}ul,ol{padding-left:24px}summary{cursor:pointer;padding:10px 0;color:#174d42;font-weight:700}details{border-bottom:1px solid #b8c5bd;padding-bottom:8px}a{color:#0b584d}.lead{padding:18px;background:#e4eee6;border-left:4px solid #216052}.meta{font-size:14px;color:#505e5b}header p{max-width:760px}.note{border-left:3px solid #bf985b;padding-left:14px}
 </style><main><header><small>Herdr Hackerton / 1 · t1bf · 2026년 11월 24–25일 KST</small><h1>마중을 처음 켠 여행자는 어디서 멈췄나요?</h1>
 <p class="lead"><strong>영어로 서울 3일을 부탁했는데 첫 시도에는 오늘 밤의 빈 일정이 열렸어요.</strong> 같은 문장을 수정본에 입력하자 보내기만으로 12월 4~6일 코스가 열렸어요. 비 오는 날의 성수 18시 약속은 실내 두 곳으로 변경한 뒤에도 한 건으로 남았어요. 이 검사는 낮 시간이 고정된 시연 여행에서 했어요.</p>
-<p class="meta">첫 관찰 23:24~23:27 · 1차 재검증 23:28~23:34 · Chrome 터치 에뮬레이션 360×800 및 375×812 CSS px. 실제 단말의 엄지 도달 거리와 가상 키보드 높이는 측정 범위 밖이에요. GPT-6.2 Astra Extra High는 사용자가 테스트 세션의 설정과 실행 화면에서 확인했어요.</p></header>
+<p class="meta">첫 관찰 23:24~23:27 · 1차 재검증 23:28~23:34 · Chrome 터치 에뮬레이션 360×800 및 375×812 CSS px. 실제 단말의 엄지 도달 거리와 가상 키보드 높이는 측정 범위 밖이에요. GPT-6.2 Astra Extra High는 테스트 세션의 설정과 실행 화면에서 확인됐어요.</p></header>
 <h2>안내 없이 처음 눌렀어요</h2>
 <p>다른 세션과 격리한 새 브라우저 프로필에서 <code>127.0.0.1:8765/</code>를 열었어요. 처음 여는 프로필에도 12월 4~7일 서울 여행과 5일 저녁 공연이 들어 있어요. 아래의 ‘새 방문’은 이 기본 상태를 말해요. 탭은 화면 컨트롤을 터치한 횟수예요. 스크롤과 주소 열기, 재실행은 따로 적었고, 직접 입력은 자유 문장이나 값을 입력한 횟수로 셌어요.</p>
 <ol>
@@ -37,4 +37,6 @@
 <p class="note">‘오늘’ 깊은 링크는 첫 화면에서 버튼을 찾는 일을 건너뛰어요. 낮 시연은 시계·예약·숙소를 미리 맞춰 두고, 비 버튼은 날씨를 시연해요. 23시대 일반 홈의 ‘오늘’에는 추가 방문지가 없었어요. 실제 비를 자동 감지해 예약을 보전하거나, 임의의 호텔까지 실시간 교통편을 안내한다는 결론은 내리지 않았어요.</p>
 <p>화면·UI 응답만으로 판단했고 실제 이동, 요금 및 시간표는 확인하지 않았어요. 제품 서버 실행 경로는 <code>feature/majung-travel-planner</code> 작업 트리였어요. 첫 방문은 통합 HEAD <code>100eb03</code>에서 <code>434e2ad</code>로 바뀌던 구간이라 최초 다운로드 파일 각각의 SHA는 소급 확정하지 않았어요. 동일 영어 실패는 <code>c5a3091</code>에서 다시 눌러 확인했고, 해당 시점과 수정 후 <code>acf15d4</code>에서는 서버 HTML·JS·CSS 38개를 Git 내용과 대조했어요.</p>
 <p>t1bd의 기능 시험과 t1bc의 행동 가이드에 실제 원문·시간 조건·경로를 공유했어요. 위에서 직접 눌렀다고 적은 결과는 여행자 세션이 별도로 관찰한 내용이에요.</p>
+<h2>새 방문의 18시 공연은 누구의 예약인가요?</h2>
+<p>기존 일반 홈의 새 프로필에도 12월 5일 18시 Evening concert가 Locked booking으로 표시됐어요. My trip 아래쪽에 Demo data가 적혀 있지만, 코스의 예약 행만 보면 여행자가 직접 등록한 것처럼 읽혀요. 모바일·저장 담당에게 새 일반 여행에 표시하는 예시의 처리 방식을 문의했어요. 새 방문, 이전 버전에서 이미 저장한 일반 여행, 고정 시간이 있는 시연 여행을 각각 다시 확인할 예정이에요.</p>
 </main></html>
