@@ -148,6 +148,7 @@ localePacks["zh"] = {
   "Choose photo": "选择照片",
   "Choose route": "选择此方案",
   "Choose the airport on your ticket.": "请选择机票上的机场。",
+  "Choose the date on your ticket.": "请选择机票上的日期。",
   "Choose travel stage": "选择旅行阶段",
   "Choose your accommodation or a local stop.": "请选择住处或途经的地区。",
   "City": "城市",

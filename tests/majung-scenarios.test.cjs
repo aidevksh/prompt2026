@@ -424,3 +424,40 @@ test('a saved trip keeps its return date and separate inbound and outbound airpo
   assert.match(map.searchParams.get('destination'), /김포/);
   await checkReturnDates();
 });
+
+test('두 날짜와 두 공항을 말하면 고른 날의 이동에만 반영해요', async t => {
+  const requests = {
+    'ko-KR': '오늘이나 내일 인천공항 또는 김포공항에서 명동 숙소로 가려고 해. 오후 3시 열차로 계단 없이 갈 수 있어?',
+    'en-US': 'Today or tomorrow I will arrive at either Incheon Airport or Gimpo Airport. Take me to my hotel in Myeongdong. Can I take a step-free train at 3 pm?',
+    'ja-JP': '今日か明日、仁川空港か金浦空港に着いて、明洞のホテルに行きたいです。午後3時の電車で階段を使わずに行けますか？',
+    'zh-CN': '今天或明天从仁川机场或金浦机场到明洞的酒店。下午3点的列车能无障碍到吗？',
+  };
+  for (const [locale, question] of Object.entries(requests)) {
+    await t.test(locale, async t => {
+      const page = await openApp(t, { locale, mobile: true, mobileViewport: { width: 375, height: 667 } });
+      const original = await page.evaluate(() => state.trip);
+      await ask(page, question, true);
+      const panel = page.locator('#planner-journey');
+      await panel.locator('[data-journey=date]').first().waitFor();
+      const datePrompt = { 'ko-KR': '항공권에 적힌 날짜를 선택하세요.', 'en-US': 'Choose the date on your ticket.',
+        'ja-JP': '航空券に記載された日付を選んでください。', 'zh-CN': '请选择机票上的日期。' };
+      assert.equal(await panel.locator('legend').innerText(), datePrompt[locale]);
+      assert.deepEqual(await panel.locator('[data-journey=date]').allTextContents(), ['2026-11-24', '2026-11-25']);
+      assert.deepEqual(await page.evaluate(() => state.trip), original);
+      await page.clock.setFixedTime(new Date('2026-11-25T13:30:00+09:00'));
+      await page.reload();
+      await panel.locator('[data-choice="2026-11-25"]').tap();
+      await panel.locator('[data-choice=gmp]').waitFor();
+      assert.equal(await panel.locator('[data-journey=airport][aria-pressed=true]').count(), 0);
+      await panel.locator('[data-choice=gmp]').tap();
+      await panel.locator('p[lang=ko]').waitFor();
+      assert.equal(await panel.locator('[data-external=journey-map]').count(), 0);
+      const current = await page.evaluate(() => state.trip);
+      const arrival = current.datedJourneyChoices['2026-11-25'].seoul.arrival;
+      assert.equal(arrival.airport, 'gmp');
+      assert.equal(arrival.clock, undefined);
+      assert.equal(arrival.access, 'stepfree');
+      assert.deepEqual(current.journeyChoices, original.journeyChoices);
+    });
+  }
+});

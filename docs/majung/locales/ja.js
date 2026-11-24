@@ -148,6 +148,7 @@ localePacks["ja"] = {
   "Choose photo": "写真を選ぶ",
   "Choose route": "この案を選ぶ",
   "Choose the airport on your ticket.": "航空券に書かれた空港を選んでください。",
+  "Choose the date on your ticket.": "航空券に記載された日付を選んでください。",
   "Choose travel stage": "旅の段階を選ぶ",
   "Choose your accommodation or a local stop.": "宿泊先か立ち寄る地域を選んでください。",
   "City": "都市",

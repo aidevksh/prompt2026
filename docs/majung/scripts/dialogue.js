@@ -1131,7 +1131,7 @@ async function sendTravelRequest(q, starter, proposal) {
     } else if (arrival?.kind === "arrival-visit") {
       const transfer = plannerJourney.prepareArrival?.(q, arrival.city) || { scope: "trip", journey: "arrival" };
       const firstDay = /첫\s*날|첫째\s*날|\b(?:first day|day one)\b|初日|[一1１]日目|第[一1１]天/i.test(q);
-      if (firstDay && transfer.scope === "trip") {
+      if (firstDay && transfer.scope === "trip" && !transfer.pickDay) {
         const basis = itineraryClock().date;
         const statedDate = spokenDate(q, basis);
         const start = statedDate || state.trip.arrival;
@@ -1152,7 +1152,8 @@ async function sendTravelRequest(q, starter, proposal) {
     if (!reply && !arrival && submitPlannerJourney(q)) return;
     if (!reply && !params) reply = plannerTransferQuestion(q);
     if (reply || params) {
-      turn("user", "text", { text: q });
+      const user = turn("user", "text", { text: q });
+      if (reply?.transfer?.pickDay) Object.assign(reply.transfer, { source: user.id, mixed: "1" });
       studio.draft = "";
       studio.follow = true;
       if (reply) {

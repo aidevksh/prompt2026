@@ -127,23 +127,41 @@ const plannerLanguageAirports = [
   [/仁川|インチョン|\bICN\b/i, "인천공항"], [/金浦|キンポ|\bGMP\b/i, "김포공항"],
   [/金海|キメ|\bPUS\b/i, "김해공항"], [/[济濟済]州|チェジュ|\bCJU\b/i, "제주공항"],
 ];
+function plannerLanguageAirportNames(s) {
+  return plannerLanguageAirports.filter(([pattern]) =>
+    [...s.matchAll(new RegExp(pattern.source, "gi"))].some(match => {
+      if (/^(?:ICN|GMP|PUS|CJU)$/i.test(match[0])) return true;
+      const after = s.slice(match.index + match[0].length).trimStart();
+      return /^(?:(?:国際|國際|国际)?(?:空港|[机機][场場])|か(?!ら)|または|或|[还還]是)/.test(after);
+    })
+  ).map(([, name]) => name);
+}
 const plannerLanguageAreas = [
   [/ソウル駅|首[尔爾]站|首[尔爾]火[车車]站|\bseoul station\b/i, "서울역"], [/明洞|ミョンドン|\bmyeong-?dong\b/i, "명동"],
   [/弘大|ホンデ|\bhongdae\b/i, "홍대"], [/釜山駅|釜山站|\bbusan station\b/i, "부산역"],
   [/海[雲云]台|ヘウンデ|\bhaeundae\b/i, "해운대"], [/西[帰归歸]浦|ソギポ|\bseogwipo\b/i, "서귀포"],
 ];
 
-// "夜10時", "22時半", "晚上10点", "下午3点30分" → "22시 30분". A bare 1–12 hour stays ambiguous.
-function plannerLanguageClock(s) {
-  const m = s.match(/(午前|午後|朝|夜|夕方|上午|早上|中午|下午|晚上|傍晚|夜里|夜裡)?\s*(\d{1,2})\s*(?:時|时|点|點)\s*(?:(\d{1,2})\s*分|(半))?/);
-  if (!m) return "";
-  let hour = Number(m[2]);
-  const minute = m[4] ? 30 : Number(m[3] || 0);
-  const pm = /午後|夜|夕方|下午|晚上|傍晚|夜里|夜裡/.test(m[1] || "");
-  if (m[1] && hour <= 12) hour = (hour % 12) + (pm ? 12 : 0);
-  if (/中午/.test(m[1] || "") && hour < 12) hour += 12;
-  if (hour > 23 || minute > 59 || (!m[1] && hour <= 12)) return "";
-  return hour + "시" + (minute ? " " + minute + "분" : "");
+// Keep ground transport and hotel times out of the flight field.
+function plannerLanguageFlightClock(s, outbound) {
+  const times = /(午前|午後|朝|夜|夕方|上午|早上|中午|下午|晚上|傍晚|夜里|夜裡)?\s*(\d{1,2})\s*(?:時|时|点|點)\s*(?:(\d{1,2})\s*分|(半))?/g;
+  for (const match of s.matchAll(times)) {
+    const before = s.slice(0, match.index).trimEnd();
+    const after = s.slice(match.index + match[0].length).trimStart();
+    const flight = /(?:飛行機|フライト|航空便|の便|航班|[飞飛][机機])(?:は|が|在|将于|將於|是|的?(?:起飞|起飛|到达|到達)时间是)?$/.test(before) ||
+      /^(?:の(?:便|飛行機|フライト)|的(?:航班|班机|班機))/.test(after);
+    const landing = !outbound && (/(?:空港[にへ]|[机機][场場])$/.test(before) && /^(?:に)?(?:到着|着[くきい]|到[达達]|抵[达達]|落地)/.test(after) ||
+      /^(?:に\s*[^、，。,.\d]{0,10}空港に(?:到着|着[くきい])|(?:到[达達]?|抵[达達])[^、，。,.\d]{0,8}[机機][场場])/.test(after));
+    const askingTime = /^[^、，。,.!?？]{0,12}(?:ですか|ますか|でしょうか|かもしれ|[吗嗎]|[还還]是)/.test(after);
+    if ((!flight && !landing) || askingTime) continue;
+    const period = match[1], hour = Number(match[2]), minute = match[4] ? 30 : Number(match[3] || 0);
+    if (minute > 59 || (period ? hour < 1 || hour > 12 : hour > 23 || (hour >= 1 && hour <= 12))) continue;
+    const pm = /午後|夜|夕方|中午|下午|晚上|傍晚|夜里|夜裡/.test(period || "");
+    const night = /^(?:夜|晚上|夜里|夜裡)$/.test(period || "");
+    const clockPeriod = night ? "밤 " : pm ? "오후 " : period ? "오전 " : "";
+    return clockPeriod + hour + "시" + (minute ? " " + minute + "분" : "");
+  }
+  return "";
 }
 
 const plannerLanguageParts = [
@@ -186,22 +204,24 @@ function plannerLanguageArrival(s) {
 function plannerLanguageJourney(s) {
   const airportAt = s.search(/空港|[机機][场場]|airport/i);
   if (airportAt < 0) return null;
-  const airport = plannerLanguageAirports.find(([re]) => re.test(s))?.[1] || "공항";
-  const area = plannerLanguageAreas.find(([re]) => re.test(s))?.[1] || "";
+  const airport = plannerLanguageAirportNames(s).join(" 또는 ") || "공항";
+  const areaMatch = plannerLanguageAreas.find(([re]) => re.test(s));
+  const area = areaMatch?.[1] || "";
+  const district = areaMatch?.[0].exec(s);
+  const atHotel = district && /^\s*(?:の|的)?\s*(?:ホテル|宿泊先|[酒饭飯]店|旅[馆館]|民宿)/.test(s.slice(district.index + district[0].length));
+  const endpoint = atHotel ? area + " 숙소" : area || "숙소";
   const placeAt = s.search(/ホテル|宿|[酒]店|住[处處]|民宿|旅[馆館]|hotel|accommodation|ソウル駅|首[尔爾]站|明洞|ミョンドン|弘大|ホンデ|釜山駅|釜山站|海[雲云]台|西[帰归歸]浦/i);
   const mode = /タクシー|出租|打[车車]|的士|taxi/i.test(s) ? " 택시로" :
     /電車|鉄道|AREX|[铁鐵]路|[机機][场場]快[线線]|地[铁鐵]|\btrain\b|\brail\b/i.test(s) ? " 철도로" : "";
-  const clock = plannerLanguageClock(s);
   const leaving = /帰国|出国|[回归歸]国|[回歸]國|出境|登[机機]|搭[机機]|flight home|\bto (?:the )?airport\b|\bleave for (?:the )?airport\b/i.test(s);
   const arriving = /到着|着いたら|着く|着いて|入国|落地|到[达達]|抵[达達]|入境|下[飞飛][机機]|\bfrom (?:the )?airport\b|\barriv/i.test(s);
   if (!leaving && !arriving && placeAt < 0) return null;
   const outbound = leaving && !arriving ? true : arriving && !leaving ? false : placeAt >= 0 && placeAt < airportAt;
+  const clock = plannerLanguageFlightClock(s, outbound);
   if (outbound) {
-    const origin = area || "숙소";
-    return origin + "에서 " + airport + "으로" + mode + " 가야 해" + (clock ? ". 비행기는 " + clock : "");
+    return endpoint + "에서 " + airport + "으로" + mode + " 가야 해" + (clock ? ". 비행기는 " + clock : "");
   }
-  const destination = area || "숙소";
-  return airport + (clock ? "에 " + clock + " 도착, " : "에서 ") + destination + "로" + mode + " 가는 방법";
+  return airport + (clock ? "에 " + clock + " 도착, " : "에서 ") + endpoint + "로" + mode + " 가는 방법";
 }
 
 // "韓服の返却まであと90分、写真を撮れる所は？" / "还有一个半小时要还韩服，哪里能拍照" → the Korean hanbok question.
@@ -285,7 +305,9 @@ function plannerLanguageInstall() {
     const original = globalThis[name];
     if (typeof original !== "function" || original.plannerLanguage) continue;
     const wrapped = function (q, ...rest) {
-      return original.call(this, (typeof q === "string" && plannerLanguageCanonical(q)) || q, ...rest);
+      const canonical = (typeof q === "string" && plannerLanguageCanonical(q)) || q;
+      if (name === "handlePlannerJourneyRequest") return original.call(this, canonical, rest[0], rest[1] ?? q);
+      return original.call(this, canonical, ...rest);
     };
     wrapped.plannerLanguage = true;
     globalThis[name] = wrapped;
