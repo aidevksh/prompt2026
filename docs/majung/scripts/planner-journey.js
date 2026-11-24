@@ -8,6 +8,7 @@ const plannerJourney = (() => {
     pus: ["김해국제공항", "Gimhae International Airport", /김해(?:국제)?공항|gimhae(?: international)? airport|\bPUS\b/i],
     cju: ["제주국제공항", "Jeju International Airport", /제주(?:국제)?공항|jeju(?: international)? airport|\bCJU\b/i],
   };
+  const localAirports = { seoul: ["icn", "gmp"], busan: ["pus"], jeju: ["cju"] };
   const areas = {
     seoul: {
       station: ["서울역", "Seoul Station", /서울역|seoul station/i],
@@ -35,8 +36,38 @@ const plannerJourney = (() => {
     return (typeof plannerPreferences !== "undefined" && region(plannerPreferences.city)) || region(params().get("city")) ||
       region(state.trip.city) || region(state.trip.hotel) || region(state.trip.name) || "seoul";
   }
-  function airportCode(text) {
-    return Object.keys(airports).find(id => airports[id][2].test(text || ""));
+  function mentionedAirports(text) {
+    return Object.keys(airports).filter(id => airports[id][2].test(text || ""));
+  }
+  function requestedAirport(text, leg, ids) {
+    if (ids.length <= 1) return ids[0];
+    if (/또는|혹은|아니면|공항(?:이나|과)|\bor\b|\//i.test(text)) return "";
+    const matching = ids.filter(id => {
+      const match = airports[id][2].exec(text);
+      const before = text.slice(0, match.index), after = text.slice(match.index + match[0].length);
+      return leg === "departure" ? /^\s*(?:으로|까지|행)/.test(after) || /\bto\s*$/i.test(before) :
+        /^\s*(?:에서|에\s*도착)/.test(after) || /\bfrom\s*$/i.test(before);
+    });
+    // If the request still names competing airports, show the airport choices.
+    return matching.length === 1 ? matching[0] : "";
+  }
+  function localPlace(text, cityId, outbound) {
+    const matches = [];
+    for (const [id, [, , pattern]] of Object.entries(areas[cityId])) {
+      for (const found of text.matchAll(new RegExp(pattern.source, "gi"))) {
+        const before = text.slice(0, found.index);
+        const after = text.slice(found.index + found[0].length);
+        const atStop = outbound ? /^(?:입구역|역)?에서/.test(after) || /\bfrom\s*$/i.test(before) :
+          /^(?:입구역|역)?(?:으로|로|까지)/.test(after) || /\bto\s*$/i.test(before);
+        const hotelMention = /^\s*(?:숙소|호텔|hotel|accommodation)/i.test(after) || /\bhotel (?:in|near)\s*$/i.test(before);
+        const atHotel = hotelMention && pattern.test(state.trip.hotel || "");
+        matches.push({ place: atHotel ? "hotel" : id, atStop, index: found.index });
+      }
+    }
+    // Later explicit endpoints take precedence over places mentioned as background.
+    matches.sort((a, b) => Number(b.atStop) - Number(a.atStop) || b.index - a.index);
+    if (matches.length) return matches[0].place;
+    return state.trip.hotel && /숙소|호텔|hotel|accommodation/i.test(text) ? "hotel" : "";
   }
   function settings(leg, cityId) {
     return state.trip.journeyChoices?.[cityId]?.[leg] || {};
@@ -73,7 +104,8 @@ const plannerJourney = (() => {
   function panelHtml() {
     const leg = direction(), arrival = leg === "arrival", cityId = city(), trip = state.trip;
     const selection = settings(leg, cityId);
-    const airport = selection.airport || airportCode(trip[leg + "Airport"]);
+    const registered = mentionedAirports(trip[leg + "Airport"]);
+    const airport = selection.airport ?? (registered.length === 1 && localAirports[cityId].includes(registered[0]) ? registered[0] : "");
     const options = placesFor(leg, cityId);
     const endpoint = Object.hasOwn(options, selection.place) ? selection.place :
       options.hotel ? "hotel" : options.stop ? "stop" : "";
@@ -85,7 +117,7 @@ const plannerJourney = (() => {
       departure: t("귀국 · 공항으로", "Departure · to airport") };
     const transit = { rail: t("철도", "Rail"), taxi: t("택시", "Taxi") };
     const airportOptions = {};
-    for (const id of [...new Set([...(cityId === "seoul" ? ["icn", "gmp"] : [cityId === "busan" ? "pus" : "cju"]), airport])]) {
+    for (const id of new Set([...localAirports[cityId], airport])) {
       if (airports[id]) airportOptions[id] = t(airports[id][0], airports[id][1]);
     }
     const placeOptions = { ...options };
@@ -100,7 +132,9 @@ const plannerJourney = (() => {
     let routeSteps = [airportLabel, placeLabel];
     let detail = "";
     let link = "";
-    if (airportName && place) {
+    if (airportName && place && !localAirports[cityId].includes(airport)) {
+      detail = t("다른 지역의 공항입니다. 도시 간 이동 구간과 연결편을 확인하세요.", "This airport serves another region. Check the intercity leg and the onward connection.");
+    } else if (airportName && place) {
       const seoulRail = cityId === "seoul" && ["icn", "gmp"].includes(airport);
       if (rail && seoulRail) {
         const hub = areas.seoul.hongdae[2].test(place) ? t("홍대입구역", "Hongik Univ. Station") : t("서울역", "Seoul Station");
@@ -140,8 +174,11 @@ const plannerJourney = (() => {
       '</details><div class="actions">' + link + '</div></section>';
   }
   function handle(q) {
-    const text = String(q || "").trim();
-    const code = airportCode(text);
+    const request = String(q || "").trim();
+    // A prior leg can be background: “입국은 인천이었고 귀국은 서울역에서 김포공항으로”.
+    const clauses = request.split(/(?=(?:귀국|입국|출국)(?:편)?[은는]|\b(?:for (?:my |the )?return|but now)\b)/i);
+    const lastClause = clauses.at(-1);
+    const text = mentionedAirports(lastClause).length ? lastClause : request;
     if (!/공항|인천발|김포발|입국|귀국|출국|airport|\b(?:ICN|GMP|PUS|CJU)\b/i.test(text)) return false;
     // An airport mentioned as background in a sightseeing request is not a transfer request.
     if (/둘러보|관광.*추천|여행\s*일정.*(?:짜|추천)|sightseeing itinerary/i.test(text)) return false;
@@ -150,14 +187,14 @@ const plannerJourney = (() => {
     const inbound = /공항.{0,28}(?:숙소|호텔|명동|홍대|서울역|부산역|해운대|제주시청|서귀포)|(?:숙소|호텔).{0,8}(?:까지|로|가는)|from (?:the |incheon |gimpo |jeju |gimhae )?(?:airport|ICN|GMP|PUS|CJU).{0,22}\bto\b|to (?:my |the |our )?(?:hotel|accommodation)/i.test(text);
     if (!outbound && !inbound) return false;
     const leg = outbound ? "departure" : "arrival";
+    const ids = mentionedAirports(text);
+    const code = requestedAirport(text, leg, ids);
     const cityId = region(text) || (code === "pus" ? "busan" : code === "cju" ? "jeju" : "") ||
       (typeof ui !== "undefined" && ui.page !== "planner" && region(state.trip.hotel)) || city();
     const patch = {};
-    if (code) patch.airport = code;
-    const area = Object.entries(areas[cityId]).find(([, v]) => v[2].test(text));
-    if (area && (!state.trip.hotel || !area[1][2].test(state.trip.hotel) ||
-        (outbound && /지금|경유|now at|currently at/i.test(text)))) patch.place = area[0];
-    else if (/숙소|호텔|hotel|accommodation/i.test(text) && state.trip.hotel) patch.place = "hotel";
+    if (ids.length) patch.airport = code;
+    const place = localPlace(text, cityId, outbound);
+    if (place) patch.place = place;
     if (/택시|taxi/i.test(text)) patch.mode = "taxi";
     else if (cityId !== "jeju" && /철도|전철|지하철|train|rail/i.test(text)) patch.mode = "rail";
     const time = text.match(/(오전|오후|아침|저녁|밤)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})분)?(?=\s*(?:에?\s*(?:도착|출발|인천발|김포발|비행기|항공편)))/) ||
@@ -180,13 +217,13 @@ const plannerJourney = (() => {
     const { journey, choice } = button.dataset;
     const panel = button.closest("#planner-journey");
     const adjusting = !!button.closest("details");
-    if (journey === "leg") {
-      const query = params();
-      query.set("journey", choice);
-      history.replaceState(history.state, "", "#planner?" + query);
-    } else {
+    const query = params();
+    query.set("city", city());
+    if (journey === "leg") query.set("journey", choice);
+    else {
       save(direction(), city(), { [journey]: choice });
     }
+    history.replaceState(history.state, "", "#planner?" + query);
     panel.outerHTML = panelHtml();
     const nextPanel = document.getElementById("planner-journey");
     if (adjusting) nextPanel.querySelector("details").open = true;
