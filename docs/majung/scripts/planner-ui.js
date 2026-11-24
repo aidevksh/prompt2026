@@ -382,6 +382,14 @@ function plannerEvidence(session) {
   return t("날씨 미확인", "Weather unverified");
 }
 
+function plannerEvidenceTime(stamp) {
+  const date = new Date(stamp);
+  if (!/(?:Z|[+-]\d{2}:\d{2})$/i.test(stamp) || !Number.isFinite(date.getTime()))
+    return t("미확인", "Unverified");
+  return new Intl.DateTimeFormat(state.lang, { timeZone: "Asia/Seoul", year: "numeric", month: "short",
+    day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date) + " KST";
+}
+
 function plannerSources(session) {
   const evidence = session.conditions.venueEvidence;
   let venue = "";
@@ -393,9 +401,9 @@ function plannerSources(session) {
       unknown: t("미확인", "Unverified"),
     };
     venue = '<p><strong>' + esc(t("서울역사박물관", "Seoul Museum of History")) + '</strong><br>' +
-      esc(t("기본 정보 수집", "Catalog fetched") + ' · ' + (base?.fetchedAt || statuses.unknown)) + '<br>' +
+      esc(t("기본 정보 수집", "Catalog fetched") + ' · ' + plannerEvidenceTime(base?.fetchedAt)) + '<br>' +
       esc(t("당일 공지", "Same-day notices") + ' · ' + (statuses[notices.status] || statuses.unknown)) + '<br>' +
-      esc(t("공지 조회", "Notices checked") + ' · ' + (notices.checkedAt || statuses.unknown)) +
+      esc(t("공지 조회", "Notices checked") + ' · ' + plannerEvidenceTime(notices.checkedAt)) +
       (/^https?:\/\//.test(notices.source) ? ' · <a target="_blank" rel="noopener noreferrer" href="' +
         esc(notices.source) + '">' + esc(t("공식 공지", "Official notices")) + '</a>' : '') + '<br>' +
       esc(t("다른 시설의 당일 공지는 미확인입니다.", "Same-day notices for other venues are unverified.")) + '</p>';
