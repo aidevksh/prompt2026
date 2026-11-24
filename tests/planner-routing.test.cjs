@@ -120,6 +120,37 @@ test("이미 끝난 예약 뒤에는 그 장소에서 다음 방문까지 이동
   assert.ok(result.stops[0]?.time >= "15:05" && result.stops[0].end <= "17:00");
 });
 
+test("제주 도착 기록이 있으면 이미 끝난 부산 방문을 남기고 제주 남은 시간만 짜요", () => {
+  const busan = { date, place: "busanMuseum", time: "09:40", end: "10:40" };
+  const local = { date, place: "jejuMok", time: "14:00", end: "14:50" };
+  const dinner = { date, name: "제주시청 저녁 예약", time: "18:00", locked: true };
+  const taxi = { date, name: "제주시청 공항행 택시", time: "19:30", locked: true };
+  const anchors = [taxi, busan, dinner, local];
+  const conditions = { city: "jeju", rain: true, rainSource: "reported", weatherDate: date, closedIds: [] };
+  const arrival = { airport: "cju", clock: "13:00" };
+  const trip = { datedJourneyChoices: { [date]: { jeju: { arrival } } } };
+  const check = (overrides = {}) => preview("jeju", "15:00", { trip, anchors, conditions, pace: "full", ...overrides });
+  const before = JSON.stringify(anchors);
+  const { stops, reason } = check();
+  assert.match(reason, /공항 도착 13:00/);
+  assert.ok(stops.length);
+  assert.ok(stops.every(s => ["jejuMuseum", "jejuFolklore"].includes(s.id) && s.time >= "15:00" && s.end < "17:30"));
+  assert.equal(JSON.stringify(anchors), before);
+  for (const other of [{}, { datedJourneyChoices: { "2026-11-23": trip.datedJourneyChoices[date] } },
+    { datedJourneyChoices: { [date]: { jeju: { arrival: { airport: "cju" } } } } }]) {
+    assert.equal(check({ trip: other }).stops.length, 0);
+  }
+  for (const changes of [{ end: undefined }, { end: "09:00" }, { end: "13:00" }, { end: "13:05" }, { time: "16:00", end: "17:00" }]) {
+    assert.equal(check({ anchors: [local, { ...busan, ...changes }, dinner, taxi] }).stops.length, 0);
+  }
+  assert.equal(check({ now: { date, time: "12:59" } }).stops.length, 0);
+  arrival.airport = "pus";
+  assert.equal(check().stops.length, 0);
+  arrival.airport = "cju";
+  trip.datedJourneyChoices[date].jeju.departure = { airport: "cju", clock: "18:50" };
+  assert.equal(check().stops.length, 0);
+});
+
 test("친구와 부모님 모두 가능한 야경을 남기고 저녁 예약을 먼저 지켜요", () => {
   for (const [city, viewpoint] of [["seoul", "deok"], ["busan", "busanBeach"]]) {
     for (const companion of ["friends", "parents"]) {
