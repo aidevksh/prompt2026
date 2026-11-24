@@ -43,7 +43,7 @@
   color: var(--ink);
   white-space: normal;
 }
-.planner button[aria-pressed=true], .planner .planner-save {
+.planner button[aria-pressed=true], .planner .choices button[aria-pressed=true], .planner .planner-save {
   background: var(--ink); color: var(--paper);
 }
 .planner button:disabled { opacity: .6 }
@@ -67,6 +67,21 @@
 .planner .planner-show-result { width: 100%; margin-top: .4rem; font-weight: 650 }
 .planner-options { margin-top: .6rem }
 .planner-sources { margin-top: .75rem }
+.planner-city-links .chip { min-height: 44px }
+#planner-result [role=status] a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: .35rem;
+}
+@media (max-width: 899px) {
+  .ma-keyboard .ma-compose-wrap .ma-recommendations-shortcut { display: none }
+}
+@media (max-width: 899px) and (max-height: 520px) {
+  .ma-window:has(#askForm textarea:focus) :is(.ma-rail, .ma-compose-wrap .ma-recommendations-shortcut) {
+    display: none;
+  }
+}
 @media (max-width: 600px) {
   .planner { gap: .5rem; padding-bottom: max(16px, env(safe-area-inset-bottom)) }
   .planner-controls { padding: 0 .75rem }

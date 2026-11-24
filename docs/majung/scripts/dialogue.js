@@ -256,11 +256,34 @@ function renderReply(row) {
     );
   const msg = row.text ? "<p>" + esc(row.text) + "</p>" : "";
   switch (row.kind) {
+    case "planner-city":
+      return msg + '<div class="actions planner-city-links">' +
+        Object.entries(plannerCities).map(([city, names]) => '<a class="chip" href="#planner?' +
+          esc(new URLSearchParams({ ...row.params, city }).toString()) + '">' + esc(pair(names)) + '</a>').join("") + '</div>';
+    case "arrival-visit": {
+      const query = new URLSearchParams({ scope: "trip", journey: "arrival" });
+      if (row.city) query.set("city", row.city);
+      return msg + '<div class="actions"><a class="chip" href="#planner?' + esc(query.toString()) + '">' +
+        esc(t("공항에서 시내로", "From the airport to the city")) + '</a>' +
+        (row.city ? '<a class="chip" href="#planner?scope=today&amp;city=' + esc(row.city) + '">' +
+          esc(t("시내 도착 뒤 코스 보기", "See stops after reaching the city")) + '</a>' : '') + '</div>';
+    }
+    case "rail-alternatives":
+      return msg + '<div class="actions">' + external("rail", transport[4][7], t("코레일 열차 조회", "Check trains with KORAIL")) +
+        external("express-bus", transport[3][7], t("고속버스 조회", "Check express buses")) + '</div>';
     case "planner-link":
       return '<a class="ma-inline-action" href="#planner?' +
         esc(new URLSearchParams(row.params).toString()) + '">' +
         esc(t("추천 코스 미리보기", "Preview your suggested itinerary")) + "</a>";
-    case "itinerary-day":
+    case "itinerary-day": {
+      const current = ordered().filter(item => item.date === row.date);
+      const changed = current.length !== row.rows.length || current.some((item, i) =>
+        ["id", "time", "end", "place", "name", "locked"].some(key => item[key] !== row.rows[i][key]));
+      if (!changed) return itineraryCard(row);
+      return '<p>' + esc(t("이 답변은 일정을 바꾸기 전에 받았어요.", "This reply shows your itinerary before it changed.")) +
+        '</p>' + button("go/plan", t("내 일정 보기", "View saved itinerary"), "ma-link") +
+        itineraryCard({ ...row, canChange: false });
+    }
     case "itinerary-change":
       return itineraryCard(row);
     case "decision":
@@ -1067,16 +1090,36 @@ function reviseProposal(q, pending, ctx) {
 }
 
 async function sendTravelRequest(q, starter, proposal) {
-  if (!starter && handlePlannerJourneyRequest(q)) return;
-  const plannerParams = !starter && plannerRequest(q);
-  if (plannerParams) {
-    turn("user", "text", { text: q });
-    turn("assistant", "planner-link", { params: plannerParams });
-    studio.draft = "";
-    studio.follow = true;
-    persist();
-    route("planner", plannerParams);
-    return;
+  if (!starter) {
+    const arrival = plannerArrivalVisit(q);
+    const params = arrival?.params || plannerChatRequest(q);
+    let reply;
+    if (/KTX|케이티엑스/i.test(q) && /매진|표가?\s*없|sold out|fully booked|満席|售罄/i.test(q)) {
+      reply = { kind: "rail-alternatives", text: t(
+        "코레일에서 같은 날의 다른 열차와 환승편을 확인해 보세요. 고속버스도 선택할 수 있어요. 저녁까지 도착하려면 도착역이나 터미널에서 숙소까지 가는 시간도 남겨 두세요. 잔여 좌석과 운행 시각은 예매처에서 확인할 수 있어요.",
+        "Check other departures and connecting trains for that day with KORAIL, or compare express buses. Leave time to reach your hotel from the station or terminal before evening. Check live seats and departure times with the operator.") };
+    } else if (arrival?.kind === "arrival-visit") {
+      reply = { ...arrival, text: t("입국 심사와 수하물 수령을 마친 뒤 시내로 이동해요. 공항과 도착지를 고르면 첫 이동을 볼 수 있어요.",
+        "After immigration and baggage claim, choose your airport and destination to see the transfer into the city.") };
+    } else if (params?.report && !params.city) {
+      reply = { kind: "planner-city", params, text: t("비가 오는 곳이 어느 도시예요? 고르면 그 도시의 실내 코스를 찾아볼게요.",
+        "Which city are you in? Choose it to see an indoor route for the rain.") };
+    }
+    if (reply || params) {
+      turn("user", "text", { text: q });
+      studio.draft = "";
+      studio.follow = true;
+      if (reply) {
+        if (ui.page !== "home") historyToHome();
+        postChatReply(reply);
+      } else {
+        turn("assistant", "planner-link", { params });
+        persist();
+        route("planner", params);
+      }
+      return;
+    }
+    if (handlePlannerJourneyRequest(q)) return;
   }
   const ctx = {
     page: ui.page,
