@@ -88,10 +88,18 @@ test('내일 자정 뒤 공항에 도착하고 싶다고 하면 전날 숙소 �
   const cases = [
     ['ko', 360, '공항에는 내일 00:20에 도착하고 싶어. 숙소에서 공항까지는 50분 걸려.', '전날 23:00'],
     ['en-US', 375, 'I want to get to the airport tomorrow at 00:20. It takes 50 minutes from my hotel.', 'Previous day 23:00'],
+    ['en-US', 375, 'I want to reach the airport tomorrow at 00:20. It takes 50 minutes from my hotel to the airport.', 'Previous day 23:00'],
+    ['ja-JP', 360, '明日00:20に空港に着きたい。ホテルから空港まで50分', '前日 23:00'],
+    ['ja-JP', 375, '明日の0時20分に空港に着きたいです。ホテルからは50分かかります。', '前日 23:00'],
+    ['zh-CN', 360, '我想明天00:20到机场，从酒店到机场要50分钟', '前一天 23:00'],
+    ['zh-CN', 375, '我想明天00:20到机场，从酒店过去要50分钟。', '前一天 23:00'],
+    ['ja-JP', 375, '明日００：２０に空港に着きたい。ホテルから空港まで５０分、余裕は０分。', '前日 23:30', '0'],
+    ['zh-CN', 375, '我想明天00:20到机场，从酒店过去要50分钟。不用预留时间。', '前一天 23:30', '0'],
   ];
-  for (const [locale, width, question, departure] of cases) {
+  for (const [locale, width, question, departure, buffer = '30'] of cases) {
     const page = await browser.newPage({ locale, viewport: { width, height: 667 }, isMobile: true, hasTouch: true });
-    if (locale === 'en-US') {
+    await page.route('**/api/**', r => r.fulfill({ status: 503, body: '{}' }));
+    if (width === 375) {
       await page.goto(app + '#trip');
       const trip = page.locator('form[data-form=trip]');
       await trip.locator('[name=hotel]').fill('Myeongdong Station Hotel');
@@ -110,7 +118,7 @@ test('내일 자정 뒤 공항에 도착하고 싶다고 하면 전날 숙소 �
     await reply.getByRole('button').tap();
     await page.waitForURL(url => url.hash.startsWith('#depart?'));
     const form = page.locator('.task-body form[data-form=depart]');
-    assert.deepEqual(await form.evaluate(el => Object.fromEntries(new FormData(el))), { target: '00:20', minutes: '50', buffer: '30' });
+    assert.deepEqual(await form.evaluate(el => Object.fromEntries(new FormData(el))), { target: '00:20', minutes: '50', buffer });
     await page.close();
   }
 });
