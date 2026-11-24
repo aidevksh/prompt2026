@@ -4,6 +4,7 @@ const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+const languageText = readFileSync(path.join(__dirname, "../docs/majung/scripts/planner-languages.js"), "utf8");
 const moduleText = readFileSync(path.join(__dirname, "../docs/majung/scripts/planner-journey.js"), "utf8");
 
 function transfer(trip, city = "seoul", { itinerary = [], days = [], stepfree = false, conversation = [], demo = false } = {}) {
@@ -16,10 +17,17 @@ function transfer(trip, city = "seoul", { itinerary = [], days = [], stepfree = 
     document: { addEventListener() {} }, persist() {}, t: ko => ko, esc: String, external: (id, url) => '<a data-external="' + id + '" href="' + url + '"></a>',
     itineraryClock: () => ({ date: "2026-11-24", time: "13:30" }), studio,
     plannerDayOffset: (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10),
-    turn(role, kind, data) { messages.push({ role, kind, ...data }); },
+    turn(role, kind, data) {
+      const row = { role, kind, id: "turn-" + messages.length, ...data };
+      messages.push(row);
+      conversation.push(row);
+      return row;
+    },
     route(page, params) { location.hash = "#" + page + "?" + new URLSearchParams(params); },
   };
-  vm.runInNewContext(moduleText, ctx);
+  vm.runInNewContext(languageText, ctx);
+  vm.runInContext(moduleText, ctx);
+  ctx.plannerLanguageInstall();
   return {
     ask(q, original = q) { assert.equal(ctx.handlePlannerJourneyRequest(q, undefined, original), true); },
     routeLabel() { return ctx.plannerJourneyPanel().match(/<h3>([^<]+)<\/h3>/)[1]; },
@@ -106,8 +114,11 @@ test("입국 공항을 함께 언급해도 귀국편 공항을 골라요", () =>
 
 test("두 공항 중 어디인지 물으면 공항 선택을 보여줘요", () => {
   const journey = transfer({ hotel: "명동 숙소", departureAirport: "ICN" });
+  journey.ask("서울역에서 김포공항으로 가야 해");
   journey.ask("서울역에서 인천공항 또는 김포공항으로 가야 하나?");
   assert.equal(journey.routeLabel(), "서울역 → 공항 선택");
+  journey.open({ scope: "trip", journey: "departure", city: "seoul" });
+  assert.match(journey.routeLabel(), /김포국제공항$/);
 });
 
 test("다른 도시의 등록 공항으로 택시 경로를 만들지 않아요", () => {
@@ -253,5 +264,42 @@ test("관광을 12월 1일까지 저장해도 11월 29일 귀국일과 그날 �
     journey.open({ scope: "trip", journey: "arrival" });
     assert.match(journey.html(), /입국일 · .*2026-11-27/);
     assert.doesNotMatch(journey.html(), /마지막 일정|귀국일 ·/);
+  }
+});
+
+test("일본어와 중국어로 말한 숙소와 항공편만 지도와 비행 시각에 써요", () => {
+  const examples = [
+    ["明洞駅ホテル", "仁川空港から明洞のホテルに行きたいです。", "明洞のホテルから金浦空港へ帰国します。", "午後3時にホテルを出ます。", "飛行機は午後8時半に出発します。"],
+    ["明洞站酒店", "从仁川机场去明洞的酒店。", "从明洞的酒店去金浦机场回国。", "下午3点从酒店出发。", "航班在晚上8点半起飞。"],
+  ];
+  for (const [hotel, arrival, departure, hotelTime, flightTime] of examples) {
+    const trip = { hotel, departureTime: "19:50" };
+    const journey = transfer(trip);
+    journey.ask(arrival);
+    const map = () => new URL(journey.html().match(/data-external="journey-map" href="([^"]+)"/)[1]);
+    assert.equal(map().searchParams.get("destination"), hotel);
+    journey.ask(hotelTime + departure);
+    assert.equal(map().searchParams.get("origin"), hotel);
+    assert.equal(trip.journeyChoices.seoul.departure.clock, undefined);
+    assert.match(journey.html(), /19:50/);
+    journey.ask(hotelTime + departure + flightTime);
+    assert.equal(trip.journeyChoices.seoul.departure.clock, "20:30");
+    journey.ask(departure + flightTime.replace("午後8時半", "夜12時").replace("晚上8点半", "晚上12点"));
+    assert.equal(trip.journeyChoices.seoul.departure.clock, "00:00");
+  }
+});
+
+test("항공편이 세 시인지 묻기만 하면 저장한 귀국 시각을 유지해요", () => {
+  for (const q of [
+    "명동 숙소에서 김포공항으로 가야 해. 귀국편은 오후 3시야?",
+    "From my hotel to Gimpo Airport for my flight home. My flight is at 3 pm, right?",
+    "明洞のホテルから金浦空港へ帰国します。飛行機は午後3時ですか？",
+    "从明洞的酒店去金浦机场回国。航班是下午3点吗？",
+  ]) {
+    const trip = { departureTime: "19:50" };
+    const journey = transfer(trip);
+    journey.ask(q);
+    assert.equal(trip.journeyChoices.seoul.departure.clock, undefined);
+    assert.match(journey.html(), /19:50/);
   }
 });
