@@ -265,6 +265,7 @@ async function generatePlanner(previous) {
   const input = { ...plannerPreferences, interests: [...plannerPreferences.interests],
     dates, now, anchors: session.context.anchors,
     trip, stepfree: session.stepfree, conditions: session.conditions };
+  if (session.journey && session.scope === "request") input.trip = plannerJourney.tripForPreview(input.trip, city);
   session.input = input;
   session.previous = previous;
   session.awaitingConditions = true;

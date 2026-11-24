@@ -283,7 +283,9 @@ function renderReply(row) {
     case "planner-link":
       return '<a class="ma-inline-action" href="#planner?' +
         esc(new URLSearchParams(row.params).toString()) + '">' +
-        esc(t("추천 코스 미리보기", "Preview your suggested itinerary")) + "</a>";
+        esc(row.params?.journey === "departure" ? t("귀국 · 공항으로", "Departure · to airport") :
+          row.params?.journey === "arrival" ? t("입국 · 숙소로", "Arrival · to accommodation") :
+          t("추천 코스 미리보기", "Preview your suggested itinerary")) + "</a>";
     case "itinerary-day": {
       const current = ordered().filter(item => item.date === row.date);
       const changed = current.length !== row.rows.length || current.some((item, i) =>
@@ -1115,6 +1117,7 @@ async function sendTravelRequest(q, starter, proposal) {
       reply = { kind: "planner-city", params, text: t("비가 오는 곳이 어느 도시예요? 고르면 그 도시의 실내 코스를 찾아볼게요.",
         "Which city are you in? Choose it to see an indoor route for the rain.") };
     }
+    if (!reply && !arrival && submitPlannerJourney(q)) return;
     if (reply || params) {
       turn("user", "text", { text: q });
       studio.draft = "";
@@ -1129,7 +1132,6 @@ async function sendTravelRequest(q, starter, proposal) {
       }
       return;
     }
-    if (handlePlannerJourneyRequest(q)) return;
   }
   const ctx = {
     page: ui.page,

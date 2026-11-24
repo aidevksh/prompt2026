@@ -69,6 +69,16 @@ const plannerJourney = (() => {
     if (matches.length) return matches[0].place;
     return state.trip.hotel && /숙소|호텔|hotel|accommodation/i.test(text) ? "hotel" : "";
   }
+  function arrivalHotel(text) {
+    // Only take a name the traveler labels explicitly. Other descriptions can be entered on the card.
+    const match = text.match(/\b(?:my|our|the)\s+(?:hotel|accommodation)\b\s*(?:[,：:]\s*|(?:is\s+)?(?:called|named)\s+)["“]?([^,;!?：。\n”"]+)/i);
+    if (!match) return "";
+    const name = match[1].trim().replace(/\.$/, "").trim();
+    // Preserve abbreviations in names. Ask for the name on the card if another sentence follows.
+    if (/\.\s/.test(name.replace(/\b(?:St|Mt|No|Univ)\./gi, ""))) return "";
+    if (!name || name.length > 120 || /^(?:please|thanks?|can|could|would|how|when|where|which|if|near|next|by|in|at|on|after|before|and|but|not|I|we)\b/i.test(name)) return "";
+    return name;
+  }
   function flightClock(text, leg) {
     const times = text.matchAll(/(오전|오후|아침|저녁|밤)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})분)?/g);
     for (const match of times) {
@@ -89,21 +99,43 @@ const plannerJourney = (() => {
     }
     return "";
   }
-  function settings(leg, cityId) {
-    return state.trip.journeyChoices?.[cityId]?.[leg] || {};
+  function journeyDate() {
+    const query = params(), date = query.get("start");
+    return query.get("journey") && query.get("scope") === "request" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(date) && query.get("end") === date ? date : "";
   }
-  function save(leg, cityId, patch) {
-    const all = state.trip.journeyChoices ||= {};
+  function choicesForDate(leg, date, write = false) {
+    const trip = state.trip;
+    if (date && date !== trip[leg]) {
+      if (!write) return trip.datedJourneyChoices?.[date];
+      trip.datedJourneyChoices ||= {};
+      return trip.datedJourneyChoices[date] ||= {};
+    }
+    return write ? (trip.journeyChoices ||= {}) : trip.journeyChoices;
+  }
+  function settings(leg, cityId, date) {
+    return choicesForDate(leg, date)?.[cityId]?.[leg] || {};
+  }
+  function tripForPreview(trip, cityId) {
+    const date = journeyDate(), leg = direction();
+    if (!date || date === state.trip[leg]) return trip;
+    const selection = settings(leg, cityId, date);
+    return { ...trip, [leg]: date, [leg + "Time"]: selection.clock || "",
+      [leg + "Airport"]: selection.airport || "", [leg + "Flight"]: "", flight: "",
+      journeyChoices: { [cityId]: { [leg]: selection } } };
+  }
+  function save(leg, cityId, patch, date) {
+    const all = choicesForDate(leg, date, true);
     const legs = all[cityId] ||= {};
     legs[leg] = { ...legs[leg], ...patch };
     persist();
   }
-  function placesFor(leg, cityId) {
+  function placesFor(leg, cityId, departure = state.trip.departure) {
     const options = {};
     const hotel = state.trip.hotel?.trim();
     if (hotel && (!region(hotel) || region(hotel) === cityId)) options.hotel = hotel;
     if (leg === "departure") {
-      const last = state.itinerary.filter(s => s.date === state.trip.departure && (s.name || s.place))
+      const last = state.itinerary.filter(s => s.date === departure && (s.name || s.place))
         .sort((a, b) => String(b.time).localeCompare(String(a.time)))[0];
       if (last) {
         const known = typeof plannerRegional !== "undefined" && plannerRegional[last.place];
@@ -140,11 +172,12 @@ const plannerJourney = (() => {
         esc(name) + '</button>').join("") + '</div></fieldset>';
   }
   function panelHtml() {
-    const leg = direction(), arrival = leg === "arrival", cityId = city(), trip = state.trip;
-    const selection = settings(leg, cityId);
+    const leg = direction(), arrival = leg === "arrival", cityId = city(), trip = tripForPreview(state.trip, cityId);
+    const selection = settings(leg, cityId, journeyDate());
     const registered = mentionedAirports(trip[leg + "Airport"]);
     const airport = selection.airport ?? (registered.length === 1 && localAirports[cityId].includes(registered[0]) ? registered[0] : "");
-    const options = placesFor(leg, cityId);
+    const options = placesFor(leg, cityId, trip.departure);
+    if (arrival && selection.namedHotel) options.namedHotel = selection.namedHotel;
     const preview = !arrival && previewOrigin(cityId, trip.departure);
     if (preview) options[preview.key] = preview.name;
     if (!arrival && selection.place?.startsWith("visit-")) {
@@ -154,6 +187,7 @@ const plannerJourney = (() => {
     const endpoint = Object.hasOwn(options, selection.place) ? selection.place :
       options.hotel ? "hotel" : options.stop ? "stop" : preview && preview.date === trip.departure ? preview.key : "";
     const place = options[endpoint];
+    const hotelEndpoint = endpoint === "hotel" || endpoint === "namedHotel";
     const airportName = airport && airports[airport] ? t(...airports[airport].slice(0, 2)) : "";
     const mode = selection.mode || (cityId === "seoul" ? "rail" : "taxi");
     const rail = mode === "rail";
@@ -182,27 +216,31 @@ const plannerJourney = (() => {
       detail = t("다른 지역의 공항입니다. 도시 간 이동 구간과 연결편을 확인하세요.", "This airport serves another region. Check the intercity leg and the onward connection.");
     } else if (airportName && place) {
       const seoulRail = cityId === "seoul" && ["icn", "gmp"].includes(airport);
-      if (rail && seoulRail) {
+      if (!hotelEndpoint && rail && seoulRail) {
         const hub = areas.seoul.hongdae[2].test(place) ? t("홍대입구역", "Hongik Univ. Station") : t("서울역", "Seoul Station");
         routeSteps = [airportLabel, t("공항철도 일반열차", "AREX all-stop train"), hub];
         if (place !== hub) routeSteps.push(place);
         detail = t("일반열차 시간표와 역에서 숙소·경유지까지의 이동을 확인하세요.", "Check the all-stop timetable and the connection between the station and your local stop.");
         link = external("journey-rail", "https://www.arex.or.kr/", t("공항철도 시간표", "AREX timetable"));
-      } else {
+      } else if (!hotelEndpoint) {
         routeSteps.splice(1, 0, transit[mode]);
         detail = rail ? t("이 구간의 철도 연결과 환승은 미확인입니다.", "Rail connections and transfers for this leg are unverified.") :
           t("택시 승차 위치와 예상 요금을 출발 전에 확인하세요.", "Check the pickup point and fare estimate before leaving.");
       }
       const from = arrival ? airportLabel : place, to = arrival ? place : airportLabel;
       const mapParams = new URLSearchParams({ api: "1", origin: from, destination: to, travelmode: rail ? "transit" : "driving" });
-      link += external("journey-map", "https://www.google.com/maps/dir/?" + mapParams, t("지도에서 구간 확인", "Check this leg on the map"));
+      const mapLabel = hotelEndpoint ? t("구글 지도에서 경로 확인", "Check route in Google Maps") : t("지도에서 구간 확인", "Check this leg on the map");
+      link += external("journey-map", "https://www.google.com/maps/dir/?" + mapParams, mapLabel);
     } else {
       detail = !airportName ? t("항공권에 적힌 공항을 선택하세요.", "Choose the airport on your ticket.") :
         t("숙소나 경유할 지역을 선택하세요.", "Choose your accommodation or a local stop.");
     }
     if (!arrival) routeSteps.reverse();
     const airportChoices = choices(arrival ? t("도착 공항", "Arrival airport") : t("귀국편 출발 공항", "Departure airport"), "airport", airportOptions, airport);
-    const placeChoices = choices(arrival ? t("도착지", "Destination") : t("출발지", "Origin"), "place", placeOptions, endpoint);
+    const hotelForm = arrival ? '<form class="fields" data-journey-hotel><label>' + esc(t("숙소 이름·주소", "Hotel name or address")) +
+      '<input name="hotel" type="text" maxlength="120" required value="' + esc(endpoint === "namedHotel" ? place : "") +
+      '"></label><button type="submit" class="chip">' + esc(t("확인", "Confirm")) + '</button></form>' : "";
+    const placeChoices = choices(arrival ? t("도착지", "Destination") : t("출발지", "Origin"), "place", placeOptions, endpoint) + hotelForm;
     const firstChoice = !airportName ? airportChoices : !place ? placeChoices : "";
     const controls = (firstChoice !== airportChoices ? airportChoices : "") + (firstChoice !== placeChoices ? placeChoices : "") +
       choices(t("이동 수단", "Transport"), "mode", cityId === "jeju" ? { taxi: transit.taxi } : transit, mode);
@@ -215,14 +253,14 @@ const plannerJourney = (() => {
       '<div aria-live="polite"><h3>' + esc(routeSteps.join(" → ")) + '</h3><p>' +
       esc(metadata.join(" · ")) + '</p>' +
       (preview && endpoint === preview.key ? '<small>' + esc(previewTitle + " · " + preview.date) + '</small>' : "") +
-      '<p>' + esc(detail) + '</p>' +
+      (detail ? '<p>' + esc(detail) + '</p>' : '') +
       (advice ? '<p>' + esc(advice) + '</p>' : "") + '<small>' +
       esc(t("소요시간·시간표·요금 미확인", "Travel time, timetable and fare unverified")) +
       '</small></div>' + firstChoice + '<details><summary>' +
       esc(t("이동 계획 조정", "Adjust transfer")) + '</summary>' + controls +
       '</details><div class="actions">' + link + '</div></section>';
   }
-  function handle(q) {
+  function handle(q, beforeOpen, original = q) {
     const request = String(q || "").trim();
     // A prior leg can be background: “입국은 인천이었고 귀국은 서울역에서 김포공항으로”.
     const clauses = request.split(/(?=(?:귀국|입국|출국)(?:편)?[은는]|\b(?:for (?:my |the )?return|but now)\b)/i);
@@ -238,21 +276,56 @@ const plannerJourney = (() => {
     const leg = outbound ? "departure" : "arrival";
     const ids = mentionedAirports(text);
     const code = requestedAirport(text, leg, ids);
-    const cityId = region(text) || (code === "pus" ? "busan" : code === "cju" ? "jeju" : "") ||
+    const namedHotel = !outbound && arrivalHotel(String(original));
+    const cityId = region(namedHotel) || region(text) || (code === "pus" ? "busan" : code === "cju" ? "jeju" : "") ||
       (typeof ui !== "undefined" && ui.page !== "planner" && region(state.trip.hotel)) || city();
     const patch = {};
     if (ids.length) patch.airport = code;
-    const place = localPlace(text, cityId, outbound);
-    if (place) patch.place = place;
+    if (namedHotel) {
+      patch.namedHotel = namedHotel;
+      patch.place = "namedHotel";
+    } else {
+      const place = localPlace(text, cityId, outbound);
+      if (place) patch.place = place;
+    }
     if (/택시|taxi/i.test(text)) patch.mode = "taxi";
     else if (cityId !== "jeju" && /철도|전철|지하철|train|rail/i.test(text)) patch.mode = "rail";
     const clock = flightClock(text, leg);
     if (clock) patch.clock = clock;
-    if (Object.keys(patch).length) save(leg, cityId, patch);
+    const dateWords = String(original);
+    const today = /오늘|\btoday\b|今日|今天/i.test(dateWords);
+    const tomorrow = /내일|\btomorrow\b|明日|明天/i.test(dateWords);
+    let date = "";
+    if (today !== tomorrow) {
+      const base = itineraryClock().date;
+      date = tomorrow ? plannerDayOffset(base, 1) : base;
+    } else if (!today && !/\d{1,2}\s*(?:월|일)|\d{4}-\d{2}-\d{2}/.test(dateWords) &&
+        direction() === leg && params().get("city") === cityId) {
+      date = journeyDate();
+    }
+    if (Object.keys(patch).length) save(leg, cityId, patch, date);
     if (typeof plannerPreferences !== "undefined") plannerPreferences.city = cityId;
-    route("planner", { scope: "trip", journey: leg, city: cityId });
+    const requestParams = date ? { scope: "request", start: date, end: date, basis: date } : { scope: "trip" };
+    Object.assign(requestParams, { journey: leg, city: cityId });
+    beforeOpen?.(requestParams);
+    route("planner", requestParams);
     return true;
   }
+  document.addEventListener("submit", event => {
+    const form = event.target;
+    if (!form.matches("#planner-journey form[data-journey-hotel]") || direction() !== "arrival") return;
+    event.preventDefault();
+    const input = form.elements.hotel, name = input.value.trim();
+    if (!name) {
+      input.value = "";
+      input.reportValidity();
+      return;
+    }
+    save("arrival", city(), { place: "namedHotel", namedHotel: name }, journeyDate());
+    form.closest("#planner-journey").outerHTML = panelHtml();
+    const nextPanel = document.getElementById("planner-journey");
+    (nextPanel.querySelector('[data-external="journey-map"]') || nextPanel.querySelector('[data-journey="airport"]')).focus();
+  });
   document.addEventListener("click", event => {
     const button = event.target.closest?.("#planner-journey [data-journey]");
     if (!button) return;
@@ -261,9 +334,13 @@ const plannerJourney = (() => {
     const adjusting = !!button.closest("details");
     const query = params();
     query.set("city", city());
+    if (journey === "leg" && journeyDate() && choice !== direction()) {
+      route("planner", { scope: "trip", journey: choice, city: city() });
+      return;
+    }
     if (journey === "leg") query.set("journey", choice);
     else {
-      save(direction(), city(), { [journey]: choice });
+      save(direction(), city(), { [journey]: choice }, journeyDate());
     }
     history.replaceState(history.state, "", "#planner?" + query);
     panel.outerHTML = panelHtml();
@@ -277,8 +354,9 @@ const plannerJourney = (() => {
   function refreshPreview() {
     const node = document.getElementById("planner-journey");
     if (!node || direction() !== "departure") return;
-    const preview = previewOrigin(city(), state.trip.departure);
-    if (node.dataset.previewOrigin === originSignature(preview, placesFor("departure", city()).stop)) return;
+    const departure = journeyDate() || state.trip.departure;
+    const preview = previewOrigin(city(), departure);
+    if (node.dataset.previewOrigin === originSignature(preview, placesFor("departure", city(), departure).stop)) return;
     const open = node.querySelector("details").open;
     const active = node.contains(document.activeElement) ? document.activeElement : null;
     node.outerHTML = panelHtml();
@@ -299,11 +377,21 @@ const plannerJourney = (() => {
     observed.add(host);
     refreshPreview();
   }
-  return { panelHtml, handle, watchResult };
+  return { panelHtml, handle, watchResult, tripForPreview };
 })();
 
 function plannerJourneyPanel() {
   if (typeof MutationObserver !== "undefined") queueMicrotask(plannerJourney.watchResult);
   return plannerJourney.panelHtml();
 }
-function handlePlannerJourneyRequest(q) { return plannerJourney.handle(q); }
+function handlePlannerJourneyRequest(q, beforeOpen, original) { return plannerJourney.handle(q, beforeOpen, original); }
+
+function submitPlannerJourney(q) {
+  return handlePlannerJourneyRequest(q, params => {
+    turn("user", "text", { text: q });
+    turn("assistant", "planner-link", { params });
+    studio.draft = "";
+    studio.follow = true;
+    persist();
+  }, q);
+}

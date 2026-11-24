@@ -8,11 +8,15 @@ const moduleText = readFileSync(path.join(__dirname, "../docs/majung/scripts/pla
 
 function transfer(trip, city = "seoul", { itinerary = [], days = [] } = {}) {
   const location = { hash: "#planner?scope=trip&journey=arrival" };
+  const messages = [], studio = { draft: "", follow: false };
   const ctx = {
     location, URLSearchParams, state: { trip, itinerary }, plannerPreferences: { city },
     plannerSession: { input: { city }, preview: { days } }, directory: { national: { names: ["국립중앙박물관", "National Museum of Korea"] } },
     plannerRegional: {}, nameOf: row => row.name,
-    document: { addEventListener() {} }, persist() {}, t: ko => ko, esc: String, external: () => "",
+    document: { addEventListener() {} }, persist() {}, t: ko => ko, esc: String, external: (id, url) => '<a data-external="' + id + '" href="' + url + '"></a>',
+    itineraryClock: () => ({ date: "2026-11-24", time: "13:30" }), studio,
+    plannerDayOffset: (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10),
+    turn(role, kind, data) { messages.push({ role, kind, ...data }); },
     route(page, params) { location.hash = "#" + page + "?" + new URLSearchParams(params); },
   };
   vm.runInNewContext(moduleText, ctx);
@@ -20,6 +24,9 @@ function transfer(trip, city = "seoul", { itinerary = [], days = [] } = {}) {
     ask(q) { assert.equal(ctx.handlePlannerJourneyRequest(q), true); },
     routeLabel() { return ctx.plannerJourneyPanel().match(/<h3>([^<]+)<\/h3>/)[1]; },
     html() { return ctx.plannerJourneyPanel(); },
+    submit(q) { studio.draft = q; return ctx.submitPlannerJourney(q); },
+    previewTrip() { return vm.runInContext("plannerJourney.tripForPreview(state.trip, plannerPreferences.city)", ctx); },
+    messages, studio,
   };
 }
 
@@ -33,6 +40,24 @@ test("귀국 출발지를 다시 말하면 지난 경유지와 이름이 겹치�
   assert.match(journey.routeLabel(), /^홍대입구역 → .*김포국제공항$/);
   journey.ask("서울역 호텔에서 체크아웃했고 지금 서울역에서 김포공항으로 가");
   assert.equal(journey.routeLabel(), "서울역 → 공항철도 일반열차 → 김포국제공항");
+});
+
+test("오늘 귀국한다고 말해도 예전에 등록한 귀국편은 그 날짜에 남겨 둬요", () => {
+  const trip = { departure: "2026-12-07", departureTime: "09:00", departureAirport: "GMP", flight: "DEMO" };
+  const journey = transfer(trip);
+  const q = "오늘 11시에 체크아웃했고 인천공항 비행기는 저녁 8시야. 지금 서울역에 있어";
+  assert.ok(journey.submit(q));
+  assert.match(journey.html(), /2026-11-24 · 한국 시각 20:00/);
+  assert.doesNotMatch(journey.html(), /2026-12-07|09:00|DEMO/);
+  assert.equal(journey.previewTrip().departureTime, "20:00");
+  assert.equal(journey.previewTrip().departure, "2026-11-24");
+  assert.equal(trip.departure, "2026-12-07");
+  assert.equal(trip.departureTime, "09:00");
+  assert.equal(trip.journeyChoices, undefined);
+  assert.equal(journey.studio.draft, "");
+  assert.equal(journey.messages[0].text, q);
+  assert.equal(journey.messages[1].params.start, "2026-11-24");
+  assert.equal(journey.messages[1].params.journey, "departure");
 });
 
 test("귀국일에는 고른 출발지, 숙소, 저장한 일정, 추천 장소 순으로 보여줘요", () => {
@@ -98,4 +123,30 @@ test("숙소 출발 시각을 귀국편 비행 시각에 덮어쓰지 않아요"
   assert.equal(trip.journeyChoices.seoul.departure.clock, "20:00");
   journey.ask("인천공항에 밤 11시에 도착해. 숙소까지 갈 수 있을까?");
   assert.equal(trip.journeyChoices.seoul.arrival.clock, "23:00");
+});
+
+test("말한 숙소 이름을 입국 카드와 지도 목적지에 그대로 써요", () => {
+  const trip = { hotel: "등록 숙소", departureAirport: "GMP" };
+  const journey = transfer(trip);
+  const hotel = "Toyoko Inn Seoul Dongdaemun 2";
+  journey.ask("I just landed at Incheon Airport. Take me straight to my hotel, " + hotel + ".");
+  assert.equal(journey.routeLabel(), "인천국제공항 → " + hotel);
+  const href = journey.html().match(/data-external="journey-map" href="([^"]+)"/)[1];
+  const map = new URL(href);
+  assert.equal(map.searchParams.get("origin"), "인천국제공항");
+  assert.equal(map.searchParams.get("destination"), hotel);
+  assert.doesNotMatch(journey.html(), /data-external="journey-rail"/);
+  assert.equal(trip.hotel, "등록 숙소");
+  journey.ask("이제 공항 가야 돼?");
+  assert.equal(journey.routeLabel(), "등록 숙소 → 김포국제공항");
+});
+
+test("숙소 이름 속 역명과 마침표를 살리고 이름이 없으면 직접 입력을 열어 둬요", () => {
+  const journey = transfer({});
+  journey.ask("From Incheon Airport to my hotel, if possible.");
+  assert.equal(journey.routeLabel(), "인천국제공항 → 도착지 선택");
+  assert.match(journey.html().split("<details>")[0], /data-journey-hotel/);
+  assert.doesNotMatch(journey.html(), /data-external="journey-map"/);
+  journey.ask("From Incheon Airport to our hotel, St. James & Hongdae Inn.");
+  assert.equal(journey.routeLabel(), "인천국제공항 → St. James & Hongdae Inn");
 });
