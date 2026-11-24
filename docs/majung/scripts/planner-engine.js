@@ -72,6 +72,7 @@ const plannerAreas = [
   { city: "busan", id: "daeyeon", match: /^(?:대연역(?:\s*3번\s*출구)?|daeyeon station(?: exit 3)?)$/i, point: [35.135, 129.092] },
   { city: "busan", match: /부산역|busan station/i, point: [35.115, 129.042] },
   { city: "busan", match: /해운대|haeundae/i, point: [35.163, 129.159] },
+  { city: "busan", match: /광안리|gwangalli|広安里|广安里|廣安里/i, point: plannerRegional.busanBeach.point },
   { city: "jeju", id: "seogwipo", match: /서귀포|seogwipo/i, point: [33.254, 126.509] },
 ];
 const plannerCityHalls = {

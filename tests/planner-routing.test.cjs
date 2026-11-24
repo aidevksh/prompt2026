@@ -53,6 +53,17 @@ test("도시 이름이 붙은 시청 약속을 그 도시에 남겨요", () => {
   }
 });
 
+test("광안리 예약이 있는 날에는 제주 관람을 끼워 넣지 않아요", () => {
+  for (const name of ["광안리해수욕장 예약", "Dinner at Gwangalli Beach", "広安里の予約", "广安里晚餐"]) {
+    const anchors = [{ date, name, time: "14:00", locked: true }];
+    assert.ok(preview("busan", "09:00", { anchors }).stops.length);
+    const jeju = preview("jeju", "09:00", { anchors });
+    assert.equal(jeju.stops.length, 0);
+    assert.match(jeju.reason, /도시 간 이동/);
+    assert.ok(preview("jeju", "09:00", { anchors, dates: ["2026-11-25"] }).stops.length);
+  }
+});
+
 test("당일 입국·귀국이면 공항 카드에서 바꾼 두 시각 사이에만 방문해요", () => {
   for (const city of ["seoul", "busan", "jeju"]) {
     const legs = { arrival: { clock: "08:00" }, departure: { clock: "19:00" } };
