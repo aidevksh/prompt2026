@@ -28,6 +28,7 @@
 }
 .planner summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 650 }
 .planner-settings summary small { color: var(--muted); margin-inline-start: .5rem }
+.planner-earlier summary small { display: block; color: var(--muted) }
 .planner-group { min-width: 0; border: 0; margin: .5rem 0; padding: 0 }
 .planner-group legend { font-weight: 650; padding: .3rem 0 }
 .planner-group > div, .planner-options { display: flex; flex-wrap: wrap; gap: 6px }
@@ -55,10 +56,25 @@
 .planner-day li { display: grid; grid-template-columns: auto 1fr; gap: .75rem; align-items: baseline; padding: .45rem 0 }
 .planner-day time { font-size: .83rem; font-variant-numeric: tabular-nums; color: var(--muted) }
 .planner .planner-change { color: var(--ink); background: var(--wash); border-radius: 10px; padding: .5rem .65rem }
+.planner-companion-change:not(:empty) {
+  display: block;
+  padding: .5rem .65rem;
+  border-inline-start: 3px solid var(--teal);
+  color: var(--ink);
+  background: var(--wash);
+}
+.planner:has(.planner-settings[open]) .planner-result-change { display: none }
+.planner .planner-show-result { width: 100%; margin-top: .4rem; font-weight: 650 }
 .planner-options { margin-top: .6rem }
 .planner-sources { margin-top: .75rem }
 @media (max-width: 600px) {
-  .planner { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
-  .planner-controls, #planner-result, .planner-journey { padding: .5rem .75rem }
-  .planner .planner-save { flex: 1 0 100% }
+  .planner { gap: .5rem; padding-bottom: max(16px, env(safe-area-inset-bottom)) }
+  .planner-controls { padding: 0 .75rem }
+  #planner-result, .planner-journey { padding: .5rem .75rem }
+  #planner-result :is(h2, h3, p) { margin-block: .15rem }
+  .planner-day { margin-top: .45rem; padding-top: .35rem }
+  .planner-day li { padding-block: .24rem }
+  .planner-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .planner-options [data-planner=indoors] { grid-column: 1 / -1 }
+  .planner-options [data-planner=replan]:first-child { grid-column: 1 / -1 }
 }

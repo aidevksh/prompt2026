@@ -94,7 +94,10 @@ function plannerDrawResult() {
   const host = shell.querySelector("#planner-result");
   if (ui.page === "planner" && host) {
     plannerSession.sources = !!host.querySelector(".planner-sources[open]");
+    plannerSession.earlier = !!host.querySelector(".planner-earlier[open]");
     host.innerHTML = plannerResult(plannerSession);
+    const change = shell.querySelector(".planner-companion-change");
+    if (change) change.textContent = plannerChange(plannerSession.previous, plannerSession.preview.days);
   }
 }
 
@@ -160,13 +163,10 @@ function plannerControls(session) {
   if (session.requested) scope.push(["request", t("말한 기간", "Requested dates")]);
   const companions = Object.entries(plannerCompanions).filter(([value]) => value !== "any");
   const selected = plannerCompanions[plannerPreferences.companion];
-  return plannerGroup(t("도시", "City"), Object.entries(plannerCities).map(([v, words]) =>
-    plannerChoice("city", v, pair(words), v === plannerPreferences.city))) +
-    plannerGroup(t("기간", "Dates"), scope.map(([v, label]) =>
-    plannerChoice("scope", v, label, v === session.scope))) +
-    plannerGroup(t("누구와 가세요?", "Who's coming?"), companions.map(([v, words]) =>
+  return plannerGroup(t("누구와 가세요?", "Who's coming?"), companions.map(([v, words]) =>
       plannerChoice("companion", v, pair(words), v === plannerPreferences.companion))) +
     '<p class="planner-hint">' + esc(t(selected[2], selected[3])) + '</p>' +
+    '<output class="planner-companion-change">' + esc(plannerChange(session.previous, session.preview.days)) + '</output>' +
     '<details class="planner-details"' + (session.details ? ' open' : '') + '><summary>' +
     esc(t("속도 · 취향 · 시연 설정", "Pace, interests & demo settings")) + '</summary>' +
     plannerGroup(t("여행 속도", "Pace"), [["easy", t("여유", "Relaxed")], ["full", t("알참", "Full")]].map(([v, label]) =>
@@ -179,7 +179,13 @@ function plannerControls(session) {
       ["", t("시연 끄기", "No simulation")], ["rain", t("비 예시", "Sample rain")],
       ...(plannerPreferences.city === "seoul" ? [["closure", t("덕수궁 임시휴무 예시", "Sample Deoksugung closure")]] : []),
     ].map(([v, label]) => plannerChoice("scenario", v, label, v === session.scenario))) +
-    plannerChoice("demo", "clock", t("낮 시간으로 시연", "Try a daytime demo"), session.demo) + '</details>';
+    plannerChoice("demo", "clock", t("낮 시간으로 시연", "Try a daytime demo"), session.demo) + '</details>' +
+    plannerGroup(t("도시", "City"), Object.entries(plannerCities).map(([v, words]) =>
+      plannerChoice("city", v, pair(words), v === plannerPreferences.city))) +
+    plannerGroup(t("기간", "Dates"), scope.map(([v, label]) =>
+      plannerChoice("scope", v, label, v === session.scope))) +
+    '<button type="button" class="planner-show-result" data-planner="show-result">' +
+    esc(t("코스 보기", "View itinerary")) + '</button>';
 }
 
 function plannerStopName(id) {
@@ -273,6 +279,20 @@ function plannerDayResult(session, day) {
       '</span></li>').join("") + '</ol></section>';
 }
 
+function plannerEarlierDays(session, days) {
+  if (!days.length) return "";
+  const start = days[0].date, end = days.at(-1).date;
+  const { anchors, now } = session.input;
+  const nextBooking = anchors.filter(a => a.locked && a.date >= start && a.date <= end &&
+    (a.date > now.date || (a.date === now.date && a.time >= now.time)))
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
+  const booking = nextBooking ? '<small>' + esc(t("고정 약속", "Fixed booking") + ' · ' +
+    dateLabel(nextBooking.date) + ' ' + nextBooking.time + ' ' + nameOf(nextBooking)) + '</small>' : '';
+  return '<details class="planner-earlier"' + (session.earlier ? ' open' : '') + '><summary>' +
+    esc(t("앞선 날짜 보기", "View earlier dates")) + ' · ' + esc(start === end ? start : start + ' – ' + end) +
+    booking + '</summary>' + days.map(day => plannerDayResult(session, day)).join("") + '</details>';
+}
+
 function plannerResult(session) {
   const { input, preview, scope, requested } = session;
   const { now, dates } = input;
@@ -282,6 +302,8 @@ function plannerResult(session) {
   const basis = scope === "request" && plannerValidDate(requested.basis) ? requested.basis : now.date;
   const change = plannerChange(session.previous, preview.days);
   const emptyToday = scope === "today" && !preview.days.some(d => d.stops.length);
+  const firstVisitDay = Math.max(0, preview.days.findIndex(day => day.stops.length));
+  const earlierDays = preview.days.slice(0, firstVisitDay);
   const mode = preview.mode === "llm" ? t("모델이 제안한 순서", "Model-assisted order") :
     t("규칙 기반 초안", "Rule-based draft");
   const source = input.city !== "seoul" ? t("지역 시연 예시 · 당일 운영 미확인", "Regional demo · same-day hours unverified") :
@@ -294,12 +316,13 @@ function plannerResult(session) {
     '<p class="planner-source">' + esc(mode) + (session.pending ? ' · ' + t("추천 갱신 중…", "Updating…") : '') +
       '<br>' + esc(source) + (session.conditions.sample || session.conditions.rainSource === "reported" ?
       '<br>' + plannerEvidence(session) : '') + '</p>' +
-    (change ? '<p class="planner-change">' + esc(change) + '</p>' : '') +
+    (change ? '<p class="planner-change planner-result-change">' + esc(change) + '</p>' : '') +
     (!dates.length ? '<p>' + esc(t("저장된 여행 기간을 확인해 주세요.", "Check the saved trip dates.")) + '</p>' : '') +
-    preview.days.map((day,index) => plannerDayResult(session,day) + (index === 0 ?
+    preview.days.slice(firstVisitDay).map((day,index) => plannerDayResult(session,day) + (index === 0 ?
       (emptyToday ? '<div class="planner-options">' + plannerChoice("scope", "trip", t("전체 여행 보기", "See the whole trip"), false) +
         (!session.demo ? plannerChoice("demo", "clock", t("낮 시간으로 시연", "Try a daytime demo"), false) : '') + '</div>' : '') +
-      plannerActions(session) : '')).join("") + plannerSources(session);
+      plannerActions(session) : '')).join("") +
+    plannerEarlierDays(session, earlierDays) + plannerSources(session);
 }
 
 function plannerControlPanel(session) {
@@ -310,7 +333,7 @@ function plannerControlPanel(session) {
 }
 pages.planner = ["추천 코스 미리보기", "Itinerary preview", "route"];
 screens.planner = () => '<div class="planner">' + (plannerSession.journey ? plannerJourneyPanel() : '') +
-  '<section class="planner-controls">' + plannerControlPanel(plannerSession) + '</section><section id="planner-result" aria-live="polite">' +
+  '<section class="planner-controls">' + plannerControlPanel(plannerSession) + '</section><section id="planner-result" tabindex="-1" aria-live="polite">' +
   plannerResult(plannerSession) + '</section>' + (!plannerSession.journey ? plannerJourneyPanel() : '') + '</div>';
 const plannerHomeScreen = screens.home;
 screens.home = () => '<div class="planner-home">' + plannerEntry("today") + '</div>' + plannerHomeScreen();
@@ -320,6 +343,14 @@ document.addEventListener("click", (e) => {
   if (!btn || !plannerSession) return;
   const session = plannerSession;
   const { planner: group, value } = btn.dataset;
+  if (group === "show-result") {
+    session.options = false;
+    shell.querySelector(".planner-settings").open = false;
+    const result = shell.querySelector("#planner-result");
+    result.focus({ preventScroll: true });
+    result.scrollIntoView({ block: "start" });
+    return;
+  }
   if (group === "save") {
     if (session.awaitingConditions || session.saveResult?.ok) return;
     session.revision++;
