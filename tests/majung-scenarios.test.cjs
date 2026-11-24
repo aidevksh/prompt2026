@@ -665,6 +665,46 @@ test('홈에서 말한 내일 00:35 귀국편을 오늘 공항 이동 안내에 
   assert.equal(await trip.locator('[name=departureTime]').inputValue(), '19:50');
 });
 
+for (const [locale, flight, target, previousDay] of [
+  ['ja-JP', '明日、金浦空港から帰国します。飛行機は午前2時に出発します。ホテルを何時に出ればいいですか？',
+    '明日の0時20分に空港に着きたいです。ホテルからは50分かかります。', '前日 23:00'],
+  ['zh-CN', '明天从酒店去金浦机场回国。航班在上午2点起飞。我应该几点从酒店出发？',
+    '我想明天00:20到机场，从酒店过去要50分钟。', '前一天 23:00'],
+]) {
+  test(locale + ' keeps the return flight and the airport arrival target separate', async t => {
+    const page = await openApp(t, { locale, mobile: true, mobileViewport: { width: 375, height: 667 } });
+    await page.clock.setFixedTime(new Date('2026-11-25T13:30:00+09:00'));
+    await page.locator('[data-action="go/trip"]:visible').first().tap();
+    const tripForm = page.locator('[data-form=trip]');
+    await tripForm.locator('[name=arrival]').fill('2026-11-25');
+    await tripForm.locator('[name=departure]').fill('2026-12-02');
+    await tripForm.locator('[name=departureTime]').fill('19:50');
+    await tripForm.locator('[name=hotel]').fill('Seoul Station Hotel');
+    await tripForm.locator('[type=submit]').tap();
+    await page.locator('.ma-scroll[data-page=home]').waitFor();
+    await ask(page, flight, true);
+    const panel = page.locator('#planner-journey');
+    await panel.getByText(/2026-11-26.*02:00/).waitFor();
+    assert.match(page.url(), /[?&]journey=departure(?:&|$)/);
+    assert.match(page.url(), /[?&]leaveTime=1(?:&|$)/);
+    assert.match(await panel.locator('h3').innerText(), /^Seoul Station Hotel → 金浦/);
+    const ticket = page.url();
+
+    await page.locator('.ma-mobile-brand [data-action="go/home"]').tap();
+    await ask(page, target, true);
+    const answer = page.locator('.ma-answer').last();
+    await answer.getByText(new RegExp(previousDay)).first().waitFor();
+    assert.match(await answer.innerText(), /00:20/);
+    await page.goto(ticket);
+    await panel.getByText(/2026-11-26.*02:00/).waitFor();
+    assert.match(await panel.locator('h3').innerText(), /^Seoul Station Hotel → 金浦/);
+    await page.locator('.ma-nav [data-action="go/mytrip"]').tap();
+    await page.locator('.ma-trip-cover [data-action="go/trip"]').tap();
+    assert.equal(await tripForm.locator('[name=departure]').inputValue(), '2026-12-02');
+    assert.equal(await tripForm.locator('[name=departureTime]').inputValue(), '19:50');
+  });
+}
+
 test('내일 새벽 두 시 비행기면 숙소에서 출발하고 귀국일 아침 관광을 비워요', async t => {
   const page = await openApp(t, { locale: 'en-US', mobile: true, mobileViewport: { width: 375, height: 667 } });
   await ask(page, 'My flight leaves tomorrow at 2 am. What time should I leave my hotel for the airport?', true);
