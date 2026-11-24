@@ -342,7 +342,7 @@ const plannerJourney = (() => {
     // An airport mentioned as background in a sightseeing request is not a transfer request.
     if (/둘러보|관광.*추천|여행\s*일정.*(?:짜|추천)|sightseeing itinerary/i.test(text)) return false;
     const outbound = /공항\s*(?:으로|까지|에?\s*가|언제|몇\s*시)|(?:숙소|서울역|호텔|경유지)(?:에서|\s*→).{0,15}공항|인천발|김포발|(?:to|for) (?:the |incheon |gimpo |jeju |gimhae )?(?:international )?airport|to (?:ICN|GMP|PUS|CJU)\b|flight home/i.test(text) ||
-      /공항(?:에(?:는)?|엔)\s*(?:언제|몇\s*시)(?:까지|쯤|에)?\s*(?:가야|도착해야|출발해야|가면\s*(?:돼|되))/.test(text) ||
+      /공항(?:에(?:는)?|엔)\s*(?:언제|몇\s*시)(?:까지|쯤|에)?\s*(?:가야|도착해야|출발해야|(?:가|도착하|출발하)면\s*(?:돼|되|될))/.test(text) ||
       /귀국|출국|체크아웃/.test(text) && /이동|공항|택시|철도|출발/.test(text);
     const inbound = /공항.{0,28}(?:숙소|호텔|명동|홍대|서울역|부산역|해운대|제주시청|서귀포)|(?:숙소|호텔).{0,8}(?:까지|로|가는)|from (?:the |incheon |gimpo |jeju |gimhae )?(?:airport|ICN|GMP|PUS|CJU).{0,22}\bto\b|to (?:my |the |our )?(?:hotel|accommodation)/i.test(text);
     if (!outbound && !inbound) return false;
