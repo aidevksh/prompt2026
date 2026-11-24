@@ -539,6 +539,7 @@ localePacks["zh"] = {
   "Save the gallery or lounge to compare alternatives.": "请把室内展览或休息处加入收藏。",
   "Save this itinerary": "保存此行程",
   "Save trip": "保存旅行信息",
+  "Save trip dates and itinerary": "保存旅行日期和行程",
   "Saved flight": "已保存的航班号",
   "Saved flight number": "已登记航班号",
   "Saved places": "收藏的地点",

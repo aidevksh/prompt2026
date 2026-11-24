@@ -149,6 +149,51 @@ function afternoonTab() {
   return { browser, state, walk, dinner };
 }
 
+test("말한 여행 기간과 방문을 함께 저장하고 실패하면 예시 날짜로 되돌린다", () => {
+  const { browser, state, storage } = tab();
+  state.trip = { sampleDates: true, arrival: "2026-12-04", departure: "2026-12-07", hotel: "명동역 호텔" };
+  const trip = state.trip;
+  const dates = [today, tomorrow];
+  const context = browser.plannerSaveContext(dates, now, false, "", { start: today, end: tomorrow });
+  assert.equal(context.saveTripDates, true);
+  assert.equal(browser.plannerSaveDraft({ days: [day(today)] }, context).ok, false);
+  const draft = { days: [day(today), { date: tomorrow, stops: [] }] };
+  const persist = browser.persist;
+  browser.persist = () => false;
+  assert.equal(browser.plannerSaveDraft(draft, context).ok, false);
+  assert.equal(state.trip, trip);
+  assert.equal(state.itinerary.length, 0);
+  browser.persist = persist;
+  assert.equal(browser.plannerSaveDraft(draft, context).ok, true);
+  assert.equal(browser.plannerSaveDraft(draft, context).ok, true);
+  const restored = tab(storage).state;
+  assert.deepEqual(restored.trip, { arrival: today, departure: tomorrow, hotel: "명동역 호텔" });
+  assert.equal(restored.itinerary.length, 1);
+});
+
+test("첫날·예시 도착일부터의 요청과 이미 정한 여행은 방문만 저장한다", () => {
+  const { browser, state } = tab();
+  const dates = [today, tomorrow];
+  const stated = { start: today, end: tomorrow };
+  for (const [sample, range, request, replan, scenario] of [
+    [true, [today], { start: today, end: today }, false, ""],
+    [true, dates, { ...stated, fromArrival: true }, false, ""],
+    [true, dates, undefined, false, ""],
+    [true, dates, stated, true, "reported-rain"],
+    [true, dates, stated, false, "rain"],
+    [false, dates, stated, false, ""],
+  ]) {
+    state.trip = { sampleDates: sample, arrival: "2026-12-04", departure: "2026-12-07" };
+    state.itinerary = [];
+    const trip = state.trip;
+    const ctx = browser.plannerSaveContext(range, now, replan, scenario, request);
+    assert.equal(ctx.saveTripDates, false);
+    browser.persist();
+    assert.equal(browser.plannerSaveDraft({ days: range.map(date => day(date)) }, ctx).ok, true);
+    assert.equal(state.trip, trip);
+  }
+});
+
 test("직접 고른 오후 행만 바꾸고 취소와 저장 실패 때에는 원래 행을 유지한다", () => {
   const { browser, state, walk, dinner } = afternoonTab();
   const original = structuredClone(state.itinerary);

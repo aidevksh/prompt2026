@@ -34,7 +34,7 @@ function plannerEditedName(row, input) {
   return { name, plannerCustomName: true };
 }
 
-function plannerSaveContext(dates, now, replan, scenario) {
+function plannerSaveContext(dates, now, replan, scenario, requestedPeriod) {
   const range = [...new Set(dates)];
   const linked = new Set((state.expenses || []).map((expense) => expense.item));
   const rain = scenario === "rain" || scenario === "reported-rain";
@@ -53,8 +53,10 @@ function plannerSaveContext(dates, now, replan, scenario) {
     }
   }
   const live = koreaClock();
+  const saveTripDates = state.trip.sampleDates === true && !replan && !scenario && range.length > 1 &&
+    requestedPeriod?.start === range[0] && requestedPeriod.end === range.at(-1) && !requestedPeriod.fromArrival;
   return { dates: range, now: { ...now }, liveClock: live.date === now.date && live.time === now.time,
-    anchors, replaceIds, signature: plannerSaveSignature() };
+    anchors, replaceIds, saveTripDates, signature: plannerSaveSignature() };
 }
 
 function plannerStorageConflict(signature = plannerSaveSignature()) {
@@ -127,17 +129,23 @@ function plannerSaveDraft(preview, ctx) {
       additions.push(row);
     }
   }
-  if (!additions.length) return invalid();
+  if (!additions.length || (ctx.saveTripDates && visitedDates.size !== ctx.dates.length)) return invalid();
 
   // A day without replacement visits keeps every original stop.
   const updatedDays = new Set(additions.map((row) => row.date));
   const removed = originals.filter((row) => replace.has(row.id) && updatedDays.has(row.date));
   if (removed.some((row) => row.date < now.date || (row.date === now.date && row.time < now.time))) return changed();
   const removedIds = new Set(removed.map((row) => row.id));
+  const originalTrip = state.trip;
+  if (ctx.saveTripDates && originalTrip.sampleDates === true && ctx.dates.length > 1) {
+    state.trip = { ...originalTrip, arrival: ctx.dates[0], departure: ctx.dates.at(-1) };
+    delete state.trip.sampleDates;
+  }
   state.itinerary = [...originals.filter((row) => !removedIds.has(row.id)), ...additions];
   try {
     if (!persist()) throw new Error("Could not persist itinerary");
   } catch {
+    state.trip = originalTrip;
     state.itinerary = originals;
     return { ok: false, message: t("일정을 저장하지 못했어요. 기기 저장 공간을 확인해 주세요.",
       "Could not save the itinerary. Check device storage.") };

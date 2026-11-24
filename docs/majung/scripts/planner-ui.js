@@ -241,7 +241,9 @@ async function generatePlanner(previous) {
     session.pendingConditions = plannerConditions(now, scenario, city).catch(() => unknown);
   }
   const dates = plannerDates(session, now);
-  session.context = plannerSaveContext(dates, now, session.replan, scenario);
+  const period = session.scope === "request" && session.requested;
+  session.context = plannerSaveContext(dates, now, session.replan, scenario,
+    session.demo || itineraryDemo ? null : period);
   if (session.afternoon && session.scope === "today") {
     const outside = state.itinerary.filter(row => session.context.replaceIds.includes(row.id) &&
       (row.time < "12:00" || row.time >= "18:00" || row.end > "18:00"));
@@ -252,8 +254,7 @@ async function generatePlanner(previous) {
   session.saveResult = null;
   session.replacing = state.itinerary.filter(a => session.context.replaceIds.includes(a.id));
   const trip = { ...state.trip };
-  const period = session.scope === "request" && session.requested;
-  if (period && (period.lateArrival || period.afternoonReturn || period.stay)) {
+  if (period && (session.context.saveTripDates || period.lateArrival || period.afternoonReturn || period.stay)) {
     if (trip.arrival !== period.start) trip.arrivalTime = "";
     if (trip.departure !== period.end) trip.departureTime = "";
     trip.arrival = period.start;
@@ -406,8 +407,12 @@ function plannerSources(session) {
 
 function plannerActions(session) {
   const hasStops = session.preview.days.some(day => day.stops.length);
-  const saveText = session.replan ? t("변경안 적용", "Apply changes") : t("이 일정 저장", "Save this itinerary");
-  return '<div class="planner-options">' +
+  let saveText = session.replan ? t("변경안 적용", "Apply changes") : t("이 일정 저장", "Save this itinerary");
+  if (session.context.saveTripDates) {
+    const { start, end } = session.requested;
+    saveText = t("여행 날짜와 일정 저장", "Save trip dates and itinerary") + " · " + dateLabel(start) + " – " + dateLabel(end);
+  }
+  return '<div class="planner-options' + (session.context.saveTripDates ? ' planner-dates' : '') + '">' +
     (hasStops && !session.saveResult?.ok ? '<button type="button" class="planner-save" data-planner="save"' +
       (session.awaitingConditions ? ' disabled' : '') + '>' + esc(saveText) + '</button>' : '') +
     '<button type="button" data-planner="replan">' + esc(t("계획 다시 짜기", "Replan my itinerary")) + '</button>' +

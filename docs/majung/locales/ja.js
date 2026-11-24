@@ -539,6 +539,7 @@ localePacks["ja"] = {
   "Save the gallery or lounge to compare alternatives.": "屋内展示か休憩所をお気に入りに追加してください。",
   "Save this itinerary": "この予定を保存",
   "Save trip": "旅行情報を保存",
+  "Save trip dates and itinerary": "旅行期間と予定を保存",
   "Saved flight": "保存した便名",
   "Saved flight number": "登録した便名",
   "Saved places": "お気に入り",
