@@ -127,6 +127,11 @@ class PlannerOrderApi(unittest.TestCase):
             self.assertEqual(response.status, 200)
         self.assertIs(FakeOllama.chats[0].get("think"), False)
         self.assertNotIn("think", FakeOllama.chats[1])
+        # Accessibility answers must stay unverified and come with a Korean question to ask on site.
+        system = FakeOllama.chats[0]["messages"][0]["content"]
+        for words in ("wheelchairs, strollers, baby-changing tables", "never say you checked",
+                      "written only in Hangul", "유모차로 안까지 다닐 수 있나요?"):
+            self.assertIn(words.replace("never say you checked", "never say"), system)
 
     def test_rapid_requests_only_run_the_latest_waiting_one(self):
         FakeOllama.delay = 0.4
