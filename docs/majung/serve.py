@@ -38,8 +38,10 @@ PLANNER_PACES = {"easy", "full"}
 PLANNER_INTERESTS = {"history", "nature", "view", "activity", "shopping", "art"}
 PLANNER_PROMPT = (
     "Rank candidate places for a Korea trip preview. Return JSON {\"order\": [ids]} with the most suitable first. "
-    "Use only candidate ids, each at most once. Leave out a candidate only when it clearly conflicts with the stated "
-    "rain or pace. Base the ranking only on the stated companion, pace, interests and rain flag. Do not infer "
+    "Use only candidate ids, each at most once, and rank every candidate: put weaker matches last instead of "
+    "leaving them out. rainDays is how many of the trip days have rain; when it is below days, keep outdoor places "
+    "ranked because the app moves them to dry days. Base the ranking only on the stated companion, pace, interests, "
+    "rain and rainDays. Do not infer "
     "preferences from gender, nationality, religion or any other personal attribute. Do not assign dates or times: "
     "the app checks opening hours, travel time and the traveler's saved plans.")
 weather_cache = (0, None)
@@ -132,7 +134,8 @@ def planner_request(data):
         candidates.setdefault(place, {"id": place, "name": text("name"), "type": text("type"),
                                       "area": text("area"),
                                       "indoor": item["indoor"] if isinstance(item.get("indoor"), bool) else None})
-    interests, days = data.get("interests"), data.get("days")
+    interests, days, rain_days = data.get("interests"), data.get("days"), data.get("rainDays")
+    days = min(max(days, 1), 14) if isinstance(days, int) and not isinstance(days, bool) else 1
     return {
         "candidates": list(candidates.values()),
         "companion": data.get("companion") if data.get("companion") in PLANNER_COMPANIONS else "any",
@@ -140,7 +143,9 @@ def planner_request(data):
         "interests": sorted({i for i in interests if isinstance(i, str) and i in PLANNER_INTERESTS})
                      if isinstance(interests, list) else [],
         "rain": data["rain"] if isinstance(data.get("rain"), bool) else None,
-        "days": min(max(days, 1), 14) if isinstance(days, int) and not isinstance(days, bool) else 1,
+        "rainDays": min(max(rain_days, 0), days)
+                    if isinstance(rain_days, int) and not isinstance(rain_days, bool) else 0,
+        "days": days,
     }
 
 
