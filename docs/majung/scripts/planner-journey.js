@@ -89,21 +89,43 @@ const plannerJourney = (() => {
     }
     return "";
   }
-  function settings(leg, cityId) {
-    return state.trip.journeyChoices?.[cityId]?.[leg] || {};
+  function journeyDate() {
+    const query = params(), date = query.get("start");
+    return query.get("journey") && query.get("scope") === "request" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(date) && query.get("end") === date ? date : "";
   }
-  function save(leg, cityId, patch) {
-    const all = state.trip.journeyChoices ||= {};
+  function choicesForDate(leg, date, write = false) {
+    const trip = state.trip;
+    if (date && date !== trip[leg]) {
+      if (!write) return trip.datedJourneyChoices?.[date];
+      trip.datedJourneyChoices ||= {};
+      return trip.datedJourneyChoices[date] ||= {};
+    }
+    return write ? (trip.journeyChoices ||= {}) : trip.journeyChoices;
+  }
+  function settings(leg, cityId, date) {
+    return choicesForDate(leg, date)?.[cityId]?.[leg] || {};
+  }
+  function tripForPreview(trip, cityId) {
+    const date = journeyDate(), leg = direction();
+    if (!date || date === state.trip[leg]) return trip;
+    const selection = settings(leg, cityId, date);
+    return { ...trip, [leg]: date, [leg + "Time"]: selection.clock || "",
+      [leg + "Airport"]: selection.airport || "", [leg + "Flight"]: "", flight: "",
+      journeyChoices: { [cityId]: { [leg]: selection } } };
+  }
+  function save(leg, cityId, patch, date) {
+    const all = choicesForDate(leg, date, true);
     const legs = all[cityId] ||= {};
     legs[leg] = { ...legs[leg], ...patch };
     persist();
   }
-  function placesFor(leg, cityId) {
+  function placesFor(leg, cityId, departure = state.trip.departure) {
     const options = {};
     const hotel = state.trip.hotel?.trim();
     if (hotel && (!region(hotel) || region(hotel) === cityId)) options.hotel = hotel;
     if (leg === "departure") {
-      const last = state.itinerary.filter(s => s.date === state.trip.departure && (s.name || s.place))
+      const last = state.itinerary.filter(s => s.date === departure && (s.name || s.place))
         .sort((a, b) => String(b.time).localeCompare(String(a.time)))[0];
       if (last) {
         const known = typeof plannerRegional !== "undefined" && plannerRegional[last.place];
@@ -140,11 +162,11 @@ const plannerJourney = (() => {
         esc(name) + '</button>').join("") + '</div></fieldset>';
   }
   function panelHtml() {
-    const leg = direction(), arrival = leg === "arrival", cityId = city(), trip = state.trip;
-    const selection = settings(leg, cityId);
+    const leg = direction(), arrival = leg === "arrival", cityId = city(), trip = tripForPreview(state.trip, cityId);
+    const selection = settings(leg, cityId, journeyDate());
     const registered = mentionedAirports(trip[leg + "Airport"]);
     const airport = selection.airport ?? (registered.length === 1 && localAirports[cityId].includes(registered[0]) ? registered[0] : "");
-    const options = placesFor(leg, cityId);
+    const options = placesFor(leg, cityId, trip.departure);
     const preview = !arrival && previewOrigin(cityId, trip.departure);
     if (preview) options[preview.key] = preview.name;
     if (!arrival && selection.place?.startsWith("visit-")) {
@@ -222,7 +244,7 @@ const plannerJourney = (() => {
       esc(t("이동 계획 조정", "Adjust transfer")) + '</summary>' + controls +
       '</details><div class="actions">' + link + '</div></section>';
   }
-  function handle(q) {
+  function handle(q, beforeOpen, original = q) {
     const request = String(q || "").trim();
     // A prior leg can be background: “입국은 인천이었고 귀국은 서울역에서 김포공항으로”.
     const clauses = request.split(/(?=(?:귀국|입국|출국)(?:편)?[은는]|\b(?:for (?:my |the )?return|but now)\b)/i);
@@ -248,9 +270,23 @@ const plannerJourney = (() => {
     else if (cityId !== "jeju" && /철도|전철|지하철|train|rail/i.test(text)) patch.mode = "rail";
     const clock = flightClock(text, leg);
     if (clock) patch.clock = clock;
-    if (Object.keys(patch).length) save(leg, cityId, patch);
+    const dateWords = String(original);
+    const today = /오늘|\btoday\b|今日|今天/i.test(dateWords);
+    const tomorrow = /내일|\btomorrow\b|明日|明天/i.test(dateWords);
+    let date = "";
+    if (today !== tomorrow) {
+      const base = itineraryClock().date;
+      date = tomorrow ? plannerDayOffset(base, 1) : base;
+    } else if (!today && !/\d{1,2}\s*(?:월|일)|\d{4}-\d{2}-\d{2}/.test(dateWords) &&
+        direction() === leg && params().get("city") === cityId) {
+      date = journeyDate();
+    }
+    if (Object.keys(patch).length) save(leg, cityId, patch, date);
     if (typeof plannerPreferences !== "undefined") plannerPreferences.city = cityId;
-    route("planner", { scope: "trip", journey: leg, city: cityId });
+    const requestParams = date ? { scope: "request", start: date, end: date, basis: date } : { scope: "trip" };
+    Object.assign(requestParams, { journey: leg, city: cityId });
+    beforeOpen?.(requestParams);
+    route("planner", requestParams);
     return true;
   }
   document.addEventListener("click", event => {
@@ -261,9 +297,13 @@ const plannerJourney = (() => {
     const adjusting = !!button.closest("details");
     const query = params();
     query.set("city", city());
+    if (journey === "leg" && journeyDate() && choice !== direction()) {
+      route("planner", { scope: "trip", journey: choice, city: city() });
+      return;
+    }
     if (journey === "leg") query.set("journey", choice);
     else {
-      save(direction(), city(), { [journey]: choice });
+      save(direction(), city(), { [journey]: choice }, journeyDate());
     }
     history.replaceState(history.state, "", "#planner?" + query);
     panel.outerHTML = panelHtml();
@@ -277,8 +317,9 @@ const plannerJourney = (() => {
   function refreshPreview() {
     const node = document.getElementById("planner-journey");
     if (!node || direction() !== "departure") return;
-    const preview = previewOrigin(city(), state.trip.departure);
-    if (node.dataset.previewOrigin === originSignature(preview, placesFor("departure", city()).stop)) return;
+    const departure = journeyDate() || state.trip.departure;
+    const preview = previewOrigin(city(), departure);
+    if (node.dataset.previewOrigin === originSignature(preview, placesFor("departure", city(), departure).stop)) return;
     const open = node.querySelector("details").open;
     const active = node.contains(document.activeElement) ? document.activeElement : null;
     node.outerHTML = panelHtml();
@@ -299,11 +340,21 @@ const plannerJourney = (() => {
     observed.add(host);
     refreshPreview();
   }
-  return { panelHtml, handle, watchResult };
+  return { panelHtml, handle, watchResult, tripForPreview };
 })();
 
 function plannerJourneyPanel() {
   if (typeof MutationObserver !== "undefined") queueMicrotask(plannerJourney.watchResult);
   return plannerJourney.panelHtml();
 }
-function handlePlannerJourneyRequest(q) { return plannerJourney.handle(q); }
+function handlePlannerJourneyRequest(q, beforeOpen, original) { return plannerJourney.handle(q, beforeOpen, original); }
+
+function submitPlannerJourney(q) {
+  return handlePlannerJourneyRequest(q, params => {
+    turn("user", "text", { text: q });
+    turn("assistant", "planner-link", { params });
+    studio.draft = "";
+    studio.follow = true;
+    persist();
+  }, q);
+}

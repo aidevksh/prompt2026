@@ -259,7 +259,9 @@ function renderReply(row) {
     case "planner-link":
       return '<a class="ma-inline-action" href="#planner?' +
         esc(new URLSearchParams(row.params).toString()) + '">' +
-        esc(t("추천 코스 미리보기", "Preview your suggested itinerary")) + "</a>";
+        esc(row.params?.journey === "departure" ? t("귀국 · 공항으로", "Departure · to airport") :
+          row.params?.journey === "arrival" ? t("입국 · 숙소로", "Arrival · to accommodation") :
+          t("추천 코스 미리보기", "Preview your suggested itinerary")) + "</a>";
     case "itinerary-day":
     case "itinerary-change":
       return itineraryCard(row);
@@ -1067,7 +1069,7 @@ function reviseProposal(q, pending, ctx) {
 }
 
 async function sendTravelRequest(q, starter, proposal) {
-  if (!starter && handlePlannerJourneyRequest(q)) return;
+  if (!starter && submitPlannerJourney(q)) return;
   const plannerParams = !starter && plannerRequest(q);
   if (plannerParams) {
     turn("user", "text", { text: q });
