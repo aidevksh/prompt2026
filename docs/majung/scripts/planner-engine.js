@@ -147,9 +147,12 @@ function plannerDay(date, input, city) {
     day.start = arrival === null ? 780 : Math.max(day.start, arrival + 120);
     if (arrival === null) notes.push(t("도착 시각 미정 · 오후 가정", "Arrival time unknown · afternoon assumed"));
   }
-  if (date === trip.departure) {
-    const departure = plannerMinutes(journey?.departure?.clock) ?? plannerMinutes(trip.departureTime);
-    day.end = departure === null ? 720 : Math.min(day.end, departure - 240);
+  const departure = plannerMinutes(journey?.departure?.clock) ?? plannerMinutes(trip.departureTime);
+  const airportBuffer = 240;
+  const overnight = departure !== null && departure < airportBuffer &&
+    Date.parse(trip.departure) - Date.parse(date) === 86400000;
+  if (date === trip.departure || overnight) {
+    day.airportCutoff = departure === null ? 720 : departure - airportBuffer + (overnight ? 1440 : 0);
     day.returnToHotel = journey?.departure?.place === "hotel" && !!trip.hotel;
     if (day.returnToHotel && hotel && hotel.city !== city) {
       day.reason = t("귀국 전에 들를 숙소가 다른 도시에 있어요. 이동 시간을 먼저 확인해 주세요.",
@@ -157,6 +160,9 @@ function plannerDay(date, input, city) {
       return day;
     }
     if (departure === null) notes.push(t("출발 시각 미정 · 오전 가정", "Departure time unknown · morning assumed"));
+    if (overnight) notes.push(t(
+      "다음 날 " + asClock(departure) + " 비행기라 오늘 " + asClock(day.airportCutoff) + "부터 공항 이동·수속 시간을 비워요.",
+      "For tomorrow’s " + asClock(departure) + " flight, allow time for the airport from " + asClock(day.airportCutoff) + " tonight."));
   }
   if (today) day.start = Math.max(day.start, plannerMinutes(now.time));
   day.note = notes.join(" · ");
@@ -188,7 +194,8 @@ function plannerSlot(day, point, hours, duration, rest, earliest, wetHours) {
   let cursor = day.start;
   let origin = day.hotel;
   let lastEnd = -1;
-  const cutoff = day.end - (day.returnToHotel ? plannerTravel(point, day.hotel) : 0);
+  const returnTravel = day.returnToHotel ? plannerTravel(point, day.hotel) : 0;
+  const cutoff = Math.min(day.end, (day.airportCutoff ?? day.end) - returnTravel);
   const blocks = [...day.busy].sort((a, b) => a.start - b.start);
   blocks.push({ start: cutoff, buffer: 0, boundary: true });
   for (const block of blocks) {
