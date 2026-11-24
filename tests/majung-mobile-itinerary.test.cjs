@@ -6,6 +6,23 @@ const { chromium } = require('playwright');
 
 const app = process.env.MAJUNG_URL || pathToFileURL(path.resolve(__dirname, '../docs/majung/index.html')).href;
 
+test('내 여행에서 내 일정 글자와 화살표로 같은 목록을 열어요', async t => {
+  const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
+  t.after(() => browser.close());
+  for (const [width, height, query] of [[360, 640, ''], [375, 667, '?demo=itinerary']]) {
+    const page = await browser.newPage({ locale: 'ko-KR', viewport: { width, height }, isMobile: true, hasTouch: true });
+    await page.goto(app + query + '#mytrip');
+    for (const part of ['span', 'svg']) {
+      const heading = page.getByRole('button', { name: '내 일정 · 자세히 보기', exact: true });
+      assert.ok((await heading.boundingBox()).height >= 44);
+      await heading.locator(part).tap();
+      await page.waitForURL(url => url.hash === '#plan');
+      await page.goBack();
+    }
+    await page.close();
+  }
+});
+
 test('큰 글씨로 저장한 일정에서 입국과 귀국을 바로 열어요', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
