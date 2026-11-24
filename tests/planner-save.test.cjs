@@ -134,6 +134,26 @@ test("다른 탭에 새로 저장한 예약은 이전 미리보기로 덮어쓰�
   assert.deepEqual(JSON.parse(first.storage.get("trip")).itinerary, [dinner]);
 });
 
+test("다른 탭에서 고친 연결 교통비는 지난 초안을 다시 눌러도 보존한다", () => {
+  const booking = { id: "train", name: "KTX", date: today, time: "17:10", locked: true };
+  const expense = { id: "fare", name: "KTX 운임", item: booking.id, cost: 23000 };
+  const storage = new Map([["trip", JSON.stringify({ ...initial, itinerary: [booking], expenses: [expense] })]]);
+  const first = tab(storage), second = tab(storage);
+  const ctx = first.context(), draft = { days: [day(today)] };
+  second.state.expenses[0].cost = 35000;
+  second.browser.persist();
+  const edited = storage.get("trip");
+  for (let click = 0; click < 2; click++) {
+    assert.equal(first.browser.plannerSaveDraft(draft, ctx).ok, false);
+    assert.equal(storage.get("trip"), edited);
+  }
+  const fresh = tab(storage);
+  assert.ok(fresh.browser.plannerSaveDraft(draft, fresh.context()).ok);
+  const saved = JSON.parse(storage.get("trip"));
+  assert.deepEqual(saved.expenses, [{ ...expense, cost: 35000 }]);
+  assert.deepEqual(saved.itinerary.filter(row => row.locked), [booking]);
+});
+
 function afternoonTab() {
   const { browser, state } = tab();
   Object.assign(browser, { URLSearchParams, systemLanguage: () => "ko", screens: {}, document: { addEventListener() {} } });

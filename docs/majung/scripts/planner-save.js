@@ -65,7 +65,8 @@ function plannerStorageConflict(signature = plannerSaveSignature()) {
     if (typeof storageKey !== "undefined") {
       const saved = JSON.parse(localStorage.getItem(storageKey));
       if (saved?.version === 1 && Array.isArray(saved.itinerary) &&
-          plannerSaveSignature({ ...initial, ...saved }) !== signature)
+          (plannerSaveSignature({ ...initial, ...saved }) !== signature ||
+           JSON.stringify(saved.expenses || []) !== JSON.stringify(state.expenses || [])))
         return t("다른 탭에서 여행이 변경됐어요. 새로고침 후 다시 확인해 주세요.",
           "Your trip changed in another tab. Reload to see the latest itinerary.");
     }
