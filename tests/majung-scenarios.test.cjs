@@ -343,3 +343,50 @@ test('preview and cancel before applying an indoor alternative to the chosen row
   assert.equal(await selected.locator('time').innerText(), '14:00');
   assert.equal(await booking.innerText(), before);
 });
+
+test('a saved trip keeps its return date and separate inbound and outbound airports', async t => {
+  const page = await openApp(t, { mobile: true, mobileViewport: { width: 360, height: 640 } });
+  const myTrip = page.locator('.ma-nav [data-action="go/mytrip"]');
+  await myTrip.tap();
+  await page.locator('.ma-trip-cover [data-action="go/trip"]').tap();
+  const tripForm = page.locator('[data-form=trip]');
+  await tripForm.locator('[name=name]').fill('서울 사흘');
+  await tripForm.locator('[name=arrival]').fill(days[0]);
+  await tripForm.locator('[name=departure]').fill(days[2]);
+  await tripForm.locator('[name=hotel]').fill('명동역 호텔');
+  await tripForm.locator('[type=submit]').tap();
+  await page.locator('.ma-scroll[data-page=home]').waitFor();
+  await ask(page, '11월 29일부터 3일간 일정 짜줘', true);
+  const save = page.locator('[data-planner=save]');
+  assert.equal(await save.innerText(), '이 일정 저장');
+  await save.tap();
+  await page.locator('#planner-result a[href="#plan"]').tap();
+  await page.reload();
+
+  const panel = page.locator('#planner-journey');
+  const legs = page.getByRole('navigation', { name: '공항 이동 계획' });
+  await legs.getByRole('link', { name: '귀국 · 공항으로' }).tap();
+  assert.match(await panel.locator('[aria-live]').innerText(), /2026-11-29/);
+  await panel.locator('[data-choice=gmp]').tap();
+  const adjust = panel.locator('details > summary');
+  await adjust.tap();
+  const lastStop = panel.locator('[data-journey=place][data-choice=stop]');
+  const origin = (await lastStop.innerText()).replace(/^마지막 일정 · /, '');
+  await lastStop.tap();
+
+  async function reopenLeg(name) {
+    await myTrip.tap();
+    await page.locator('.task-body [data-action="go/plan"]').first().tap();
+    await legs.getByRole('link', { name }).tap();
+  }
+  await reopenLeg('입국 · 숙소로');
+  assert.equal(await panel.locator('[data-journey=airport][aria-pressed=true]').count(), 0);
+  await panel.locator('[data-choice=icn]').tap();
+  assert.match(await panel.locator('h3').innerText(), /^인천국제공항.*명동역 호텔$/);
+  await reopenLeg('귀국 · 공항으로');
+  await page.reload();
+  const map = new URL(await panel.locator('a[href*="maps/dir"]').getAttribute('href'));
+  assert.equal(map.searchParams.get('origin'), origin);
+  assert.match(map.searchParams.get('destination'), /김포/);
+  assert.match(await panel.locator('[aria-live]').innerText(), /2026-11-29/);
+});
