@@ -153,13 +153,15 @@ function plannerTicketClockUnclear(before, after) {
 
 // Keep ground transport and hotel times out of the flight field.
 function plannerLanguageFlightClock(s, outbound) {
+  // The ticket may say 凌晨两点 or 午前二時. Keep the traveler's displayed words intact.
+  s = s.replace(/[〇零一二两兩三四五六七八九十]+(?=\s*[時时点點分])/g, plannerKanjiNumber);
   const times = /(午前|午後|朝|夜|夕方|凌晨|上午|早上|中午|下午|晚上|傍晚|夜里|夜裡)?\s*(?<![\d:])(\d{1,2})(?:\s*(?:時|时|点|點)\s*(?:(\d{1,2})\s*分|(半))?|:(\d{2})(?![\d:]))/g;
   for (const match of s.matchAll(times)) {
     const before = s.slice(0, match.index).trimEnd();
     const after = s.slice(match.index + match[0].length).trimStart();
     const datedTakeoff = /(?:航班|[飞飛][机機])(?:今天|明天)$/.test(before) && /^起[飞飛]/.test(after);
     const flight = datedTakeoff || /(?:飛行機|フライト|航空便|の便|航班|[飞飛][机機])(?:は|が|在|将于|將於|是|的?(?:起飞|起飛|到达|到達)时间是)?$/.test(before) ||
-      /^(?:の(?:便|飛行機|フライト)|的(?:航班|班机|班機))/.test(after);
+      /^(?:の(?:便|飛行機|フライト)|的(?:航班|班机|班機|飞机|飛機))/.test(after);
     const landing = !outbound && (/(?:空港[にへ]|[机機][场場])$/.test(before) && /^(?:に)?(?:到着|着[くきい]|到[达達]|抵[达達]|落地)/.test(after) ||
       /^(?:に\s*[^、，。,.\d]{0,10}空港に(?:到着|着[くきい])|(?:到[达達]?|抵[达達])[^、，。,.\d]{0,8}[机機][场場])/.test(after));
     const askingTime = /^[^、，。,.!?？]{0,12}(?:ですか|ますか|でしょうか|かもしれ|[吗嗎]|[还還]是)/.test(after);
