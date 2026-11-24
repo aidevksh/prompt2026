@@ -95,6 +95,23 @@ test("같은 날 다른 도시의 공항을 이용하면 시내 이동으로 가
   }
 });
 
+test("자정 직후 귀국편은 전날 야경이 끝나는 시각까지 확인해요", () => {
+  const trip = { departure: "2027-01-01", departureTime: "00:10", hotel: "명동역 호텔" };
+  const now = { date: "2026-12-31", time: "09:00" };
+  const lastNight = { trip, dates: [now.date], now, interests: ["view"] };
+  const visits = () => preview("seoul", "09:00", lastNight, "deok").stops;
+  assert.equal(visits().length, 0); // 19:30–20:20 would cross the 20:10 airport cutoff.
+  trip.journeyChoices = { seoul: { departure: { clock: "00:20" } } };
+  assert.equal(visits()[0]?.end, "20:20");
+  trip.journeyChoices.seoul.departure.place = "hotel";
+  assert.equal(visits().length, 0);
+  trip.journeyChoices.seoul.departure.clock = "03:30";
+  assert.equal(visits()[0]?.end, "20:20");
+  trip.departure = "2027-01-02";
+  trip.journeyChoices.seoul.departure.clock = "00:10";
+  assert.equal(visits()[0]?.end, "20:20");
+});
+
 test("이미 끝난 예약 뒤에는 그 장소에서 다음 방문까지 이동해요", () => {
   const anchors = [{ date, place: "jejuMok", time: "11:00", end: "12:00", locked: true }];
   const hotel = { hotel: "서귀포버스터미널" };
