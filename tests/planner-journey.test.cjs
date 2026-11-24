@@ -221,3 +221,16 @@ test("말해 둔 여행 기간은 공항 카드에도 여행 기간으로 표시
   assert.doesNotMatch(journey.html(), /요청한 여행 기간|예시 날짜/);
   assert.equal(trip.departure, "2026-12-07");
 });
+
+test("자정 직후 귀국편에도 등록한 명동역 호텔을 지도 출발지로 써요", () => {
+  for (const clock of ["00:10", "00:20"]) {
+    const journey = transfer({ hotel: "명동역 호텔", departure: "2026-11-26", departureTime: clock });
+    journey.ask("명동역 호텔에서 인천공항으로 귀국하러 가야 해");
+    assert.equal(journey.routeLabel(), "명동역 호텔 → 인천국제공항");
+    const url = new URL(journey.html().match(/data-external="journey-map" href="([^"]+)"/)[1]);
+    assert.equal(url.searchParams.get("origin"), "명동역 호텔");
+    assert.ok(journey.html().includes("2026-11-26 · 한국 시각 " + clock));
+    journey.ask("명동역 호텔에서 체크아웃했고 지금 명동역에서 인천공항으로 가");
+    assert.match(journey.routeLabel(), /^명동 →/);
+  }
+});

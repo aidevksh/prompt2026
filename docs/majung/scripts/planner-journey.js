@@ -54,12 +54,22 @@ const plannerJourney = (() => {
   }
   function localPlace(text, cityId, outbound, explicitOnly = false) {
     const matches = [];
+    const atEndpoint = (before, after) => outbound ?
+      /^에서/.test(after) || /\bfrom\s*$/i.test(before) :
+      /^(?:으로|로|까지)/.test(after) || /\bto\s*$/i.test(before);
+    // A station or district can be part of the full name on the hotel booking.
+    const hotel = state.trip.hotel?.trim();
+    const start = hotel ? text.toLowerCase().lastIndexOf(hotel.toLowerCase()) : -1;
+    if (start >= 0) {
+      const end = start + hotel.length;
+      if (atEndpoint(text.slice(0, start), text.slice(end)))
+        matches.push({ place: "hotel", atStop: true, index: end - 1 });
+    }
     for (const [id, [, , pattern]] of Object.entries(areas[cityId])) {
       for (const found of text.matchAll(new RegExp(pattern.source, "gi"))) {
         const before = text.slice(0, found.index);
         const after = text.slice(found.index + found[0].length);
-        const atStop = outbound ? /^(?:입구역|역)?에서/.test(after) || /\bfrom\s*$/i.test(before) :
-          /^(?:입구역|역)?(?:으로|로|까지)/.test(after) || /\bto\s*$/i.test(before);
+        const atStop = atEndpoint(before, after.replace(/^(?:입구역|역)/, ""));
         const hotelMention = /^\s*(?:숙소|호텔|hotel|accommodation)/i.test(after) || /\bhotel (?:in|near)\s*$/i.test(before);
         const atHotel = hotelMention && pattern.test(state.trip.hotel || "");
         if (explicitOnly && !atStop && !atHotel) continue;
