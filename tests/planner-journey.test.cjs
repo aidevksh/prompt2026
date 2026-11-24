@@ -6,11 +6,11 @@ const vm = require("node:vm");
 
 const moduleText = readFileSync(path.join(__dirname, "../docs/majung/scripts/planner-journey.js"), "utf8");
 
-function transfer(trip, city = "seoul", { itinerary = [], days = [], stepfree = false } = {}) {
+function transfer(trip, city = "seoul", { itinerary = [], days = [], stepfree = false, conversation = [] } = {}) {
   const location = { hash: "#planner?scope=trip&journey=arrival" };
   const messages = [], studio = { draft: "", follow: false };
   const ctx = {
-    location, URLSearchParams, state: { trip, itinerary, stepfree }, plannerPreferences: { city },
+    location, URLSearchParams, state: { trip, itinerary, stepfree, conversation }, plannerPreferences: { city },
     plannerSession: { input: { city }, preview: { days } }, directory: { national: { names: ["국립중앙박물관", "National Museum of Korea"] } },
     plannerRegional: {}, nameOf: row => row.name,
     document: { addEventListener() {} }, persist() {}, t: ko => ko, esc: String, external: (id, url) => '<a data-external="' + id + '" href="' + url + '"></a>',
@@ -205,4 +205,19 @@ test("계단 회피를 등록했으면 귀국편에서도 확인할 구간을 �
   assert.equal(journey.routeLabel(), "서울역 → 김포국제공항");
   assert.match(journey.html(), /무단차 경로 확인 필요/);
   assert.doesNotMatch(journey.html(), /data-external="journey-map"/);
+});
+
+test("말해 둔 여행 기간은 공항 카드에도 여행 기간으로 표시해요", () => {
+  const trip = { sampleDates: true, arrival: "2026-12-04", departure: "2026-12-07" };
+  const conversation = [];
+  const journey = transfer(trip, "seoul", { conversation });
+  assert.match(journey.html(), /예시 날짜 · 2026-12-04/);
+  conversation.push({ kind: "planner-link", params: { scope: "request", start: "2026-11-27", end: "2026-11-29" } });
+  journey.ask("서울역에서 김포공항으로 가야 해");
+  assert.match(journey.html(), /요청한 여행 기간 · 2026-11-27 – 2026-11-29/);
+  assert.doesNotMatch(journey.html(), /2026-12-07/);
+  journey.ask("오늘 서울역에서 김포공항으로 가야 해");
+  assert.match(journey.html(), /2026-11-24/);
+  assert.doesNotMatch(journey.html(), /요청한 여행 기간|예시 날짜/);
+  assert.equal(trip.departure, "2026-12-07");
 });
