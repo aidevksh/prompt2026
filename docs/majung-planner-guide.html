@@ -1,0 +1,971 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#163f3b" />
+    <title>마중을 따라가요 · 휴대폰 여행 행동 지도</title>
+    <style>
+      :root {
+        --paper: #f7f6ee;
+        --white: #fffef9;
+        --ink: #153d38;
+        --muted: #4e635a;
+        --line: #cdd4c6;
+        --accent: #a3381e;
+        --tint: #e6eddf;
+        font:
+          100%/1.65 -apple-system,
+          BlinkMacSystemFont,
+          "Apple SD Gothic Neo",
+          "Malgun Gothic",
+          sans-serif;
+        color: var(--ink);
+        background: var(--paper);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        word-break: keep-all;
+        overflow-wrap: anywhere;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 0.22em;
+      }
+      a:hover {
+        text-decoration-thickness: 2px;
+      }
+      a:focus-visible,
+      summary:focus-visible,
+      button:focus-visible {
+        outline: 3px solid #ae3c1d;
+        outline-offset: 3px;
+      }
+      button {
+        font: inherit;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      figure,
+      ol,
+      ul {
+        margin: 0;
+      }
+      h1,
+      h2,
+      h3 {
+        line-height: 1.22;
+        letter-spacing: -0.05em;
+      }
+      h1 {
+        font-size: clamp(2rem, 5.6vw, 4.35rem);
+      }
+      h2 {
+        font-size: clamp(1.55rem, 3.7vw, 2.75rem);
+      }
+      a,
+      summary,
+      button {
+        touch-action: manipulation;
+      }
+      summary {
+        cursor: pointer;
+        padding: 0.65rem 0;
+        font-weight: 700;
+      }
+      .wrap {
+        width: min(100% - 2rem, 64rem);
+        margin: auto;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        clip-path: inset(50%);
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      .skip {
+        position: absolute;
+        top: -6rem;
+        padding: 0.8rem;
+        background: white;
+        z-index: 2;
+      }
+      .skip:focus {
+        top: 0;
+      }
+      header {
+        border-bottom: 1px solid var(--line);
+      }
+      .mast {
+        display: flex;
+        gap: 1rem;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 3.9rem;
+      }
+      .brand {
+        display: flex;
+        align-items: baseline;
+        gap: 0.65rem;
+        font-weight: 800;
+        font-size: 1.3rem;
+      }
+      .brand small {
+        font-size: 0.82rem;
+        font-weight: 550;
+        color: var(--muted);
+      }
+      .mast > a {
+        font-size: 0.93rem;
+        padding: 0.5rem 0;
+      }
+      .intro {
+        padding: clamp(1.7rem, 5vw, 3.2rem) 0 1.5rem;
+      }
+      .intro p {
+        margin-top: 0.7rem;
+        max-width: 45rem;
+        color: var(--muted);
+      }
+      .route {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 0.38rem;
+        margin: 0 0 1.1rem;
+      }
+      .route a {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        min-height: 3.1rem;
+        border: 1px solid var(--line);
+        border-radius: 0.6rem;
+        padding: 0.5rem 0.8rem;
+        background: var(--white);
+        font-weight: 700;
+        text-decoration: none;
+      }
+      .route i {
+        font:
+          650 0.88rem/1.4 ui-monospace,
+          monospace;
+        color: var(--accent);
+      }
+      .route [aria-current] {
+        background: var(--ink);
+        color: white;
+        border-color: var(--ink);
+      }
+      .route [aria-current] i {
+        color: #d8ebbb;
+      }
+      .scene {
+        display: grid;
+        grid-template-columns: 1.15fr minmax(17rem, 0.85fr);
+        gap: 0;
+        border: 1px solid var(--line);
+        border-radius: 1.2rem;
+        overflow: hidden;
+        background: var(--white);
+        margin-bottom: 1rem;
+      }
+      .scene[hidden] {
+        display: none;
+      }
+      .script {
+        padding: clamp(1.25rem, 3.7vw, 3rem);
+        align-self: center;
+      }
+      .moment {
+        font-size: 0.83rem;
+        color: var(--accent);
+        font-weight: 720;
+        letter-spacing: 0.03em;
+        margin-bottom: 0.65rem;
+      }
+      .lead {
+        margin: 0.8rem 0 1.1rem;
+        color: var(--muted);
+      }
+      .go {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.75rem;
+        min-height: 2.9rem;
+        padding: 0.55rem 1.1rem;
+        border-radius: 0.55rem;
+        background: var(--ink);
+        color: white;
+        font-weight: 700;
+        text-decoration: none;
+      }
+      .go:hover,
+      .route a:hover {
+        box-shadow: inset 0 0 0 2px #91a897;
+      }
+      .steps {
+        list-style: none;
+        counter-reset: actions;
+        margin: 1.25rem 0;
+        padding: 0;
+      }
+      .steps li {
+        counter-increment: actions;
+        position: relative;
+        padding: 0.5rem 0 0.55rem 2.2rem;
+      }
+      .steps li::before {
+        content: counter(actions);
+        position: absolute;
+        left: 0;
+        top: 0.62rem;
+        display: grid;
+        place-items: center;
+        border: 1px solid #b1bcae;
+        border-radius: 50%;
+        width: 1.35rem;
+        height: 1.35rem;
+        font:
+          700 0.77rem/1 ui-monospace,
+          monospace;
+      }
+      .steps li + li {
+        border-top: 1px solid var(--line);
+      }
+      .compare {
+        background: var(--tint);
+        border-radius: 0.6rem;
+        padding: 0.85rem 1rem;
+      }
+      .compare p + p {
+        margin-top: 0.4rem;
+      }
+      .compare b {
+        font-size: 0.84rem;
+        margin-right: 0.6rem;
+      }
+      .note {
+        font-size: 0.9rem;
+        color: var(--muted);
+        margin-top: 0.9rem;
+      }
+      .note a {
+        font-weight: 700;
+      }
+      .shot {
+        background: #dce7db;
+        border-left: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        padding: 1.3rem 0.75rem;
+        gap: 0.6rem;
+      }
+      .shot a {
+        width: min(100%, 18.75rem);
+        display: block;
+      }
+      .shot img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 0.65rem;
+        box-shadow: 0 4px 22px #233d302b;
+      }
+      .shot figcaption {
+        font-size: 0.81rem;
+        color: #355146;
+        text-align: center;
+      }
+      .section {
+        margin: clamp(2rem, 5vw, 3.8rem) 0;
+      }
+      .section > p {
+        color: var(--muted);
+        margin: 0.6rem 0 1.25rem;
+      }
+      .needs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        gap: 0 2rem;
+        counter-reset: needs;
+      }
+      .needs li {
+        position: relative;
+        counter-increment: needs;
+        border-top: 1px solid var(--line);
+        padding: 0.9rem 0 0.95rem 2.2rem;
+      }
+      .needs li::before {
+        content: counter(needs, decimal-leading-zero);
+        position: absolute;
+        left: 0;
+        top: 1.05rem;
+        font:
+          600 0.86rem/1.35 ui-monospace,
+          monospace;
+        color: var(--accent);
+      }
+      .needs strong {
+        display: block;
+      }
+      .needs p {
+        font-size: 0.94rem;
+        color: var(--muted);
+        margin-top: 0.22rem;
+      }
+      .text-action,
+      .mast > a,
+      .foot a,
+      .needs a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
+        font-size: 0.9rem;
+      }
+      .run {
+        border: 1px solid var(--line);
+        border-radius: 0.7rem;
+        padding: 0.35rem 1rem;
+        background: var(--white);
+        margin: 0.6rem 0;
+      }
+      .run[open] {
+        padding-bottom: 1rem;
+      }
+      .run p + p {
+        margin-top: 0.5rem;
+      }
+      code {
+        font:
+          normal 0.9em/1.5 ui-monospace,
+          monospace;
+        overflow-wrap: anywhere;
+      }
+      pre {
+        white-space: pre-wrap;
+        padding: 0.8rem;
+        background: var(--tint);
+        border-radius: 0.45rem;
+      }
+      footer {
+        border-top: 1px solid var(--line);
+        padding: 1.1rem 0 2rem;
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem 1.3rem;
+      }
+      .foot a {
+        padding: 0.45rem 0;
+      }
+      @media (max-width: 44rem) {
+        .wrap {
+          width: min(100% - 1.5rem, 35rem);
+        }
+        .mast {
+          min-height: 3.25rem;
+        }
+        .brand {
+          gap: 0.45rem;
+        }
+        .intro {
+          padding: 1.45rem 0 1rem;
+        }
+        .route {
+          grid-template-columns: 1fr 1fr;
+          margin-bottom: 0.75rem;
+        }
+        .route a {
+          min-height: 2.8rem;
+          padding: 0.45rem 0.7rem;
+        }
+        .scene {
+          grid-template-columns: 1fr;
+        }
+        .script {
+          display: contents;
+        }
+        .scene h2,
+        .scene .moment,
+        .scene .lead,
+        .scene .steps,
+        .scene .note,
+        .scene .compare,
+        .scene .go {
+          margin-left: 1rem;
+          margin-right: 1rem;
+        }
+        .moment {
+          margin-top: 1.2rem;
+          order: 0;
+        }
+        .scene h2 {
+          order: 1;
+        }
+        .lead {
+          order: 2;
+          margin-bottom: 0.8rem;
+        }
+        .go {
+          order: 3;
+          justify-self: start;
+        }
+        .shot {
+          order: 4;
+          margin-top: 1rem;
+          border: 0;
+          border-block: 1px solid var(--line);
+          padding: 1rem 0.5rem;
+        }
+        .steps {
+          order: 5;
+          margin-top: 0.65rem;
+          margin-bottom: 0.75rem;
+        }
+        .compare {
+          order: 6;
+        }
+        .scene .note {
+          order: 7;
+          margin-bottom: 1.15rem;
+        }
+        .needs {
+          grid-template-columns: 1fr;
+        }
+        .section {
+          margin: 2rem 0;
+        }
+      }
+      @media print {
+        .route,
+        .skip,
+        .mast > a,
+        .go,
+        footer {
+          display: none;
+        }
+        .scene[hidden],
+        .scene {
+          display: grid;
+          break-inside: avoid;
+        }
+        .shot img {
+          width: 10rem;
+        }
+        .scene {
+          grid-template-columns: 2fr 1fr;
+        }
+        .script {
+          display: block;
+        }
+        .section {
+          margin: 1rem 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#journey">장면 선택으로 건너뛰어요</a>
+    <header>
+      <div class="wrap mast">
+        <div class="brand">마중 <small>휴대폰 행동 지도</small></div>
+        <a href="#run">팀 시연 방법</a>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="intro">
+        <h1>마중을 따라가요</h1>
+        <p>
+          사흘 일정을 고르고, 비가 오면 오후만 바꿔요. 네 장면에서 휴대폰 화면을 보고 같은 버튼을
+          눌러 보세요. 체험은 새 탭에서 열려요.
+        </p>
+      </div>
+      <nav class="route" id="journey" aria-label="여행 장면 선택">
+        <a href="#before"><i aria-hidden="true">01</i> 여행 전</a
+        ><a href="#arrival"><i aria-hidden="true">02</i> 공항 도착</a
+        ><a href="#replan"><i aria-hidden="true">03</i> 비 오는 오후</a
+        ><a href="#departure"><i aria-hidden="true">04</i> 귀국길</a>
+      </nav>
+      <p id="announcement" class="sr" role="status"></p>
+      <article class="scene" id="before" aria-labelledby="before-title">
+        <div class="script">
+          <p class="moment">여행 전 · 일정 저장</p>
+          <h2 id="before-title">사흘 동안 어디 갈까요?</h2>
+          <p class="lead">
+            친구와 서울에서 보낼 사흘을 골라요. 이 예시에서는 11월 29일부터 12월 1일까지 어떤 곳에
+            들를 수 있는지 봐요.
+          </p>
+          <a
+            class="go"
+            target="_blank"
+            rel="noopener"
+            href="majung/index.html?demo=itinerary#planner?scope=request&amp;start=2026-11-29&amp;end=2026-12-01"
+            >사흘 일정 열기 <span aria-hidden="true">→</span></a
+          >
+          <ol class="steps">
+            <li>
+              체험을 열면 세 날짜가 들어 있어요. <b>코스 조건 → 말한 기간 → 친구</b>를 눌러요.
+              대화에서 시작할 때는 “11월 29일부터 3일간 일정 짜줘”라고 입력해요.
+            </li>
+            <li>
+              첫날 방문 목록 아래 <b>이 일정 저장</b>을 한 번 눌러요. 아래쪽 날짜까지 함께 저장돼요.
+            </li>
+            <li>
+              <b>내 일정 보기</b>를 누르고 새로고침해요. 11월 29일과 30일, 12월 1일에 두 곳씩
+              저장됐는지, 각 날짜의 방문 순서가 방금 본 미리보기와 같은지 봐요.
+            </li>
+          </ol>
+          <div class="compare">
+            <p>
+              <b>저장 전</b>미리보기에는 여섯 방문이 있고, 내 일정에는 기본 시연 일정 두 개가
+              있어요.
+            </p>
+            <p><b>저장 후</b>내 일정에 세 날짜의 방문 여섯 개가 더해져요.</p>
+          </div>
+          <p class="note">
+            이 시연에는 11월 27일 입국과 29일 귀국이 이미 등록돼 있어요. 요청한 사흘을 저장해도
+            귀국일은 29일이에요. 일반 홈에서 처음으로 여행 날짜까지 정할 때는 버튼에 “여행 날짜와
+            일정 저장”과 날짜가 함께 떠요.
+          </p>
+        </div>
+        <figure class="shot">
+          <a
+            href="majung-planner-media/before.jpg"
+            aria-label="사흘 동안 어디 갈까요? 화면 원본 보기"
+            ><img
+              width="750"
+              height="1624"
+              src="majung-planner-media/before.jpg"
+              alt="11월 29일, 30일, 12월 1일의 방문 목록 사이에 저장 완료 문구와 내 일정 보기 링크가 보여요."
+          /></a>
+          <figcaption>
+            저장 직후 · 375 × 812px 에뮬레이션<br />‘모델이 제안한 순서’가 뜨면 방문 순서와 시각이
+            사진과 달라질 수 있어요.
+          </figcaption>
+        </figure>
+      </article>
+      <article class="scene" id="arrival" aria-labelledby="arrival-title">
+        <div class="script">
+          <p class="moment">입국 · 인천에서 명동까지</p>
+          <h2 id="arrival-title">공항에서 숙소로 가요</h2>
+          <p class="lead">인천에 내렸어요. 공항에서 명동 숙소까지 어떻게 갈지 지도에서 확인해요.</p>
+          <a
+            class="go"
+            target="_blank"
+            rel="noopener"
+            href="majung/index.html?demo=itinerary#planner?scope=trip&amp;journey=arrival"
+            >입국 이동 열기 <span aria-hidden="true">→</span></a
+          >
+          <ol class="steps">
+            <li>
+              <b>입국 · 숙소로</b>에서 <b>인천국제공항</b>을 골라요. 도착지에는 예시 숙소인 명동이
+              보여요.
+            </li>
+            <li>
+              <b>이동 계획 조정</b>을 열고 본문을 위로 쓸어 <b>숙소 이름·주소</b>를 찾아요. 사진처럼
+              “명동 시연 숙소”를 입력하고 <b>확인</b>을 누르면 패널이 접혀요.
+            </li>
+            <li>
+              <b>구글 지도에서 경로 확인</b>을 눌러요. 지도가 열린 탭을 닫으면 입력한 숙소가 보이는
+              마중 화면으로 돌아와요.
+            </li>
+          </ol>
+          <div class="compare">
+            <p><b>앱에서</b>인천국제공항 → 명동 시연 숙소</p>
+            <p><b>지도에서</b>교통편과 환승역, 역에서 숙소까지 걷는 구간을 확인해요.</p>
+          </div>
+          <p class="note">
+            공항과 수단을 고르면 이 브라우저의 입국 선택에 저장돼요. 앱 안의 경로에는 실시간
+            배차·요금이 들어 있지 않아요.
+          </p>
+        </div>
+        <figure class="shot">
+          <a
+            href="majung-planner-media/arrival.jpg"
+            aria-label="공항에서 숙소로 가요 화면 원본 보기"
+            ><img
+              width="720"
+              height="1280"
+              src="majung-planner-media/arrival.jpg"
+              alt="인천국제공항과 직접 입력한 명동 시연 숙소, 접힌 이동 계획 조정, 구글 지도에서 경로 확인 버튼이 보여요."
+          /></a>
+          <figcaption>
+            숙소 이름을 입력한 뒤 · 360 × 640px 에뮬레이션<br />사진을 누르면 원본을 열어요.
+          </figcaption>
+        </figure>
+      </article>
+      <article class="scene" id="replan" aria-labelledby="replan-title">
+        <div class="script">
+          <p class="moment">여행 중 · 11월 28일 오후</p>
+          <h2 id="replan-title">비가 와도 저녁엔 만나요</h2>
+          <p class="lead">
+            14시 서울숲 산책을 잡아 뒀는데 비가 와요. 18시 성수 저녁 약속을 지키면서 오후에 갈 곳만
+            바꿔요.
+          </p>
+          <a
+            class="go"
+            target="_blank"
+            rel="noopener"
+            href="majung/index.html?demo=itinerary#planner?scope=today&amp;report=rain&amp;replan=1"
+            >비 오는 오후 열기 <span aria-hidden="true">→</span></a
+          >
+          <ol class="steps">
+            <li>
+              체험 링크는 <b>여행자가 비를 알려준 상태</b>로 열려요. 시연 시계는 11월 28일 13:30에
+              맞춰져 있어요.
+            </li>
+            <li>
+              첫 장면을 저장했다면 산책 대신 <b>13:55 서울시립미술관 서소문본관</b> 한 곳이 떠요.
+              서울역사박물관은 29일에 이미 잡혀 있어요.
+            </li>
+            <li>
+              아래가 가리면 본문을 위로 쓸어 올려요. <b>18:00 성수 저녁 약속</b>과 적용 버튼이 함께
+              보이면 <b>변경안 적용 → 내 일정 보기</b>를 누르고 새로고침해요. 산책은 빠지고 미술관과
+              저녁 약속이 남아요.
+            </li>
+          </ol>
+          <div class="compare">
+            <p><b>적용 전</b>14:00 서울숲 산책 · 18:00 성수 저녁 약속</p>
+            <p><b>적용 후</b>13:55 미술관 · 18:00 성수 저녁 약속</p>
+          </div>
+          <p class="note">
+            새 비공개 창에서 비 장면만 열면 15:35 서울역사박물관도 제안해요. 이 장면의 비는 여행자의
+            제보이고 기상 관측은 미확인이에요.
+          </p>
+        </div>
+        <figure class="shot">
+          <a
+            href="majung-planner-media/replan.jpg"
+            aria-label="비가 와도 저녁엔 만나요 화면 원본 보기"
+            ><img
+              width="750"
+              height="1334"
+              src="majung-planner-media/replan.jpg"
+              alt="사흘 일정을 저장한 뒤 서울숲 산책을 13시 55분 미술관으로 바꾸는 변경안과 18시 성수 저녁 약속이 함께 보여요."
+          /></a>
+          <figcaption>
+            사흘 일정을 저장한 뒤의 변경안 · 375 × 667px 에뮬레이션<br />사진을 누르면 원본을
+            열어요.
+          </figcaption>
+        </figure>
+      </article>
+      <article class="scene" id="departure" aria-labelledby="departure-title">
+        <div class="script">
+          <p class="moment">귀국 · 마지막 방문지에서 출발</p>
+          <h2 id="departure-title">박물관에서 공항으로 가요</h2>
+          <p class="lead">
+            첫 장면에서 사흘 일정을 저장했나요? 이제 명동 숙소에 다시 들르지 않고 서울역사박물관에서
+            인천공항으로 가요.
+          </p>
+          <a
+            class="go"
+            target="_blank"
+            rel="noopener"
+            href="majung/index.html?demo=itinerary#planner?scope=trip&amp;journey=departure"
+            >귀국 이동 열기 <span aria-hidden="true">→</span></a
+          >
+          <ol class="steps">
+            <li>
+              같은 브라우저에서 사흘 일정을 먼저 저장해요. 그래야 귀국일인 29일의 마지막 방문지
+              <b>서울역사박물관</b>을 고를 수 있어요.<br />
+              <a class="text-action" href="#before">첫 장면의 사흘 일정 보기</a>
+            </li>
+            <li>
+              귀국 이동을 열고
+              <b>인천국제공항 → 이동 계획 조정 → 마지막 일정 · 2026-11-29 · 서울역사박물관</b>을
+              눌러요.
+            </li>
+            <li>
+              <b>철도</b>를 선택하고 조정 패널을 접어요. 위쪽 경로의 첫 장소와 마지막 장소를 읽고
+              <b>공항철도 시간표</b>를 열어요.
+            </li>
+          </ol>
+          <div class="compare">
+            <p><b>출발지 변경 전</b>숙소인 명동에서 출발해요.</p>
+            <p><b>변경 후</b>서울역사박물관 → 서울역 → 공항철도 일반열차 → 인천국제공항</p>
+          </div>
+          <p class="note">
+            ‘마지막 일정’은 귀국일에 저장한 방문지예요. ‘마지막 추천 장소’도 보일 때는 저장한 쪽을
+            골라요. 대화로 기간을 정했다면 카드에서 ‘귀국일’과 ‘요청한 관광 기간’을 따로 읽어요. 이
+            예시의 공항 이동 기준은 귀국일인 11월 29일이에요. 수속 마감과 터미널은 탑승권에서
+            확인해요.
+          </p>
+        </div>
+        <figure class="shot">
+          <a
+            href="majung-planner-media/departure.jpg"
+            aria-label="박물관에서 공항으로 가요 화면 원본 보기"
+            ><img
+              width="720"
+              height="1600"
+              src="majung-planner-media/departure.jpg"
+              alt="귀국 방향이 선택돼 있고 서울역사박물관에서 서울역을 거쳐 인천국제공항으로 가는 경로가 보여요."
+          /></a>
+          <figcaption>
+            마지막 일정을 선택한 뒤 · 360 × 800px 에뮬레이션<br />사진을 누르면 원본을 열어요.
+          </figcaption>
+        </figure>
+      </article>
+      <section class="section" id="needs">
+        <h2>여행자가 묻는 열 가지</h2>
+        <p>
+          프로젝트의 여행 여정과 조사 자료에서 시연할 질문을 골랐어요. 각 질문에서 지금 누를 수 있는
+          기능과 현장에서 더 확인할 내용을 함께 봐요.
+        </p>
+        <ol class="needs">
+          <li>
+            <strong>사흘 동안 어디를 볼까요?</strong>
+            <p>
+              동행과 취향을 고르면 시안의 장소 목록으로 날짜별 코스를 만들어요. 방문 순서와 구간
+              시간은 추정값이에요.
+            </p>
+            <a href="#before">사흘 일정 보기</a>
+          </li>
+          <li>
+            <strong>내일도 저장한 일정을 볼 수 있나요?</strong>
+            <p>
+              같은 브라우저의 내 일정에서 다시 열 수 있어요. 다른 기기로 옮겨 보는 계정 동기화는
+              유보했어요.
+            </p>
+            <a href="majung/index.html?demo=itinerary#plan">내 일정 열기</a>
+          </li>
+          <li>
+            <strong>공항에서 숙소까지 어떻게 가요?</strong>
+            <p>
+              공항·도착지·철도나 택시를 골라 이동 순서를 봐요. 배차·요금·막차는 운영사에서 확인해요.
+            </p>
+            <a href="#arrival">입국 장면 보기</a>
+          </li>
+          <li>
+            <strong>교통카드는 어떻게 써요?</strong>
+            <p>
+              교통카드 화면에서 구매와 충전 안내를 읽어요. 실제 카드의 충전·결제는 현장에서
+              진행해요.
+            </p>
+            <a href="majung/index.html?demo=itinerary#card">교통카드 열기</a>
+          </li>
+          <li>
+            <strong>기사님께 한국어로 어떻게 말해요?</strong>
+            <p>
+              상황별 한국어 표현과 발음을 보여 줘요. 소리 내어 읽기는 브라우저의 한국어 음성 지원에
+              따라 달라요.
+            </p>
+            <a href="majung/index.html?demo=itinerary#phrases">한국어 표현 열기</a>
+          </li>
+          <li>
+            <strong>비가 오면 어디로 갈까요?</strong>
+            <p>
+              비가 온다고 알리면 남은 시간에 들어갈 실내 장소를 제안해요. 이 시연에서는 실제 강수
+              여부를 조회하지 않아요.
+            </p>
+            <a href="#replan">비 제보 장면 보기</a>
+          </li>
+          <li>
+            <strong>예약한 저녁은 그대로인가요?</strong>
+            <p>
+              변경안을 적용해도 18시 고정 약속이 남아요. 식당의 예약·변경·취소는 식당이나 예약처에서
+              처리해요.
+            </p>
+            <a href="#replan">저녁 약속 확인하기</a>
+          </li>
+          <li>
+            <strong>계단 없이 갈 수 있어요?</strong>
+            <p>
+              ‘코스 조건 → 속도 · 취향 · 시연 설정 → 계단 없이’를 눌러요. 사흘 모두 전체 경로 미확인
+              안내가 뜨고 저장 버튼은 사라져요. 다시 누르면 초안과 저장 버튼이 돌아와요.
+            </p>
+            <p>
+              공항 카드에서는 ‘계단 없는 동선 확인’으로 출발역 승강기·환승 통로·도착역 출구·건물
+              입구를 봐요. 네 항목 모두 현장 확인이 필요해요. ‘직원에게 물어보기’는 “엘리베이터가
+              어디예요?”라는 한국어 카드를 열어요.
+            </p>
+            <a
+              href="majung/index.html?demo=itinerary#planner?scope=request&amp;start=2026-11-29&amp;end=2026-12-01"
+              >이동 조건 열기</a
+            >
+          </li>
+          <li>
+            <strong>오늘 얼마를 썼나요?</strong>
+            <p>
+              여행 지갑에서 직접 기록한 지출과 예산을 봐요. 실제 카드 사용 내역을 자동으로 가져오는
+              기능은 유보했어요.
+            </p>
+            <a href="majung/index.html?demo=itinerary#wallet">여행 지갑 열기</a>
+          </li>
+          <li>
+            <strong>체크아웃 후 어디서 공항으로 가요?</strong>
+            <p>
+              귀국일의 마지막 방문지를 출발지로 고를 수 있어요. 항공편 변경과 수속 마감, 탑승 가능
+              여부는 항공사에서 확인해요.
+            </p>
+            <a href="#departure">귀국길 보기</a>
+          </li>
+        </ol>
+      </section>
+      <section class="section" id="run">
+        <h2>팀에서 다시 해봐요</h2>
+        <p>
+          새 비공개 창에서 이 가이드를 열고 네 장면을 순서대로 체험해요. 각 장면을 마치면 체험 탭을
+          닫고 가이드 탭으로 돌아와요.
+        </p>
+        <details class="run">
+          <summary>맥에서 시연을 시작해요</summary>
+          <p>이 브랜치의 저장소 루트에서 다음 명령을 실행해요.</p>
+          <pre><code>python3 -m http.server 8937 --bind 127.0.0.1 --directory docs</code></pre>
+          <a class="text-action" href="http://127.0.0.1:8937/majung-planner-guide.html"
+            >이 맥에서 로컬 행동 지도 열기</a
+          >
+          <p>
+            네 장면은 이 주소에 시연 일정을 저장해요. 실제 이름·편명·예약번호 없이 기본값으로
+            진행해요. 처음부터 다시 하려면 비공개 창을 모두 닫고 새 비공개 창에서 열어요.
+          </p>
+          <p>연결형 화면과 비교하려면 이 맥에서 아래 사흘 일정을 열어요. 서버를 직접 켤 때는
+            새 터미널에서 README의 명령을 실행해요.</p>
+          <pre><code>python3 docs/majung/serve.py</code></pre>
+          <a
+            class="text-action"
+            href="http://127.0.0.1:8765/?demo=itinerary#planner?scope=request&amp;start=2026-11-29&amp;end=2026-12-01"
+            target="_blank"
+            rel="noopener"
+            >이 맥에서 연결형 사흘 일정 열기 (새 탭)</a
+          >
+          <p>
+            여기서도 <b>코스 조건 → 말한 기간 → 친구</b>를 골라요. 모델이 응답하면 ‘모델이 제안한 순서’가
+            떠요. 이 주소에 저장한 일정은 행동 지도의 정적 시연과 별도로 보관돼요.
+          </p>
+        </details>
+        <details class="run">
+          <summary>다시 열 때도 저장한 시연 일정을 봐요</summary>
+          <p>
+            주소에 <code>?demo=itinerary</code>가 있으면 시연 날짜인 11월 28일 13:30과 별도 시연
+            일정을 써요. 하단 <b>내 여행 → 내 일정</b>을 눌러요. 제목과 오른쪽 화살표가 같은
+            버튼이에요. 저장한 일정 위에 <b>입국 · 숙소로</b>와 <b>귀국 · 공항으로</b>가 있어요. 홈
+            대화에는 변경 전에 주고받은 일정이 남아 있을 수 있어요.
+          </p>
+          <a
+            class="text-action"
+            href="majung/index.html?demo=itinerary#plan"
+            target="_blank"
+            rel="noopener"
+            >저장한 시연 일정 열기 (새 탭)</a
+          >
+          <p>
+            일반 여행 화면은 현재 한국 시각을 쓰고, 처음에는 기기 언어를 따라가요. 일반 화면을
+            일본어로 저장한 뒤 한국어 시연에서 일정을 바꿔 봤어요. 일반 화면을 다시 열었을 때도
+            일본어 설정과 원래 일정이 유지됐어요.
+          </p>
+        </details>
+        <details class="run">
+          <summary>일본어·중국어로 비 변경안을 따라가요</summary>
+          <p>
+            새 비공개 창에서 시작해요. 시연 설정에서 <span lang="ja">日本語</span>나
+            <span lang="zh-CN">中文</span>을 고른 뒤 설정 탭을 닫고, 가이드의 ‘비 오는 오후’를
+            열어요.
+          </p>
+          <a
+            class="text-action"
+            href="majung/index.html?demo=itinerary#settings"
+            target="_blank"
+            rel="noopener"
+            >시연 언어 설정 열기 (새 탭)</a
+          >
+          <p>
+            <b>일본어</b>에서는 <span lang="ja">変更案を適用 → 私の予定を見る</span>,
+            <b>중국어</b>에서는 <span lang="zh-CN">应用更改 → 查看我的行程</span>을 눌러요.
+            새로고침한 뒤 선택한 언어로 미술관과 박물관이 표시되고 18시 저녁 약속이 한 건 남는지
+            봐요.
+          </p>
+        </details>
+        <details class="run">
+          <summary>캡처와 현장 검증 범위를 확인해요</summary>
+          <p>
+            맥에서 시안 <code>451a5a5</code>를 Chrome의 모바일 터치 에뮬레이션으로 조작하고
+            촬영했어요. 여행 전 375 × 812, 입국 360 × 640, 비 오는 오후 375 × 667, 귀국 360 × 800
+            CSS 픽셀이에요. 모두 라이트 모드이고 시연 샘플은 한국어로 열려요.
+          </p>
+          <p>
+            맥에서는 브라우저 저장과 새로고침 후 결과까지 확인했어요. 행사장 맥의 네트워크, 실제
+            iPhone·Android를 한 손에 쥐었을 때의 도달 범위와 화면 키보드, 화면 읽기, 역과 공항에서의
+            환승은 현장 검증 대상으로 남아 있어요.
+          </p>
+        </details>
+        <details class="run">
+          <summary>시간표 링크와 시연 데이터를 구분해요</summary>
+          <p>
+            입국 장면에서 숙소를 고르면 외부 지도에 공항과 숙소를 넘겨요. 귀국 장면에서 마지막
+            방문지와 철도를 고르면 공항철도 운영사와 지도를 각각 열 수 있어요. 앱 안의 이동 순서에는
+            열차별 출발 시각, 소요 시간, 운임, 좌석 정보가 없어요.
+          </p>
+          <p>
+            사흘 일정 사진은 ‘규칙 기반 초안’에서 찍었어요. 12월 1일은 미술관 → 창덕궁 순서였어요.
+            모델이 연결된 화면에서는 같은 날 창덕궁 → 미술관 순서로 저장됐어요.
+            사진 속 날짜·숙소·저녁 약속은 시연 데이터예요. 사흘 시연에서는 추천 위에 ‘정규시간 기준 / 당일 공지 미확인’, ‘정보 출처’
+            안에 ‘날씨 미확인’이 보여요.
+          </p>
+          <p>
+            연결형 서버에서 실제 서울의 오늘 코스를 열면 조회에 성공한 날씨와 서울역사박물관 공지가
+            ‘정보 출처’에 조회 시각과 함께 표시돼요. ‘조회한 공지에 일치 항목 없음’은 확인한 공지
+            목록의 결과예요. 다른 시설의 개관 여부와 입장 가능 여부는 각각 확인해요.
+          </p>
+        </details>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap foot">
+        <a href="majung-planner-decisions.html">팀의 설계 결정 보기</a
+        ><a href="concierge-journey.html">여행자 여정 자료</a
+        ><a href="index.html#evidence">서울관광 조사 근거</a><a href="#journey">장면 선택으로 ↑</a>
+      </div>
+    </footer>
+    <script>
+      const route = document.querySelector(".route");
+      const scenes = [...document.querySelectorAll(".scene")];
+      const links = [...route.querySelectorAll("a")];
+      function showScene(id) {
+        for (const scene of scenes) scene.hidden = scene.id !== id;
+        for (const link of links) {
+          if (link.hash === "#" + id) link.setAttribute("aria-current", "step");
+          else link.removeAttribute("aria-current");
+        }
+      }
+      function syncScene() {
+        const scene = scenes.find((item) => "#" + item.id === location.hash);
+        if (scene) showScene(scene.id);
+        else if (!location.hash || scenes.every((item) => !item.hidden)) showScene(scenes[0].id);
+      }
+      syncScene();
+      window.addEventListener("pageshow", syncScene);
+      window.addEventListener("hashchange", syncScene);
+      document.addEventListener("click", (event) => {
+        const link = event.target.closest('a[href^="#"]');
+        if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        const scene = scenes.find((item) => "#" + item.id === link.hash);
+        if (!scene) return;
+        event.preventDefault();
+        if (location.hash !== link.hash) history.pushState(null, "", link.hash);
+        showScene(scene.id);
+        document.getElementById("announcement").textContent = scene.querySelector("h2").textContent;
+        if (!route.contains(link)) {
+          const active = links.find((item) => item.hash === link.hash);
+          active.focus();
+          route.scrollIntoView({ block: "start" });
+        }
+      });
+    </script>
+  </body>
+</html>

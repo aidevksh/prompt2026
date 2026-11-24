@@ -75,6 +75,8 @@ function spokenTrip(q) {
 }
 
 function spokenMinutes(q, noun) {
+  if (noun === "buffer" && /(?:여유\s*(?:시간)?\s*없이|\b(?:no|without (?:a|any)) (?:extra )?buffer\b)/i.test(q))
+    return 0;
   const labels =
     noun === "travel"
       ? "이동(?:에|은|는|시간)?|걸려|교통|지하철로|택시로|travel(?: time)?|transit"
@@ -90,27 +92,101 @@ function spokenMinutes(q, noun) {
   const after = q.match(
     new RegExp("(?:" + duration + ")\\s*(?:" + labels + ")", "i"),
   );
-  const result = before || after;
+  const tripDuration = noun === "travel" && q.match(
+    new RegExp("\\b(?:it takes|it will take|it['’]ll take)\\s+(?:" + duration +
+      ")\\s+(?:to get (?:there|to (?:the )?airport)\\b|from (?:my|our|the) (?:hotel|accommodation)(?=\\s*(?:$|[.!?,;]|to (?:the )?airport\\b)))", "i"),
+  );
+  const result = before || after || tripDuration;
   if (!result) return undefined;
   return result[1]
     ? Number(result[1]) * 60 + Number(result[2] || 0)
     : Number(result[3]);
 }
 
-function spokenAirport(q) {
-  if (
-    !/공항|\bairport\b/i.test(q) ||
-    !/(몇\s*시|언제|도착|계산|target|\bwhen\b|arriv)/i.test(q)
-  )
-    return null;
+// Read alternatives attached to the arrival goal. A train or flight can have its own times.
+function airportArrivalTargets(words) {
+  const clock = /(?:午前|午後|上午|下午)?\d{1,2}(?::\d{2}|[時点點](?:\d{1,2}分)?)/;
+  const options = '(' + clock.source + '(?:(?:か|または|或(?:者)?|[还還]是)' + clock.source + ')*)';
+  const goal = words.match(new RegExp(options + '(?:まで)?に(?:金浦|仁川)?空港(?:へ|に)(?:着きたい|到着したい)')) ||
+    words.match(new RegExp('(?:我)?(?:想|希望|需要)(?:明天|今天)?(?:在)?' + options + '(?:前)?(?:到[达達]?|抵[达達])(?:金浦|仁川)?[机機][场場]'));
+  if (!goal) return null;
+  const after = words.slice(goal.index + goal[0].length);
+  if (plannerTicketClockUnclear(words.slice(0, goal.index), after)) return null;
+  const times = goal[1].match(new RegExp(clock, 'g'));
+  const next = after.match(new RegExp('^(?:です)?(?:が|けど|けれども)?[、,。]?(?:それとも|または)?(' + clock.source + ')(?:にするか|にしようか|も検討)')) ||
+    after.match(new RegExp('^[,、。]?(?:但|但是|不过|不過)?(?:也|[还還])?(?:在)?考[虑慮](' + clock.source + ')(?=[,、。!?！？]|$)'));
+  if (next) times.push(next[1]);
+  const targets = [];
+  for (const time of times) {
+    const [, period, hourText, clockMinute, spokenMinute] = time.match(/^(午前|午後|上午|下午)?(\d{1,2})(?::(\d{2})|[時点點](?:(\d{1,2})分)?)$/);
+    let hour = Number(hourText);
+    const minute = Number(clockMinute ?? spokenMinute ?? 0);
+    if (minute > 59 || hour > 23 || (period ? hour < 1 || hour > 12 : !clockMinute && hour >= 1 && hour <= 12)) return null;
+    if (period) hour = hour % 12 + (/午後|下午/.test(period) ? 12 : 0);
+    targets.push(asClock(hour * 60 + minute));
+  }
+  return [...new Set(targets)];
+}
+
+const airportSpokenClock = /\b\d{1,2}:\d{2}(?:\s*[ap]m)?\b|(?:오전|오후)?\s*\d{1,2}\s*시(?!간)(?:\s*(?:\d{1,2}\s*분|반))?|\b\d{1,2}\s*(?:am|pm)\b/i;
+
+function spokenAirportInputs(q) {
+  if (/空港|[机機][场場]/.test(q)) {
+    const words = q.normalize("NFKC").replace(/\s+/g, "");
+    const targets = airportArrivalTargets(words);
+    const trip = words.match(/(?:ホテル|宿泊先)から(?:(?:金浦|仁川)?空港まで|そこまで)?(?:は|約)?(\d+)分/) ||
+      words.match(/(?:从|從)酒店(?:到(?:金浦|仁川)?[机機][场場]|[过過]去)(?:需要|要|约|約)?(\d+)分/);
+    if (!targets || !trip) return null;
+    const buffer = words.match(/(?:余裕(?:時間)?[はを]?|[预預]留)(\d+)分/);
+    const noBuffer = /余裕(?:時間)?(?:は)?(?:なし|不要)|(?:不用|无需|無需)[预預]留/.test(words);
+    if (/余裕|[预預]留/.test(words) && !buffer && !noBuffer) return null;
+    return { target: targets.length === 1 ? targets[0] : null, targets, travel: Number(trip[1]), extra: noBuffer ? 0 : buffer ? Number(buffer[1]) : undefined };
+  }
+  if (!/공항|\bairport\b/i.test(q)) return null;
+  const clocks = [...q.matchAll(new RegExp(airportSpokenClock, "gi"))];
+  for (let i = 1; i < clocks.length; i++) {
+    const first = clocks[i - 1], next = clocks[i];
+    const end = first.index + first[0].length;
+    const between = q.slice(end, next.index).trim();
+    const after = q.slice(next.index + next[0].length);
+    const adjacent = /^(?:or(?:\s+(?:at|by))?|또는|아니면|혹은|이나)$/i.test(between);
+    const considering = /^[.,;]?\s*(?:but\s+)?(?:I(?:['’]m|\s+am)\s+)?(?:also\s+)?considering$/i.test(between) &&
+      /^\s*(?:[,.;!?]|$)/.test(after);
+    const undecided = /^(?:에|까지)?\s*도착(?:하고\s*싶|하려)(?:어(?:요)?|은데|지만|고)?\s*[.,]?$/.test(between) &&
+      /^(?:으?로\s*할지|도\s*(?:생각|고민)\s*중)/.test(after);
+    if (!adjacent && !considering && !undecided) continue;
+    // Both readings must change the airport goal. A choice between trains leaves that goal unchanged.
+    const tail = adjacent ? after : q.slice(end);
+    const options = [first[0], next[0]].map(time => airportGoalInput(q.slice(0, first.index) + time + tail));
+    if (options[0]?.target && options[1]?.target && options[0].target !== options[1].target)
+      return { ...options[0], target: null, targets: options.map(option => option.target) };
+  }
+  return airportGoalInput(q);
+}
+
+function airportGoalInput(q) {
+  const desiredArrival = q.match(/\bI (?:want|need|have|would like) to (?:get to|be at|arrive at|reach) (?:the )?airport(?:\s+(?:today|tomorrow))?\s+(?:at|by)\s+([^,.;!?]+)/i)?.[1] ||
+    q.match(/공항(?:에는|엔|에)?\s*(?:오늘|내일)?\s*((?:오전|오후)?\s*\d{1,2}(?::\d{2}|\s*시(?:\s*(?:\d{1,2}\s*분|반))?))\s*(?:까지|에)?\s*도착(?:하고\s*싶|해야|하려고)/)?.[1];
+  if (!desiredArrival && !/(몇\s*시|언제|도착|계산|target|\bwhen\b|airport\s+by\b|arriv)/i.test(q)) return null;
   const arrival = q.match(
-    /([^,.;!?]*?(?:까지|목표|by))\s*(?:공항에?\s*)?(?:도착|arriv)|(?:공항\s*도착|arrival(?:\s+target)?)([^,.;!?]*)|공항(?:에|엔|까지)?\s+([^,.;!?]*?(?:까지|목표))/i,
+    /([^,.;!?]*?(?:까지|목표|by))\s*(?:공항에?\s*)?(?:도착|arriv)|(?:공항\s*도착|arrival\s+target|airport\s+by\b)([^,.;!?]*)|공항(?:에|엔|까지)?\s+([^,.;!?]*?(?:까지|목표))/i,
   );
-  const target =
-    (arrival && requestedTime(arrival[1] || arrival[2] || arrival[3])) ||
-    state.departTarget;
-  const minutes = spokenMinutes(q, "travel") ?? state.travelMinutes;
-  const buffer = spokenMinutes(q, "buffer") ?? state.extraMinutes;
+  const phrase = desiredArrival || (arrival && (arrival[1] || arrival[2] || arrival[3]));
+  const clock = phrase?.match(airportSpokenClock);
+  if (clock && plannerTicketClockUnclear(phrase.slice(0, clock.index), phrase.slice(clock.index + clock[0].length))) return null;
+  return { target: clock && requestedTime(clock[0]), travel: spokenMinutes(q, "travel"), extra: spokenMinutes(q, "buffer") };
+}
+
+function spokenAirport(q, requireTarget = false) {
+  const inputs = spokenAirportInputs(q);
+  if (!inputs) return null;
+  const { target, targets, travel, extra } = inputs;
+  if (requireTarget && !target && !targets?.length) return null;
+  if (requireTarget && travel === undefined && extra === undefined &&
+      !/계산|calculate|(?:when|what time) should I (?:leave|depart)/i.test(q)) return null;
+  if (!target && travel === undefined && extra === undefined) return airportReply();
+  const minutes = travel ?? state.travelMinutes;
+  const buffer = extra ?? state.extraMinutes;
   if (minutes < 1 || minutes > 900 || buffer < 0 || buffer > 300) {
     return {
       kind: "text",
@@ -120,30 +196,24 @@ function spokenAirport(q) {
       ),
     };
   }
-  if (/(저장|기억|설정|save|remember)/i.test(q))
-    return formReply("depart", { target, minutes, buffer });
-  const [h, m] = target.split(":").map(Number);
-  const total = h * 60 + m - minutes - buffer;
-  const departure =
-    (total < 0 ? t("전날 ", "Previous day ") : "") +
-    asClock((total + 1440) % 1440);
-  return actionReply(
-    "go/depart",
-    t("숙소에서 ", "Leave your hotel at ") +
-      departure +
-      t("에 출발하세요.", ".") +
-      "\n" +
-      t("공항 도착 목표 ", "Target airport arrival ") +
-      target +
-      " · " +
-      t("이동 ", "Travel ") +
-      minutes +
-      t("분, 여유 ", " min, buffer ") +
-      buffer +
-      t("분", " min"),
-    pair(pages.depart),
-    "plane",
-  );
+  if (targets?.length > 1) return {
+    kind: "airport-targets", targets, minutes, buffer,
+    text: t("공항 도착 목표 (현지)", "Airport arrival target (local)") + " · " +
+      t("목록에서 값을 선택해 주세요.", "Choose an available option."),
+  };
+  if (!target || /(저장|기억|설정|save|remember|保存|記憶|[记記]住)/i.test(q))
+    return formReply("depart", { target: target || state.departTarget, minutes, buffer });
+  const calculation = { target, minutes, buffer };
+  const departure = airportDeparture(calculation);
+  const setting = " (" + t("계산기 설정", "Calculator setting") + ")";
+  const text = [
+    t("출발 시각 계산", "Calculate departure") + " · " +
+      (departure.previousDay ? t("전날 ", "Previous day ") : "") + departure.time,
+    t("공항 도착 목표 ", "Target airport arrival ") + target,
+    t("이동 ", "Travel ") + minutes + t("분", " min") + (travel === undefined ? setting : ""),
+    t("여유 ", "Buffer ") + buffer + t("분", " min") + (extra === undefined ? setting : ""),
+  ].join("\n");
+  return { ...actionReply("go/depart", text, pair(pages.depart), "plane"), calculation };
 }
 
 function spokenTransit(q) {
@@ -396,6 +466,15 @@ function spokenVisit(q, day) {
 }
 
 function spokenMenu(q, ctx) {
+  if (/한국어/.test(q) && /고기/.test(q) && /육수/.test(q) && /주문|식당|가게/.test(q)) {
+    const questions = ["이 메뉴에 고기나 고기 육수가 들어가나요?"];
+    if (/멸치/.test(q)) questions.push("국물에 멸치도 쓰시나요?");
+    if (/고명/.test(q)) questions.push("고명에도 고기가 있나요?");
+    if (/달걀은\s*먹지만/.test(q)) questions.unshift("달걀은 먹어요.");
+    const intro = t("가게마다 재료가 달라요. 주문 전에 이 문장을 보여주세요.",
+      "Ingredients vary from shop to shop. Show this before ordering.");
+    return { kind: "text", text: intro + "\n\n" + questions.join(" ") };
+  }
   const order = /주문\s*카드|직원에게\s*보여|order card|show .*order/i.test(q);
   if (!order && !/번역|뜻|translate|meaning/i.test(q)) return null;
   if (!order && ctx?.page !== "scan" && !/메뉴|\bmenu\b/i.test(q)) return null;
@@ -502,6 +581,17 @@ function handsFreeReply(q, ctx) {
   if (card) return card;
   const airport = spokenAirport(q);
   if (airport) return airport;
+  if (/휠체어/.test(q) && /식당|테이블/.test(q) && /턱\s*없|옮겨\s*앉/.test(q)) {
+    const intro = t("역에서 식당 테이블까지 턱 없이 갈 수 있는지 확인된 곳이 없어요. 예약 전에 식당에 이렇게 물어보세요.",
+      "I haven’t verified a step-free route from the station to a restaurant table. Ask the restaurant before booking.");
+    return { kind: "text", text: intro + "\n\n입구에 턱이나 계단이 있나요? 휠체어에 앉은 채로 테이블을 이용할 수 있나요?" };
+  }
+  if (/유모차/.test(q) && /계단|턱\s*없/.test(q) && /지하철|걸어|걷는|가는 길/.test(q)) {
+    const intro = t("계단 없는 보행 경로와 엘리베이터 운영 여부를 확인할 수 없어 어느 쪽이 편할지 판단하기 어려워요. 현장에서 이렇게 물어보세요.",
+      "I haven’t verified a step-free walking route or operating lifts to compare the options. Ask staff on site.");
+    const changingTable = /기저귀/.test(q) ? " 가까운 기저귀 교환대는 어디에 있나요?" : "";
+    return { kind: "text", text: intro + "\n\n유모차를 들지 않고 갈 수 있는 길이 있나요?" + changingTable };
+  }
   const tripRoutes = spokenTransit(q);
   if (tripRoutes) return tripRoutes;
   const setting = spokenSettings(q);

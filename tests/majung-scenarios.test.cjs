@@ -1,0 +1,833 @@
+// Run with Playwright installed: node --test tests/majung-scenarios.test.cjs
+// Set MAJUNG_BROWSER=chrome to use installed Chrome. MAJUNG_URL can point at a running app.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { createInterface } = require('node:readline');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const trip = '나 27일부터 3일간 한국가는데 여행일정 짜줘';
+const rain = '나 오늘 비와서 여행 계획다 무너졌어 다시 세워줘';
+const hanbok = '경복궁 앞까지 왔는데 오늘 문을 닫았대. 한복 반납까지 90분 남았어. 여기서 걸어가서 사진 찍고 돌아올 만한 데 있어?';
+let browser, server, url = process.env.MAJUNG_URL;
+
+before(async () => {
+  if (!url) {
+    server = spawn('python3', ['-u', '-m', 'http.server', '0', '--bind', '127.0.0.1'], {
+      cwd: path.resolve(__dirname, '../docs/majung'), stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    url = await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.once('exit', code => reject(new Error('Static server exited: ' + code)));
+      const lines = createInterface({ input: server.stdout });
+      lines.on('line', line => {
+        const port = line.match(/port (\d+)/);
+        if (port) resolve('http://127.0.0.1:' + port[1]);
+      });
+    });
+  }
+  browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
+});
+after(async () => {
+  server?.kill();
+  await browser?.close();
+});
+
+async function openApp(t, { locale = 'ko-KR', mobile = false, entry = '/', mobileViewport = { width: 390, height: 844 } } = {}) {
+  const ctx = await browser.newContext({
+    locale, timezoneId: 'Asia/Seoul', isMobile: mobile, hasTouch: mobile,
+    viewport: mobile ? mobileViewport : { width: 1280, height: 900 },
+  });
+  t.after(() => ctx.close());
+  // Exercise the app's offline rules without sending test utterances to a model.
+  await ctx.route('**/*', route => {
+    const target = new URL(route.request().url());
+    if (target.origin !== new URL(url).origin || target.pathname.startsWith('/api/'))
+      return route.fulfill({ status: 503, body: '{}' });
+    return route.continue();
+  });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  t.after(() => assert.deepEqual(errors, []));
+  await page.clock.setFixedTime(new Date('2026-11-24T13:30:00+09:00'));
+  await page.goto(new URL(entry, url).href);
+  return page;
+}
+
+async function ask(page, text, mobile = false) {
+  const form = page.locator('#askForm');
+  await form.locator('textarea').fill(text);
+  const send = form.locator('[type=submit]');
+  if (mobile) await send.tap();
+  else await send.click();
+}
+
+const days = ['2026-11-27', '2026-11-28', '2026-11-29'];
+async function expectTrip(page) {
+  await page.locator('.planner-day').first().waitFor();
+  assert.equal(await page.locator('.planner-range').innerText(), days[0] + ' – ' + days[2]);
+  assert.equal(await page.locator('.planner-day').count(), 3);
+  for (const day of await page.locator('.planner-day').all())
+    assert.ok(await day.locator('li time').count(), await day.innerText());
+}
+
+test('a stale itinerary preview preserves the airport calculation from another tab', async t => {
+  const page = await openApp(t, { mobile: true });
+  await ask(page, trip, true);
+  await expectTrip(page);
+  const save = page.locator('[data-planner=save]:enabled');
+  await save.waitFor();
+  const other = await page.context().newPage();
+  await other.clock.setFixedTime(new Date('2026-11-24T13:30:00+09:00'));
+  await other.goto(new URL('/#depart', url).href);
+  const form = other.locator('[data-form=depart]');
+  await form.locator('[name=target]').fill('22:35');
+  await form.locator('[name=minutes]').fill('85');
+  await form.locator('[name=buffer]').fill('20');
+  await form.locator('[type=submit]').tap();
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('majung.travel.v1')));
+  const before = await stored();
+  const calculation = state => [state.departTarget, state.travelMinutes, state.extraMinutes];
+  assert.deepEqual(calculation(before), ['22:35', 85, 20]);
+  await save.tap();
+  const status = page.locator('#planner-result [role=status]');
+  await status.waitFor();
+  assert.match(await status.innerText(), /다른 탭/);
+  assert.deepEqual(await stored(), before);
+  assert.ok(await status.evaluate(node => document.activeElement === node));
+  assert.equal(await status.locator('a[href="#plan"]').count(), 0);
+  await page.locator('[data-planner=reload]').tap();
+  await save.waitFor();
+  await page.clock.setFixedTime(new Date(days[0] + 'T00:05:00+09:00'));
+  await save.tap();
+  await page.waitForFunction(() => !plannerSession.pending && plannerSession.input.now.time === '00:05');
+  assert.match(await status.innerText(), /시간이 지나/);
+  assert.ok(await status.evaluate(node => document.activeElement === node));
+  assert.equal(await status.locator('a[href="#plan"]').count(), 0);
+  assert.deepEqual((await stored()).itinerary, before.itinerary);
+  await save.tap();
+  await status.locator('a[href="#plan"]').tap();
+  await page.reload();
+  const after = await stored();
+  assert.ok(after.itinerary.length > before.itinerary.length);
+  assert.deepEqual(calculation(after), calculation(before));
+  assert.deepEqual(after.itinerary.filter(row => row.locked), before.itinerary.filter(row => row.locked));
+});
+
+test('오래된 홈과 출발 계산기에서 다른 탭의 새 귀국편을 지켜요', async t => {
+  const page = await openApp(t, { mobile: true, mobileViewport: { width: 375, height: 667 } });
+  const edit = await page.context().newPage();
+  await edit.goto(new URL('/#trip', url).href);
+  const tripForm = edit.locator('.task-body [data-form=trip]');
+  for (const [key, value] of Object.entries({ arrival: '2026-11-25', departure: '2026-11-30', departureTime: '07:20', hotel: '홍대 호텔' }))
+    await tripForm.locator('[name=' + key + ']').fill(value);
+  await tripForm.locator('[type=submit]').tap();
+  const raw = () => edit.evaluate(() => localStorage.getItem('majung.travel.v1'));
+  const latest = await raw();
+  assert.equal(JSON.parse(latest).trip.departureTime, '07:20');
+  const conflict = page.locator('dialog[open][data-kind=journey-conflict]');
+  const calculation = '공항에는 내일 00:20에 도착하고 싶어. 숙소에서 공항까지는 50분 걸려.';
+  for (const words of [calculation, '서울에서 오늘 뭐 할까?', '오늘 서울에 비가 와. 일정을 다시 짜줘']) {
+    await ask(page, words, true);
+    await conflict.getByText(/다른 탭에서 여행이 변경/).waitFor();
+    assert.equal(await raw(), latest);
+    await conflict.locator('[data-action=close]').tap();
+  }
+  await page.goto(new URL('/#depart', url).href);
+  const calculator = page.locator('.task-body [data-form=depart]');
+  await calculator.locator('[name=buffer]').fill('0');
+  await calculator.locator('[type=submit]').tap();
+  await conflict.waitFor();
+  assert.equal(await raw(), latest);
+  await conflict.locator('[data-journey-reload]').tap();
+  await calculator.locator('[name=buffer]').waitFor();
+  assert.equal(await calculator.locator('[name=buffer]').inputValue(), '30');
+  await page.goto(new URL('/#home', url).href);
+  await ask(page, calculation, true);
+  await page.locator('.ma-answer').last().getByText(/전날 23:00/).waitFor();
+  assert.deepEqual(JSON.parse(await raw()).trip, JSON.parse(latest).trip);
+});
+
+test('모델 답을 기다리는 동안 다른 탭에서 고친 여행을 지켜요', async t => {
+  const page = await openApp(t, { mobile: true });
+  await page.route('**/api/status', r => r.fulfill({ json: { ready: true } }));
+  let release;
+  const delayed = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/intent', async r => {
+    await delayed;
+    await r.fulfill({ json: { message: '늦게 도착한 모델 답변' } });
+  });
+  await page.reload();
+  await page.waitForFunction(() => modelReady);
+  const pending = page.waitForRequest('**/api/intent');
+  await ask(page, 'Which shade would suit my pencil case?', true);
+  await pending;
+  const second = await page.context().newPage();
+  let latest;
+  try {
+    await second.goto(new URL('/#trip', url).href);
+    const form = second.locator('.task-body [data-form=trip]');
+    await form.locator('[name=departureTime]').fill('07:20');
+    await form.locator('[type=submit]').tap();
+    latest = await second.evaluate(() => localStorage.getItem('majung.travel.v1'));
+    assert.equal(JSON.parse(latest).trip.departureTime, '07:20');
+  } finally {
+    release();
+  }
+  await page.locator('dialog[open]').getByText(/다른 탭에서 여행이 변경/).waitFor();
+  assert.equal(await second.evaluate(() => localStorage.getItem('majung.travel.v1')), latest);
+});
+
+test('one mobile trip from the home request through a rainy day and departure', async t => {
+  const page = await openApp(t, { mobile: true, mobileViewport: { width: 360, height: 740 } });
+  await ask(page, trip, true);
+  await expectTrip(page);
+  const expected = [];
+  for (const [i, day] of (await page.locator('.planner-day').all()).entries()) {
+    for (const stop of await day.locator('li').all())
+      expected.push([days[i], (await stop.locator('time').innerText()).split('–')[0], await stop.locator('span').innerText()]);
+  }
+  await page.locator('[data-planner=save]').tap();
+  await page.locator('#planner-result a[href="#plan"]').tap();
+  await page.reload();
+  const actual = await page.locator('.timeline .stop').evaluateAll(stops =>
+    stops.map(stop => [stop.querySelector('small').textContent.slice(0, 10),
+      stop.querySelector('time').textContent, stop.querySelector('b').textContent]));
+  assert.deepEqual(actual.filter(([date]) => days.includes(date)), expected);
+
+  // Continue on the same profile, with the upcoming trip already saved.
+  await page.locator('.task-body [data-action="go/trip"]').tap();
+  assert.equal(await page.locator('[name=arrival]').inputValue(), days[0]);
+  assert.equal(await page.locator('[name=departure]').inputValue(), days[2]);
+  await page.locator('.ma-nav [data-action="go/mytrip"]').tap();
+  await page.locator('.task-body [data-action="go/plan"]').first().tap();
+  await page.locator('[data-action="new/entry"]').tap();
+  const form = page.locator('[data-form=item]');
+  await form.locator('[name=name]').fill('성수 저녁 예약');
+  await form.locator('[name=date]').fill(days[1]);
+  await form.locator('[name=time]').fill('18:00');
+  await form.locator('[name=locked]').selectOption('yes');
+  await form.locator('[type=submit]').tap();
+  const booking = page.locator('.timeline .stop').filter({ hasText: '성수 저녁 예약' });
+  const original = await booking.innerText();
+  const originalBooking = await booking.getAttribute('data-action');
+  const today = page.locator('.timeline .stop').filter({ hasText: days[1] }).locator('b');
+  const beforeRain = await today.allInnerTexts();
+  const unaffected = page.locator('.timeline .stop').filter({ hasText: /2026-11-27|2026-11-29/ });
+  const otherDays = await unaffected.allInnerTexts();
+
+  await page.clock.setFixedTime(new Date(days[1] + 'T09:00:00+09:00'));
+  await page.reload();
+  await page.locator('.ma-mobile-brand [data-action="go/home"]').tap();
+  await ask(page, rain, true);
+  await page.locator('.planner-city-links a').filter({ hasText: '서울' }).tap();
+  assert.match(await page.locator('.planner-day').innerText(), /18:00\s+성수 저녁 예약/);
+  await page.locator('[data-planner=save]').tap();
+  await page.locator('#planner-result a[href="#plan"]').tap();
+  await page.reload();
+  assert.equal(await booking.innerText(), original);
+  assert.equal(await booking.getAttribute('data-action'), originalBooking);
+  assert.notDeepEqual(await today.allInnerTexts(), beforeRain);
+  assert.deepEqual(await unaffected.allInnerTexts(), otherDays);
+
+  await page.clock.setFixedTime(new Date(days[2] + 'T09:00:00+09:00'));
+  await page.reload();
+  await page.locator('.ma-mobile-brand [data-action="go/home"]').tap();
+  await ask(page, '오늘 서울역에서 공항으로 가야 해', true);
+  const panel = page.locator('#planner-journey');
+  await panel.waitFor();
+  const map = panel.locator('a[href*="maps/dir"]');
+  assert.equal(await map.count(), 0);
+  await panel.locator('[data-journey=airport][data-choice=gmp]').tap();
+  await page.reload();
+  assert.match(await panel.locator('[aria-live]').innerText(), /2026-11-29/);
+  const route = new URL(await map.getAttribute('href'));
+  assert.equal(route.searchParams.get('origin'), '서울역');
+  assert.match(route.searchParams.get('destination'), /김포/);
+});
+
+for (const [locale, words] of [
+  ['en-US', 'Plan my trip to Korea from the 27th for 3 days.'],
+  ['ja-JP', '27日から3日間韓国に行くので、旅行プランを作って'],
+  ['zh-CN', '27号开始去韩国玩三天，帮我安排行程'],
+]) {
+  test(locale + ' phone request and consecutive route choices', async t => {
+    const page = await openApp(t, { locale, mobile: true });
+    await ask(page, words, true);
+    await expectTrip(page);
+    await page.locator('.planner-settings > summary').tap();
+    const choice = value => page.locator('[data-planner=companion][data-value=' + value + ']');
+    await choice('kids').tap();
+    await choice('parents').tap();
+    assert.equal(await choice('parents').getAttribute('aria-pressed'), 'true');
+    assert.equal(await choice('kids').getAttribute('aria-pressed'), 'false');
+    await expectTrip(page);
+  });
+}
+
+test('reported rain preserves a manually entered stop and the 18:00 booking after applying', async t => {
+  // The public demo supplies an editable outdoor stop plus a locked dinner at 18:00.
+  const page = await openApp(t, { entry: '/?demo=itinerary#plan' });
+  await page.locator('[data-action="new/entry"]').click();
+  const form = page.locator('[data-form=item]');
+  await form.locator('[name=name]').fill('수동 약속');
+  await form.locator('[name=date]').fill('2026-11-28');
+  await form.locator('[name=time]').fill('17:10');
+  await form.locator('[type=submit]').click();
+  const manual = page.locator('.timeline .stop', { hasText: '수동 약속' });
+  const dinner = page.locator('.timeline [data-action="edit/dinner"]');
+  await manual.waitFor();
+  const originalManual = await manual.innerText(), originalDinner = await dinner.innerText();
+  assert.match(originalManual, /17:10/);
+  assert.match(originalDinner, /18:00/);
+  await ask(page, rain);
+  await page.locator('.planner-day').waitFor();
+  assert.match(await page.locator('.planner-source').innerText(), /여행자가 알려준 비/);
+  const day = await page.locator('.planner-day').innerText();
+  assert.match(day, /17:10\s+수동 약속/);
+  assert.match(day, /18:00\s+성수 저녁 약속/);
+  await page.locator('[data-planner=save]').click();
+  await page.locator('#planner-result a[href="#plan"]').click();
+  await page.reload();
+  assert.equal(await manual.innerText(), originalManual);
+  assert.equal(await dinner.innerText(), originalDinner);
+  assert.equal(await page.locator('[data-action="edit/forest-walk"]').count(), 0);
+  assert.ok((await page.locator('.timeline .stop').count()) > 2);
+});
+
+for (const [lang, apply, view, forest, art, museum] of [
+  ['ja', '変更案を適用', '私の予定を見る', 'ソウルの森の散歩', 'ソウル市立美術館 西小門本館', 'ソウル歴史博物館'],
+  ['zh', '应用更改', '查看我的行程', '首尔林散步', '首尔市立美术馆西小门本馆', '首尔历史博物馆'],
+]) {
+  test(lang + ' rain preview replaces the forest walk and keeps the evening booking after reload', async t => {
+    const page = await openApp(t, { locale: lang, mobile: true, mobileViewport: { width: 360, height: 640 },
+      entry: '/?demo=itinerary#home' });
+    await page.locator('.ma-mobile-settings').tap();
+    await page.locator('#language-choice').selectOption(lang);
+    await page.locator('html[lang="' + lang + '"]').waitFor();
+
+    const scene = new URL(page.url());
+    scene.hash = 'plan';
+    await page.goto(scene.href);
+    const dinner = page.locator('.timeline [data-action="edit/dinner"]');
+    const before = await dinner.innerText();
+    const dinnerName = await dinner.locator('b').innerText();
+    assert.match(before, /18:00/);
+    scene.hash = 'planner?scope=today&report=rain&replan=1';
+    await page.goto(scene.href);
+    const day = page.locator('#planner-result .planner-day');
+    const change = await day.locator('.planner-change').innerText();
+    assert.equal(change, '14:00 ' + forest + ' → 13:55 ' + art + ', 15:35 ' + museum);
+    const booking = day.locator('li').filter({ hasText: dinnerName });
+    assert.equal(await booking.locator('time').innerText(), '18:00');
+
+    await page.getByRole('button', { name: apply, exact: true }).tap();
+    await page.getByRole('link', { name: view, exact: true }).tap();
+    await page.reload();
+    assert.equal(await dinner.innerText(), before);
+    assert.deepEqual(await page.locator('.timeline .stop b').allInnerTexts(), [art, museum, dinnerName]);
+    assert.equal(await page.locator('.timeline [data-action="edit/forest-walk"]').count(), 0);
+  });
+}
+
+test('unknown airport and origin require explicit choices before showing a route', async t => {
+  const page = await openApp(t, { mobile: true });
+  await ask(page, '나 이제 공항 가야 돼?', true);
+  const panel = page.locator('#planner-journey');
+  await panel.waitFor();
+  const map = panel.locator('a[href*="maps/dir"]');
+  assert.equal(await map.count(), 0);
+  assert.equal(await panel.locator('[data-journey=airport][aria-pressed=true]').count(), 0);
+  await panel.locator('[data-journey=airport][data-choice=gmp]').tap();
+  assert.equal(await map.count(), 0);
+  await panel.locator('[data-journey=place][data-choice=hongdae]').tap();
+  const route = new URL(await map.getAttribute('href'));
+  assert.match(route.searchParams.get('origin'), /홍대/);
+  assert.match(route.searchParams.get('destination'), /김포/);
+});
+
+test('an airport traveler can check step-free access with staff and return to the chosen route', async t => {
+  const page = await openApp(t, { mobile: true, mobileViewport: { width: 360, height: 640 } });
+  await ask(page, '서울역에서 김포공항으로 가는 길 알려줘', true);
+  const panel = page.locator('#planner-journey');
+  const map = panel.locator('[data-external=journey-map]');
+  const original = new URL(await map.getAttribute('href'));
+  assert.equal(original.searchParams.get('origin'), '서울역');
+  assert.equal(original.searchParams.get('destination'), '김포국제공항');
+
+  const adjust = panel.getByText('이동 계획 조정', { exact: true });
+  await adjust.tap();
+  await panel.getByRole('button', { name: '계단 없이', exact: true }).tap();
+  await panel.getByText('무단차 경로 확인 필요', { exact: true }).waitFor();
+  assert.equal(await map.count(), 0);
+  const accessLink = panel.getByRole('link', { name: '계단 없는 동선 확인' });
+  await accessLink.tap();
+  const access = page.locator('.ma-scroll[data-page=access]');
+  await access.waitFor();
+  const stages = access.locator('.line');
+  assert.deepEqual(await stages.locator('b').allTextContents(), ['출발역 승강기', '환승 통로', '도착역 출구', '건물 입구']);
+  assert.equal(await stages.getByText('현장 확인 필요', { exact: true }).count(), 4);
+  await access.getByRole('button', { name: '직원에게 물어보기' }).tap();
+  assert.equal(await page.locator('.showcard h2[lang=ko]').innerText(), '엘리베이터가 어디예요?');
+
+  await page.goBack();
+  await access.waitFor();
+  await page.goBack();
+  await accessLink.waitFor();
+  const any = panel.locator('[data-journey=access][data-choice=any]');
+  if (!await any.isVisible()) await adjust.tap();
+  await any.tap();
+  assert.equal(await map.getAttribute('href'), original.href);
+});
+
+test('the map opens with the edited hotel and returns to the same arrival plan', async t => {
+  const page = await openApp(t, { mobile: true, mobileViewport: { width: 360, height: 640 } });
+  await ask(page, '인천공항 도착 후 명동역 호텔까지 어떻게 가?', true);
+  const panel = page.locator('#planner-journey');
+  await panel.getByText('이동 계획 조정', { exact: true }).tap();
+  const hotel = '명동 테스트 호텔 A&B';
+  await panel.getByRole('textbox', { name: '숙소 이름·주소' }).fill(hotel);
+  await panel.getByRole('button', { name: '확인', exact: true }).tap();
+
+  const map = panel.getByRole('link', { name: '구글 지도에서 경로 확인' });
+  assert.equal(await panel.locator('details').getAttribute('open'), null);
+  assert.ok(await map.evaluate(link => link === document.activeElement));
+  const arrivalURL = page.url();
+  const [mapTab] = await Promise.all([page.waitForEvent('popup'), map.tap()]);
+  const route = new URL(mapTab.url());
+  assert.equal(route.origin, 'https://www.google.com');
+  assert.equal(route.searchParams.get('origin'), '인천국제공항');
+  assert.equal(route.searchParams.get('destination'), hotel);
+  await mapTab.close();
+  assert.equal(page.url(), arrivalURL);
+  await page.reload();
+  assert.equal(new URL(await map.getAttribute('href')).searchParams.get('destination'), hotel);
+  assert.ok((await panel.locator('h3').innerText()).endsWith(hotel));
+});
+
+test('reported palace closure with a hanbok deadline does not offer the closed palace', async t => {
+  const page = await openApp(t);
+  await ask(page, hanbok);
+  const response = await page.locator('.ma-assistant-msg').last().innerText();
+  assert.match(response, /반납/);
+  assert.match(response, /왕복/);
+  assert.equal(await page.getByRole('button', { name: '일정에 추가', exact: true }).count(), 0);
+});
+
+test('restaurant phrases ask about the ingredients the traveler named', async t => {
+  const page = await openApp(t);
+  await ask(page, '난 고기를 안 먹고 멸치 육수도 못 먹어. 내일 광장시장에 가는데 뭘 먹어볼 수 있을까? 주문할 때 가게 분께 보여드릴 한국어 문장도 알려줘.');
+  const reply = page.locator('.ma-assistant-msg').last();
+  assert.match(await reply.innerText(), /멸치.*[?？]/);
+  assert.match(await reply.innerText(), /고기/);
+  await ask(page, '아내랑 전주에서 비빔밥을 꼭 먹어보고 싶어. 우리는 채식을 하고 달걀은 먹지만 고기랑 고기 육수는 먹지 않아. 한옥마을 근처에서 우리 둘이 먹을 만한 곳이 있을까? 주문 전에 육수랑 고명을 확인할 한국어 문장도 써줄래?');
+  await page.locator('.ma-assistant-msg').nth(1).waitFor();
+  assert.match(await reply.innerText(), /달걀은 먹/);
+  assert.match(await reply.innerText(), /고기 육수.*[?？]/);
+  assert.doesNotMatch(await reply.innerText(), /멸치/);
+});
+
+test('rain without a location asks for the city, then uses the spoken answer', async t => {
+  const page = await openApp(t, { mobile: true });
+  await ask(page, rain, true);
+  const cityChoices = page.locator('.planner-city-links');
+  await cityChoices.waitFor();
+  assert.equal(await page.locator('.planner-day').count(), 0);
+  await ask(page, '제주야', true);
+  const stops = page.locator('.planner-day li');
+  await stops.first().waitFor();
+  assert.match((await stops.allInnerTexts()).join(' '), /제주/);
+  assert.match(await page.locator('.planner-source').innerText(), /여행자가 알려준 비/);
+});
+
+test('Gwangalli rain on a phone shows Busan stops that fit the afternoon', async t => {
+  const page = await openApp(t, { mobile: true });
+  await ask(page, '지금 광안리인데 비가 와서 해변에서 놀 계획이 다 틀어졌어. 나는 한국 오락실에 가보고 싶고, 여동생은 여덟 살이라 같이 놀 수 있는 곳이면 좋겠어. 저녁에 비가 그치면 다시 바다를 볼 수 있게, 오후 일정만 바꿔줄래?', true);
+  const stops = page.locator('.planner-day li');
+  await stops.first().waitFor();
+  for (const stop of await stops.all()) {
+    assert.match(await stop.innerText(), /부산박물관|부산근현대역사관/);
+    const [start, end] = (await stop.locator('time').innerText()).split('–');
+    assert.ok(start >= '12:00' && end <= '18:00');
+  }
+});
+
+test('step-free questions keep unverified walking directions out of the map', async t => {
+  const page = await openApp(t, { locale: 'en-US', mobile: true });
+  await ask(page, '아내랑 해운대에서 바다를 보며 회를 먹고 싶어. 아내는 휠체어에서 식당 의자로 옮겨 앉기 어려워. 해운대역 엘리베이터에서 출발해서 식당 입구와 테이블까지 턱 없이 갈 수 있는 곳이 있을까? 예약 전에 가게에 직접 확인할 말도 알려줘.', true);
+  const reply = page.locator('.ma-assistant-msg').last();
+  await reply.waitFor();
+  assert.match(await reply.innerText(), /step-free route/);
+  assert.match(await reply.locator('.ma-answer [lang=ko]').innerText(), /휠체어.*테이블.*나요\?/);
+  assert.match(await page.locator('#chat-status [lang=ko]').textContent(), /테이블/);
+  await ask(page, '아이가 유모차에서 이제 막 잠들었어. 지금 동대문디자인플라자에 있고 광장시장에서 점심을 먹으려고 했는데, 지하철을 타는 게 편할까, 그냥 걷는 게 편할까? 계단에서 유모차를 들어야 하는 구간이 있는지랑 가는 길에 기저귀 갈 곳도 궁금해.', true);
+  await page.locator('.ma-assistant-msg').nth(1).waitFor();
+  await page.reload();
+  const answer = await reply.locator('.ma-answer [lang=ko]').innerText();
+  assert.match(answer, /유모차.*들지 않고/);
+  assert.match(answer, /기저귀 교환대/);
+  assert.equal(await page.locator('a[href*="maps/dir"]').count(), 0);
+});
+
+async function manualStops(t) {
+  const page = await openApp(t, { mobile: true, entry: '/#plan' });
+  await page.clock.setFixedTime(new Date('2026-11-24T09:00:00+09:00'));
+  for (const [name, time, locked] of [
+    ['서울숲 산책', '14:00', 'no'], ['성수 저녁 약속', '18:00', 'yes'],
+  ]) {
+    await page.locator('[data-action="new/entry"]').tap();
+    const form = page.locator('[data-form=item]');
+    await form.locator('[name=name]').fill(name);
+    await form.locator('[name=date]').fill('2026-11-24');
+    await form.locator('[name=time]').fill(time);
+    await form.locator('[name=locked]').selectOption(locked);
+    await form.locator('[type=submit]').tap();
+  }
+  const manual = page.locator('.timeline .stop').filter({ hasText: '서울숲 산책' });
+  const action = await manual.getAttribute('data-action');
+  const booking = page.locator('.timeline .stop').filter({ hasText: '성수 저녁 약속' });
+  const before = await booking.innerText();
+  return { page, action, booking, before };
+}
+
+test('choose a manual afternoon stop, edit it, and keep the original times', async t => {
+  const { page, action, booking, before } = await manualStops(t);
+  await ask(page, '비 와. 오후만 바꿔줘', true);
+  const reply = page.locator('.ma-assistant-msg').last();
+  assert.match(await reply.innerText(), /18:00.*성수 저녁 약속/);
+  const edit = reply.locator('[data-action^="edit/"]');
+  await edit.first().waitFor();
+  assert.equal(await edit.count(), 1);
+  assert.equal(await edit.getAttribute('data-action'), action);
+  await edit.tap();
+  const form = page.locator('[data-form=item]');
+  assert.equal(await form.locator('[name=name]').inputValue(), '서울숲 산책');
+  assert.equal(await form.locator('[name=time]').inputValue(), '14:00');
+  await form.locator('[name=name]').fill('내가 고른 실내 전시');
+  await form.locator('[type=submit]').tap();
+  await page.waitForURL('**/#plan');
+  await page.reload();
+  const saved = page.locator('.timeline .stop').filter({ hasText: '내가 고른 실내 전시' });
+  assert.equal(await saved.getAttribute('data-action'), action);
+  assert.equal(await saved.locator('time').innerText(), '14:00');
+  assert.equal(await booking.innerText(), before);
+});
+
+test('preview and cancel before applying an indoor alternative to the chosen row', async t => {
+  const { page, action, booking, before } = await manualStops(t);
+  const reply = page.locator('.ma-assistant-msg').last();
+  const selected = page.locator('.timeline [data-action="' + action + '"]');
+  async function preview() {
+    await ask(page, '비 와. 오후만 바꿔줘', true);
+    await reply.getByRole('button', { name: /14:00.*실내 대안 보기/ }).tap();
+    await reply.getByRole('button', { name: '이 일정으로 변경' }).waitFor();
+  }
+
+  await preview();
+  await reply.getByRole('button', { name: '원래대로 둘래' }).tap();
+  await reply.getByText(/원래 일정을 유지했어요/).first().waitFor();
+  await page.goto(new URL('/#plan', url).href);
+  assert.match(await selected.innerText(), /서울숲 산책/);
+  assert.equal(await booking.innerText(), before);
+
+  await preview();
+  const alternative = await reply.locator('.ma-day-diff strong').innerText();
+  assert.ok(alternative.trim() && alternative !== '서울숲 산책');
+  await reply.getByRole('button', { name: '이 일정으로 변경' }).tap();
+  await reply.getByText(/오후 일정을 바꿨어요/).first().waitFor();
+  await page.goto(new URL('/#plan', url).href);
+  await page.reload();
+  assert.equal(await selected.locator('b').innerText(), alternative);
+  assert.equal(await selected.locator('time').innerText(), '14:00');
+  assert.equal(await booking.innerText(), before);
+});
+
+test('a saved trip keeps its return date and separate inbound and outbound airports', async t => {
+  const page = await openApp(t, { mobile: true, mobileViewport: { width: 360, height: 640 } });
+  const myTrip = page.locator('.ma-nav [data-action="go/mytrip"]');
+  await myTrip.tap();
+  await page.locator('.ma-trip-cover [data-action="go/trip"]').tap();
+  const tripForm = page.locator('[data-form=trip]');
+  await tripForm.locator('[name=name]').fill('서울 사흘');
+  await tripForm.locator('[name=arrival]').fill(days[0]);
+  await tripForm.locator('[name=departure]').fill(days[2]);
+  await tripForm.locator('[name=hotel]').fill('명동역 호텔');
+  await tripForm.locator('[type=submit]').tap();
+  await page.locator('.ma-scroll[data-page=home]').waitFor();
+  await ask(page, '11월 29일부터 3일간 일정 짜줘', true);
+  const save = page.locator('[data-planner=save]');
+  assert.equal(await save.innerText(), '이 일정 저장');
+  await save.tap();
+  await page.locator('#planner-result a[href="#plan"]').tap();
+  await page.reload();
+
+  const returnDayStops = page.locator('.timeline .stop').filter({
+    has: page.locator('small', { hasText: days[2] }),
+  });
+  const origin = await returnDayStops.last().locator('b').innerText();
+  const panel = page.locator('#planner-journey');
+  async function checkReturnDates() {
+    await panel.getByText(/^귀국일.*2026-11-29$/).waitFor();
+    await panel.getByText(/^요청한 관광 기간.*2026-11-29.*2026-12-01$/).waitFor();
+  }
+  const legs = page.getByRole('navigation', { name: '공항 이동 계획' });
+  await legs.getByRole('link', { name: '귀국 · 공항으로' }).tap();
+  await checkReturnDates();
+  await panel.locator('[data-choice=gmp]').tap();
+  const adjust = panel.locator('details > summary');
+  await adjust.tap();
+  const lastStop = panel.locator('[data-journey=place][data-choice=stop]');
+  const label = await lastStop.innerText();
+  assert.ok(label.includes(days[2]) && label.includes(origin), label);
+  await lastStop.tap();
+
+  async function reopenLeg(name) {
+    await myTrip.tap();
+    await page.locator('.task-body [data-action="go/plan"]').first().tap();
+    await legs.getByRole('link', { name }).tap();
+  }
+  await reopenLeg('입국 · 숙소로');
+  assert.equal(await panel.locator('[data-journey=airport][aria-pressed=true]').count(), 0);
+  await panel.locator('[data-choice=icn]').tap();
+  assert.match(await panel.locator('h3').innerText(), /^인천국제공항.*명동역 호텔$/);
+  await reopenLeg('귀국 · 공항으로');
+  await page.reload();
+  const map = new URL(await panel.locator('a[href*="maps/dir"]').getAttribute('href'));
+  assert.equal(map.searchParams.get('origin'), origin);
+  assert.match(map.searchParams.get('destination'), /김포/);
+  await checkReturnDates();
+});
+
+test('두 날짜와 두 공항을 말하면 고른 날의 이동에만 반영해요', async t => {
+  const requests = {
+    'ko-KR': '오늘이나 내일 인천공항 또는 김포공항에서 명동 숙소로 가려고 해. 오후 3시 열차로 계단 없이 갈 수 있어?',
+    'en-US': 'Today or tomorrow I will arrive at either Incheon Airport or Gimpo Airport. Take me to my hotel in Myeongdong. Can I take a step-free train at 3 pm?',
+    'ja-JP': '今日か明日、仁川空港か金浦空港に着いて、明洞のホテルに行きたいです。午後3時の電車で階段を使わずに行けますか？',
+    'zh-CN': '今天或明天从仁川机场或金浦机场到明洞的酒店。下午3点的列车能无障碍到吗？',
+  };
+  for (const [locale, question] of Object.entries(requests)) {
+    await t.test(locale, async t => {
+      const page = await openApp(t, { locale, mobile: true, mobileViewport: { width: 375, height: 667 } });
+      const original = await page.evaluate(() => state.trip);
+      await ask(page, question, true);
+      const panel = page.locator('#planner-journey');
+      await panel.locator('[data-journey=date]').first().waitFor();
+      const datePrompt = { 'ko-KR': '항공권에 적힌 날짜를 선택하세요.', 'en-US': 'Choose the date on your ticket.',
+        'ja-JP': '航空券に記載された日付を選んでください。', 'zh-CN': '请选择机票上的日期。' };
+      assert.equal(await panel.locator('legend').innerText(), datePrompt[locale]);
+      assert.deepEqual(await panel.locator('[data-journey=date]').allTextContents(), ['2026-11-24', '2026-11-25']);
+      assert.deepEqual(await page.evaluate(() => state.trip), original);
+      await page.clock.setFixedTime(new Date('2026-11-25T13:30:00+09:00'));
+      await page.reload();
+      await panel.locator('[data-choice="2026-11-25"]').tap();
+      await panel.locator('[data-choice=gmp]').waitFor();
+      assert.equal(await panel.locator('[data-journey=airport][aria-pressed=true]').count(), 0);
+      await panel.locator('[data-choice=gmp]').tap();
+      await panel.locator('p[lang=ko]').waitFor();
+      assert.equal(await panel.locator('[data-external=journey-map]').count(), 0);
+      const current = await page.evaluate(() => state.trip);
+      const arrival = current.datedJourneyChoices['2026-11-25'].seoul.arrival;
+      assert.equal(arrival.airport, 'gmp');
+      assert.equal(arrival.clock, undefined);
+      assert.equal(arrival.access, 'stepfree');
+      assert.deepEqual(current.journeyChoices, original.journeyChoices);
+    });
+  }
+});
+
+test('홈에서 말한 내일 00:35 귀국편을 오늘 공항 이동 안내에 써요', async t => {
+  const page = await openApp(t, { locale: 'ja-JP', mobile: true, mobileViewport: { width: 375, height: 667 } });
+  await page.locator('[data-action="go/trip"]:visible').first().tap();
+  const trip = page.locator('[data-form=trip]');
+  await trip.locator('[name=arrival]').fill('2026-11-23');
+  await trip.locator('[name=departure]').fill('2026-12-02');
+  await trip.locator('[name=departureTime]').fill('19:50');
+  await trip.locator('[name=hotel]').fill('Seoul Station Hotel');
+  await trip.locator('[type=submit]').tap();
+
+  const home = page.locator('[data-action="go/home"]:visible').first();
+  await home.tap();
+  await ask(page, 'ホテルを20:05に出ます。明日、金浦空港から帰国します。飛行機は00:35に出発します。', true);
+  const panel = page.locator('#planner-journey');
+  await panel.getByText(/2026-11-25.*00:35/).waitFor();
+  await page.reload();
+  await panel.getByText(/2026-11-25.*00:35/).waitFor();
+  await home.tap();
+  await ask(page, '今日何しよう？', true);
+  await page.locator('.planner-day').first().getByText(/00:35.*20:35/).waitFor();
+
+  await page.locator('.ma-nav [data-action="go/mytrip"]').tap();
+  await page.locator('.ma-trip-cover [data-action="go/trip"]').tap();
+  assert.equal(await trip.locator('[name=departure]').inputValue(), '2026-12-02');
+  assert.equal(await trip.locator('[name=departureTime]').inputValue(), '19:50');
+});
+
+for (const [locale, flight, target, previousDay] of [
+  ['ja-JP', '明日、金浦空港から帰国します。飛行機は午前2時に出発します。ホテルを何時に出ればいいですか？',
+    '明日の0時20分に空港に着きたいです。ホテルからは50分かかります。', '前日 23:00'],
+  ['zh-CN', '明天从酒店去金浦机场回国。航班在上午2点起飞。我应该几点从酒店出发？',
+    '我想明天00:20到机场，从酒店过去要50分钟。', '前一天 23:00'],
+]) {
+  test(locale + ' keeps the return flight and the airport arrival target separate', async t => {
+    const page = await openApp(t, { locale, mobile: true, mobileViewport: { width: 375, height: 667 } });
+    await page.clock.setFixedTime(new Date('2026-11-25T13:30:00+09:00'));
+    await page.locator('[data-action="go/trip"]:visible').first().tap();
+    const tripForm = page.locator('[data-form=trip]');
+    await tripForm.locator('[name=arrival]').fill('2026-11-25');
+    await tripForm.locator('[name=departure]').fill('2026-12-02');
+    await tripForm.locator('[name=departureTime]').fill('19:50');
+    await tripForm.locator('[name=hotel]').fill('Seoul Station Hotel');
+    await tripForm.locator('[type=submit]').tap();
+    await page.locator('.ma-scroll[data-page=home]').waitFor();
+    await ask(page, flight, true);
+    const panel = page.locator('#planner-journey');
+    await panel.getByText(/2026-11-26.*02:00/).waitFor();
+    assert.match(page.url(), /[?&]journey=departure(?:&|$)/);
+    assert.match(page.url(), /[?&]leaveTime=1(?:&|$)/);
+    assert.match(await panel.locator('h3').innerText(), /^Seoul Station Hotel → 金浦/);
+    const ticket = page.url();
+
+    await page.locator('.ma-mobile-brand [data-action="go/home"]').tap();
+    await ask(page, target, true);
+    const answer = page.locator('.ma-answer').last();
+    await answer.getByText(new RegExp(previousDay)).first().waitFor();
+    assert.match(await answer.innerText(), /00:20/);
+    await page.goto(ticket);
+    await panel.getByText(/2026-11-26.*02:00/).waitFor();
+    assert.match(await panel.locator('h3').innerText(), /^Seoul Station Hotel → 金浦/);
+    await page.locator('.ma-nav [data-action="go/mytrip"]').tap();
+    await page.locator('.ma-trip-cover [data-action="go/trip"]').tap();
+    assert.equal(await tripForm.locator('[name=departure]').inputValue(), '2026-12-02');
+    assert.equal(await tripForm.locator('[name=departureTime]').inputValue(), '19:50');
+  });
+}
+
+test('숙소에서 언제 나설지 물으면 항공권 시각을 쓰고 말하지 않은 공항은 직접 골라요', async t => {
+  for (const [locale, named] of [
+    ['ja-JP', '明日の午前2時の飛行機に乗ります。金浦空港に行くには何時にホテルを出ればいいですか？'],
+    ['zh-CN', '我的航班明天凌晨2点起飞。我应该几点从酒店出发去金浦机场？'],
+    ['zh-CN', '我明天凌晨两点的飞机。需要几点从酒店出发去金浦机场？'],
+    ['zh-CN', '我明天凌晨2点的飞机。需要几点从酒店出发去金浦机场？'],
+  ]) {
+    for (const hasAirport of [false, true]) {
+      const words = hasAirport ? named : named.replace('金浦', '');
+      await t.test(words, async t => {
+        const page = await openApp(t, { locale, mobile: true, mobileViewport: { width: 375, height: 667 } });
+        await ask(page, words, true);
+        const panel = page.locator('#planner-journey');
+        await panel.getByText(/2026-11-25.*02:00/).waitFor();
+        assert.match(page.url(), /[?&]journey=departure(?:&|$)/);
+        const advice = locale === 'ja-JP' ? /何時までに着きたいか.*何分/ : /想几点到机场.*需要多少分钟/;
+        await panel.getByText(advice).waitFor();
+        const selected = panel.locator('[data-journey=airport][aria-pressed=true]');
+        if (!hasAirport) {
+          assert.equal(await selected.count(), 0);
+          assert.equal(await panel.locator('[data-external=journey-map]').count(), 0);
+          await panel.locator('[data-journey=airport][data-choice=icn]').tap();
+        }
+        assert.equal(await selected.getAttribute('data-choice'), hasAirport ? 'gmp' : 'icn');
+        await panel.getByText(/2026-11-25.*02:00/).waitFor();
+      });
+    }
+  }
+});
+
+test('후보로 말한 항공편 시각은 비워 두고 이미 정해 둔 같은 날 시각도 지켜요', async t => {
+  for (const [locale, route, unknown, setTime, confirmed] of [
+    ['ja-JP', '明日、金浦空港から帰国します。', '飛行機は午前2時か午前3時に出発します。まだ分かりません。',
+      '飛行機は04:15に出発します。', '飛行機は午前2時に出発します。電車は午後2時か午後3時です。'],
+    ['zh-CN', '明天从酒店去金浦机场回国。', '航班在凌晨2点或凌晨3点起飞，还不确定。',
+      '航班在04:15起飞。', '航班在凌晨2点起飞。火车是下午2点或下午3点。'],
+  ]) {
+    await t.test(locale, async t => {
+      const page = await openApp(t, { locale, mobile: true, mobileViewport: { width: 375, height: 667 } });
+      await page.locator('[data-action="go/trip"]:visible').first().tap();
+      const form = page.locator('[data-form=trip]');
+      const original = { arrival: '2026-11-24', departure: '2026-12-02', departureTime: '19:50', hotel: 'Seoul Station Hotel' };
+      for (const [key, value] of Object.entries(original)) await form.locator('[name=' + key + ']').fill(value);
+      await form.locator('[type=submit]').tap();
+      await page.locator('.ma-scroll[data-page=home]').waitFor();
+      const home = page.locator('.ma-mobile-brand [data-action="go/home"]');
+      for (const [words, expected] of [[unknown, null], [setTime, '04:15'], [unknown, '04:15'], [confirmed, '02:00']]) {
+        await home.tap();
+        await page.locator('.ma-scroll[data-page=home]').waitFor();
+        await ask(page, route + words, true);
+        const panel = page.locator('#planner-journey');
+        await panel.getByText(/2026-11-25/).first().waitFor();
+        await page.reload();
+        const date = await panel.getByText(/2026-11-25/).first().innerText();
+        if (expected) assert.ok(date.includes(expected), date);
+        else assert.doesNotMatch(date, /02:00|03:00/);
+        const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('majung.travel.v1')).trip);
+        assert.equal(saved.datedJourneyChoices['2026-11-25'].seoul.departure.clock ?? null, expected);
+        for (const [key, value] of Object.entries(original)) assert.equal(saved[key], value, key);
+      }
+    });
+  }
+});
+
+test('내일 새벽 두 시 비행기면 숙소에서 출발하고 귀국일 아침 관광을 비워요', async t => {
+  const page = await openApp(t, { locale: 'en-US', mobile: true, mobileViewport: { width: 375, height: 667 } });
+  await ask(page, 'My flight leaves tomorrow at 2 am. What time should I leave my hotel for the airport?', true);
+  const panel = page.locator('#planner-journey');
+  await panel.getByText(/2026-11-25.*02:00/).waitFor();
+  assert.equal(await panel.locator('h3').innerText(), 'Hotel → Select airport');
+  await panel.getByText('Tell me when you want to reach the airport and how many minutes the trip takes so I can calculate when to leave.', { exact: true }).waitFor();
+  await page.locator('.planner-day').first().waitFor();
+  assert.equal(await page.locator('.planner-day li time').count(), 0);
+  await panel.locator('[data-choice=gmp]').tap();
+  assert.equal(await panel.locator('[data-external=journey-map]').count(), 0);
+  const hotel = panel.locator('[data-journey-hotel]');
+  await hotel.locator('input').fill('Seoul Station Hotel');
+  await hotel.locator('[type=submit]').tap();
+  await page.reload();
+  const map = new URL(await panel.locator('[data-external=journey-map]').getAttribute('href'));
+  assert.equal(map.searchParams.get('origin'), 'Seoul Station Hotel');
+  assert.equal(map.searchParams.get('destination'), 'Gimpo International Airport');
+});
+
+test('예전 공항 카드와 대화가 다른 탭에서 고친 귀국편을 덮어쓰지 않아요', async t => {
+  const page = await openApp(t, { mobile: true, mobileViewport: { width: 375, height: 667 } });
+  async function editTrip(tab, departure, clock, hotel) {
+    await tab.locator('.ma-nav [data-action="go/mytrip"]').tap();
+    await tab.locator('.ma-trip-cover [data-action="go/trip"]').tap();
+    const form = tab.locator('[data-form=trip]');
+    for (const [field, value] of Object.entries({ arrival: '2026-11-25', departure, departureTime: clock, hotel })) {
+      await form.locator('[name=' + field + ']').fill(value);
+    }
+    await form.locator('[type=submit]').tap();
+    await tab.waitForFunction(expected => JSON.parse(localStorage.getItem('majung.travel.v1')).trip.departureTime === expected, clock);
+  }
+  const home = page.locator('[data-action="go/home"]:visible').first();
+  const panel = page.locator('#planner-journey');
+  const stored = () => page.evaluate(() => localStorage.getItem('majung.travel.v1'));
+  await editTrip(page, '2026-11-29', '19:50', '서울역 호텔');
+  await home.tap();
+  await ask(page, '숙소에서 공항으로 귀국하러 가', true);
+  await panel.locator('[data-choice=gmp]').waitFor();
+
+  const second = await page.context().newPage();
+  await second.goto(url);
+  await editTrip(second, '2026-11-30', '07:20', '홍대 호텔');
+  const latest = await stored();
+  await panel.locator('[data-choice=gmp]').tap();
+  const conflict = page.locator('dialog[data-kind="journey-conflict"]');
+  await conflict.getByText(/다른 탭에서 여행이 변경/).waitFor();
+  assert.equal(await stored(), latest);
+  await conflict.locator('[data-action=close]').tap();
+  await home.tap();
+  await ask(page, 'I landed at Incheon Airport. Take me to my hotel, Toyoko Inn Seoul Dongdaemun 2. Then I want to explore Seoul today.', true);
+  await conflict.waitFor();
+  assert.equal(await stored(), latest);
+  await conflict.locator('[data-journey-reload]').tap();
+  await ask(page, '숙소에서 공항으로 귀국하러 가', true);
+  await panel.locator('[data-choice=gmp]').tap();
+  await panel.getByText(/2026-11-30.*07:20/).waitFor();
+  assert.equal(await panel.locator('h3').innerText(), '홍대 호텔 → 김포국제공항');
+  const saved = JSON.parse(await stored()).trip;
+  assert.deepEqual([saved.departure, saved.departureTime, saved.hotel, saved.journeyChoices.seoul.departure.airport],
+    ['2026-11-30', '07:20', '홍대 호텔', 'gmp']);
+});
