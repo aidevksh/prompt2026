@@ -69,6 +69,26 @@ const plannerJourney = (() => {
     if (matches.length) return matches[0].place;
     return state.trip.hotel && /숙소|호텔|hotel|accommodation/i.test(text) ? "hotel" : "";
   }
+  function flightClock(text, leg) {
+    const times = text.matchAll(/(오전|오후|아침|저녁|밤)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})분)?/g);
+    for (const match of times) {
+      const before = text.slice(0, match.index).trimEnd();
+      const after = text.slice(match.index + match[0].length);
+      const flightNamed = /(?:비행기|항공편|귀국편|출국편|입국편)(?:\s*(?:출발|도착)(?:\s*시각)?)?[은는이가]?\s*$/.test(before) ||
+        /^에?\s*(?:(?:출발|도착|타는)\s*)?(?:비행기|항공편|인천발|김포발)/.test(after);
+      const landsAtAirport = leg === "arrival" && /공항에?$/.test(before) && /^에?\s*도착/.test(after);
+      if (!flightNamed && !landsAtAirport) continue;
+      const period = match[1], rawHour = Number(match[2]), minute = Number(match[3] || 0);
+      if (minute > 59 || rawHour > 23 || (period ? rawHour < 1 || rawHour > 12 : rawHour >= 1 && rawHour <= 12)) continue;
+      let hour = rawHour;
+      if (period) {
+        const afternoon = /오후|저녁|밤/.test(period) && !(period === "밤" && rawHour === 12);
+        hour = rawHour % 12 + (afternoon ? 12 : 0);
+      }
+      return [hour, minute].map(n => String(n).padStart(2, "0")).join(":");
+    }
+    return "";
+  }
   function settings(leg, cityId) {
     return state.trip.journeyChoices?.[cityId]?.[leg] || {};
   }
@@ -197,15 +217,8 @@ const plannerJourney = (() => {
     if (place) patch.place = place;
     if (/택시|taxi/i.test(text)) patch.mode = "taxi";
     else if (cityId !== "jeju" && /철도|전철|지하철|train|rail/i.test(text)) patch.mode = "rail";
-    const time = text.match(/(오전|오후|아침|저녁|밤)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})분)?(?=\s*(?:에?\s*(?:도착|출발|인천발|김포발|비행기|항공편)))/) ||
-      text.match(/(?:비행기|항공편)(?:는|은|가|이)?\s*(오전|오후|아침|저녁|밤)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})분)?/);
-    if (time) {
-      let hour = Number(time[2]);
-      const minute = Number(time[3] || 0);
-      if (time[1] === "밤" && hour === 12) hour = 0;
-      else if (time[1] && hour <= 12) hour = hour % 12 + (/오후|저녁|밤/.test(time[1]) ? 12 : 0);
-      if ((time[1] || hour > 12) && hour < 24 && minute < 60) patch.clock = [hour, minute].map(n => String(n).padStart(2, "0")).join(":");
-    }
+    const clock = flightClock(text, leg);
+    if (clock) patch.clock = clock;
     if (Object.keys(patch).length) save(leg, cityId, patch);
     if (typeof plannerPreferences !== "undefined") plannerPreferences.city = cityId;
     route("planner", { scope: "trip", journey: leg, city: cityId });
