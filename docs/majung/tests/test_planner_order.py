@@ -150,6 +150,12 @@ class DepartureTimeWithoutFlight(unittest.TestCase):
                                ("비행기가 오후 6시 인천 출발이야. 호텔에서 몇 시에 나가?", "18:00 인천 출발 항공편이군요.")]:
             self.assertEqual(self.reply(query, "en", message, history=[]), message)
 
+    def test_travel_time_in_every_written_form(self):
+        for text, minutes in [("去机场要一个半小时", 90), ("一个小时", 60), ("两个小时", 120), ("半小时", 30), ("六十分钟", 60),
+                              ("1시간 반", 90), ("1時間半", 90), ("1 hour 20 minutes", 80), ("45分かかります", 45)]:
+            self.assertEqual(serve.stated_depart_values([text]).get("minutes"), minutes, text)
+        self.assertEqual(serve.stated_target(["去机场要一个半小时，我想下午3点前到机场。我几点从酒店出发？"]), "15:00")
+
     def test_clock_minutes_reads_every_written_form(self):
         for text, minutes in [("6pm", [1080]), ("7 a.m.", [420]), ("晚上7点", [1140]), ("下午4点半", [990]), ("18時", [1080]),
                               ("오후 6시 반", [1110]), ("8시 30분", [510]), ("06:45", [405]), ("十八時", [1080]), ("午後3時", [900])]:
@@ -334,6 +340,12 @@ class PlannerOrderApi(unittest.TestCase):
         self.assertEqual(body["message"], serve.depart_sentence("en", "15:00", 80, 30, False))
         self.assertIn("13:10", body["message"])
         self.assertNotIn("calculator setting", body["message"])
+        # A travel time written in Chinese numerals reaches the same computed answer.
+        FakeOllama.reply = {"action": None, "values": {}, "message": "请在下午1点半出发。"}
+        body = ask("我的航班是晚上6点，去机场要一个半小时，我想下午3点前到机场。我几点从酒店出发？", "zh")
+        self.assertEqual((body["values"], body["message"]),
+                         ({"target": "15:00", "minutes": 90, "buffer": 30}, serve.depart_sentence("zh", "15:00", 90, 30, True)))
+        self.assertIn("13:00", body["message"])
         # Past midnight the leave time is on the previous day, and the answer says so.
         FakeOllama.reply = {"action": None, "values": {}, "message": "Leave at 23:15."}
         for lang, query, leave in [
