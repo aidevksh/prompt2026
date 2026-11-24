@@ -316,6 +316,44 @@ def clock_minutes(text):
     return found
 
 
+MINUTE_UNIT = r"(?:min(?:ute)?s?|분|分钟|分鐘|分)"
+DURATION = re.compile(rf"(\d+)\s*(?:hours?|hrs?|시간|小时|小時|時間)(?:\s*(\d+)\s*{MINUTE_UNIT})?|(\d+)\s*{MINUTE_UNIT}", re.I)
+BUFFER_WORD = r"(?:buffer|spare|extra|여유|余裕|缓冲|緩衝|预留|預留)"
+BUFFER = re.compile(rf"{BUFFER_WORD}\D{{0,12}}?(\d+)\s*{MINUTE_UNIT}|(\d+)[\s-]*{MINUTE_UNIT}\s*(?:of\s+)?{BUFFER_WORD}", re.I)
+TIME_WITH_MINUTES = re.compile(r"\d{1,2}\s*(?:[:：]|시|時|点|點)\s*\d{1,2}\s*(?:분|分)?")
+
+
+def stated_depart_values(texts):
+    """Travel and buffer minutes the traveler said ("60 minutes", "1시간 30분", "45分", "a 20 minute buffer").
+    Clock times such as 8시 30분 are not durations."""
+    found = {}
+    for text in texts:
+        text = TIME_WITH_MINUTES.sub(" ", text)
+        buffer = BUFFER.search(text)
+        if buffer:
+            found.setdefault("buffer", int(buffer.group(1) or buffer.group(2)))
+            text = text[:buffer.start()] + " " + text[buffer.end():]
+        travel = DURATION.search(text)
+        if travel:
+            hours, minutes, only = travel.groups()
+            found.setdefault("minutes", int(hours) * 60 + int(minutes or 0) if hours else int(only))
+    return found
+
+
+def stated_target(texts):
+    """The airport arrival time the traveler asked for: with a flight time, the other time they gave
+    ("flight at 6pm … at the airport by 3pm"); without one, a single time they must arrive by."""
+    for text in texts:
+        times = clock_minutes(text)
+        if FLIGHT_WORDS.search(text):
+            times = [t for t in times if t != max(times)] if len(times) > 1 else []
+        elif not re.search(r"\bby\b|까지|までに|之前|以前", text, re.I):
+            times = []
+        if len(times) == 1:
+            return f"{times[0] // 60:02d}:{times[0] % 60:02d}"
+    return None
+
+
 def flight_time_as_target(key, value, texts):
     """The airport arrival target can't be the flight time itself (the latest time the traveler gave)."""
     said = [t for text in texts if FLIGHT_WORDS.search(text) for t in clock_minutes(text)]
@@ -501,6 +539,19 @@ class App(SimpleHTTPRequestHandler):
             values = {k: v for k, v in (result.get("values") or {}).items()
                       if k in keys and isinstance(v, (int, float, str))
                       and not copied_default(v, defaults.get(k), own) and not flight_time_as_target(k, v, own)}
+            depart = actions.get("form/depart", {})
+            if action in ("go/depart", "form/depart") and \
+                    {"target", "minutes", "buffer"} <= {field.get("key") for field in depart.get("fields", [])}:
+                # The departure calculator: the traveler's own travel time and no buffer they never asked for.
+                # Otherwise the form, or the page opened by go/depart, falls back to 75 and 30 minutes.
+                stated = stated_depart_values(own)
+                if "minutes" in stated:
+                    target = (values.get("target") if action == "form/depart" else None) or stated_target(own)
+                    action = "form/depart"
+                    values = {**({"target": target} if target else {}),
+                              "minutes": stated["minutes"], "buffer": stated.get("buffer", 0)}
+                elif "buffer" in stated and action == "form/depart":
+                    values["buffer"] = stated["buffer"]
             message = departure_time_reply(str(result.get("message", ""))[:1200], data)
             self.reply(200, {"action": action if action in actions else None, "values": values,
                              "message": korean_question_reply(message, data.get("query"), data.get("lang"))})

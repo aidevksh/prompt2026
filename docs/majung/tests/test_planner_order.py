@@ -258,24 +258,49 @@ class PlannerOrderApi(unittest.TestCase):
         depart = {"id": "form/depart", "label": "Departure", "fields": [
             {"key": "target", "type": "time", "value": "08:30"}, {"key": "minutes", "type": "number", "value": "75"},
             {"key": "buffer", "type": "number", "value": "30"}]}
+        page = {"id": "go/depart", "label": "Departure"}
         FakeOllama.reply = {"action": "form/depart", "values": {"target": "08:30", "minutes": 75, "buffer": 30},
                             "message": "18時のフライトですね。"}
 
         def ask(query):
             request = Request(self.base + "/api/intent", data=json.dumps({
-                "query": query, "lang": "ja", "history": [], "context": {}, "catalog": [depart]}).encode(),
+                "query": query, "lang": "ja", "history": [], "context": {}, "catalog": [page, depart]}).encode(),
                 headers={"Content-Type": "application/json", "Origin": self.base})
             with urlopen(request, timeout=20) as response:
                 return json.load(response)
 
         self.assertEqual(ask("フライトは18時、仁川空港です。ホテルは何時に出ればいい？")["values"], {})
         # Values the traveler actually said stay, in any written form.
-        self.assertEqual(ask("공항에 8시 30분까지 가고 이동은 75분 걸려")["values"], {"target": "08:30", "minutes": 75})
+        self.assertEqual(ask("공항에 8시 30분까지 가고 이동은 75분 걸려")["values"], {"target": "08:30", "minutes": 75, "buffer": 0})
         # The flight time is never the airport arrival target.
         FakeOllama.reply = {"action": "form/depart", "values": {"target": "18:00"}, "message": ""}
         self.assertEqual(ask("My flight is at 6pm from Incheon. When should I leave the hotel?")["values"], {})
         FakeOllama.reply = {"action": "form/depart", "values": {"target": "15:00"}, "message": ""}
         self.assertEqual(ask("My flight is at 6pm and I want to be at the airport by 3pm.")["values"], {"target": "15:00"})
+
+        # The travel time the traveler said fills minutes; an unmentioned buffer is 0, not the default 30.
+        FakeOllama.reply = {"action": "form/depart", "values": {"target": "15:00", "minutes": 75, "buffer": 30}, "message": ""}
+        for query, expected in [
+            ("My flight is at 6pm from Incheon, it takes 60 minutes to get there, and I want to be at the airport "
+             "by 3pm. When should I leave?", {"target": "15:00", "minutes": 60, "buffer": 0}),
+            ("비행기는 오후 6시고 숙소에서 공항까지 1시간 30분, 공항엔 오후 3시까지 가고 싶어", {"target": "15:00", "minutes": 90, "buffer": 0}),
+            ("It takes 60 minutes to the airport and I want a 20 minute buffer, arriving by 3pm.",
+             {"target": "15:00", "minutes": 60, "buffer": 20}),
+            ("空港まで45分かかります。15時までに着きたいです。", {"target": "15:00", "minutes": 45, "buffer": 0}),
+        ]:
+            self.assertEqual(ask(query)["values"], expected, query)
+
+        # Opening the calculator page would show the stored 75/30 result next to a correct answer, so the
+        # stated numbers go into the form instead, with the target read from the traveler's own words.
+        FakeOllama.reply = {"action": "go/depart", "values": {}, "message": "Leave at 2:00 PM."}
+        for query, target in [
+            ("My flight is at 6pm from Incheon, it takes 60 minutes to get there, and I want to be at the airport by 3pm.", "15:00"),
+            ("비행기는 오후 6시 인천이고 숙소에서 공항까지 1시간, 공항엔 오후 3시까지 가고 싶어", "15:00"),
+        ]:
+            body = ask(query)
+            self.assertEqual((body["action"], body["values"]), ("form/depart", {"target": target, "minutes": 60, "buffer": 0}))
+        body = ask("When should I leave for the airport?")  # Nothing stated: the page stays as chosen.
+        self.assertEqual((body["action"], body["values"]), ("go/depart", {}))
 
     def test_chat_reply_keeps_the_korean_question_in_its_own_paragraph(self):
         FakeOllama.reply = "Please ask staff on site about wheelchair access. 휠체어로 들어갈 수 있는 입구가 있나요?"
