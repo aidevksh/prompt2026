@@ -97,6 +97,10 @@ const plannerJourney = (() => {
     if (/step[- ]free|without (?:any )?(?:steps|stairs)|wheelchair[- ]accessible|계단\s*(?:없이|없는|피해)|무단차|階段(?:を使わず|なし|のない)|段差のない|バリアフリー|[无無]障[碍礙]|不走[楼樓]梯/i.test(text)) return "stepfree";
     return "";
   }
+  function asksWhenToLeave(text) {
+    return /\b(?:when|what time) (?:should|must|can|do) (?:I|we) (?:leave|depart|head out)\b/i.test(text) ||
+      /(?:언제|몇\s*시).{0,15}(?:출발|나가|떠나)|(?:何時|いつ).{0,12}(?:出発|出れば|出たら|出る)|[几幾][点點].{0,12}(?:出[发發]|[离離][开開])/.test(text);
+  }
   function flightClock(text, leg) {
     text = text.normalize("NFKC");
     const times = text.matchAll(/(오전|오후|아침|저녁|밤)?\s*(?<![\d:])(\d{1,2})(?:\s*시(?:\s*(\d{1,2})분)?|:(\d{2})(?![\d:]))/g);
@@ -326,8 +330,15 @@ const plannerJourney = (() => {
       choices(t("이동 수단", "Transport"), "mode", cityId === "jeju" ? { taxi: transit.taxi } : transit, mode) +
       choices(t("이동 조건", "Access"), "access", { any: t("미선택", "Any"), stepfree: t("계단 없이", "Step-free") }, access);
     const late = arrival && clock && (clock >= "22:00" || clock < "05:00");
-    const advice = arrival ? (late ? t("늦은 도착이에요. 입국·수하물 수령 후에도 탈 수 있는 막차인지 확인하세요.", "Late arrival. Check the last service after immigration and baggage claim.") : "") :
-      t("탑승권의 터미널과 수속 마감을 기준으로 출발 시각을 정하세요.", "Plan your departure around the terminal and check-in deadline on your ticket.");
+    let advice = "";
+    if (late) {
+      advice = t("늦은 도착이에요. 입국·수하물 수령 후에도 탈 수 있는 막차인지 확인하세요.", "Late arrival. Check the last service after immigration and baggage claim.");
+    } else if (!arrival) {
+      advice = params().get("leaveTime") === "1" ?
+        t("공항에 몇 시까지 도착하고 싶은지, 거기까지 몇 분 걸리는지 알려주면 출발 시각을 계산해요.",
+          "Tell me when you want to reach the airport and how many minutes the trip takes so I can calculate when to leave.") :
+        t("탑승권의 터미널과 수속 마감을 기준으로 출발 시각을 정하세요.", "Plan your departure around the terminal and check-in deadline on your ticket.");
+    }
     const previewTag = originSignature(preview, options.stop);
     return '<section class="panel planner-journey" id="planner-journey" data-preview-origin="' + esc(previewTag) + '"><h2>' +
       esc(t("공항 이동 계획", "Airport transfer plan")) + '</h2>' + choices(t("이동 방향", "Direction"), "leg", directions, leg) +
@@ -415,6 +426,7 @@ const plannerJourney = (() => {
     if (!save(leg, cityId, patch, date)) return null;
     const period = date ? { scope: "request", start: date, end: date, basis: date } : { scope: "trip" };
     const result = { ...period, journey: leg, city: cityId };
+    if (outbound && asksWhenToLeave(dateWords)) result.leaveTime = "1";
     if (ids.length > 1 && !code) result.pickAirport = ids.join(",");
     return result;
   }
@@ -461,6 +473,7 @@ const plannerJourney = (() => {
       return;
     }
     if (journey === "airport" || (journey === "leg" && choice !== direction())) query.delete("pickAirport");
+    if (journey === "leg" && choice !== direction()) query.delete("leaveTime");
     if (journey === "leg") query.set("journey", choice);
     else if (!save(direction(), city(), { [journey]: choice }, journeyDate())) return;
     history.replaceState(history.state, "", "#planner?" + query);

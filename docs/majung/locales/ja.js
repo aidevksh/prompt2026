@@ -627,6 +627,7 @@ localePacks["ja"] = {
   "Target arrival": "空港到着の目標",
   "Taxi": "タクシー",
   "Tell me a little more about the stop or place you have in mind.": "どの予定や場所のことか、もう少し教えてください。",
+  "Tell me when you want to reach the airport and how many minutes the trip takes so I can calculate when to leave.": "空港に何時までに着きたいか、そこまで何分かかるかを教えてください。出発時刻を計算します。",
   "Tell me the missing information.": "必要な値を教えてください。",
   "Tell me the option number or place name to use.": "どの案に変えるか、番号か場所の名前を教えてください。",
   "Tell me which record by name.": "どの記録か名前で教えてください。",
