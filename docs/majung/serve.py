@@ -609,6 +609,12 @@ class App(SimpleHTTPRequestHandler):
                         message = composed = depart_sentence(lang, target, minutes, buffer, from_setting)
                     elif leave_question:
                         message = composed = ASK_ARRIVAL.get(lang, ASK_ARRIVAL["en"])
+                elif leave_question and any(FLIGHT_WORDS.search(text) and clock_minutes(text) for text in own):
+                    # A flight time alone: name the two missing numbers instead of the model's varying asks
+                    # (hotel name, the flight again, a buffer) and open the form with them empty.
+                    action = "form/depart"
+                    values = {"target": "", "minutes": "", **({"buffer": stated["buffer"]} if "buffer" in stated else {})}
+                    message = composed = ASK_TARGET.get(lang, ASK_TARGET["en"])
                 elif "buffer" in stated and action == "form/depart":
                     values["buffer"] = stated["buffer"]
             if message != composed:  # The server's own leave-time sentence needs no second check.

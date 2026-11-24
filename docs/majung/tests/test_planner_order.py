@@ -277,12 +277,12 @@ class PlannerOrderApi(unittest.TestCase):
             with urlopen(request, timeout=20) as response:
                 return json.load(response)
 
-        self.assertEqual(ask("フライトは18時、仁川空港です。ホテルは何時に出ればいい？")["values"], {})
+        self.assertEqual(ask("フライトは18時、仁川空港です。ホテルは何時に出ればいい？")["values"], {"target": "", "minutes": ""})
         # Values the traveler actually said stay, in any written form.
         self.assertEqual(ask("공항에 8시 30분까지 가고 이동은 75분 걸려")["values"], {"target": "08:30", "minutes": 75, "buffer": 30})
         # The flight time is never the airport arrival target.
         FakeOllama.reply = {"action": "form/depart", "values": {"target": "18:00"}, "message": ""}
-        self.assertEqual(ask("My flight is at 6pm from Incheon. When should I leave the hotel?")["values"], {})
+        self.assertEqual(ask("My flight is at 6pm from Incheon. When should I leave the hotel?")["values"], {"target": "", "minutes": ""})
         FakeOllama.reply = {"action": "form/depart", "values": {"target": "15:00"}, "message": ""}
         self.assertEqual(ask("My flight is at 6pm and I want to be at the airport by 3pm.")["values"], {"target": "15:00"})
 
@@ -340,6 +340,17 @@ class PlannerOrderApi(unittest.TestCase):
         self.assertEqual(body["message"], serve.depart_sentence("en", "15:00", 80, 30, False))
         self.assertIn("13:10", body["message"])
         self.assertNotIn("calculator setting", body["message"])
+        # A flight time alone: the model asked for the hotel name, the flight again or a buffer. The answer
+        # always names the two missing numbers and opens the form with them empty.
+        for lang, query, model_text in [
+            ("en", "My flight leaves tomorrow at 2 am. What time should I leave my hotel for the airport?",
+             "Please provide your hotel name, flight number and departure airport."),
+            ("ko", "비행기가 내일 새벽 2시야. 숙소에서 몇 시에 출발해야 해?", "숙소와 공항 이름을 알려 주시면 계산해 드릴게요."),
+        ]:
+            FakeOllama.reply = {"action": None, "values": {}, "message": model_text}
+            body = ask(query, lang)
+            self.assertEqual((body["action"], body["values"], body["message"]),
+                             ("form/depart", {"target": "", "minutes": ""}, serve.ASK_TARGET[lang]), query)
         # A travel time written in Chinese numerals reaches the same computed answer.
         FakeOllama.reply = {"action": None, "values": {}, "message": "请在下午1点半出发。"}
         body = ask("我的航班是晚上6点，去机场要一个半小时，我想下午3点前到机场。我几点从酒店出发？", "zh")
