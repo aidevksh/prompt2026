@@ -221,8 +221,9 @@ test('step-free questions keep unverified walking directions out of the map', as
   assert.equal(await page.locator('a[href*="maps/dir"]').count(), 0);
 });
 
-test('choose a manual afternoon stop, edit it, and keep the original times', async t => {
+async function manualStops(t) {
   const page = await openApp(t, { mobile: true, entry: '/#plan' });
+  await page.clock.setFixedTime(new Date('2026-11-24T09:00:00+09:00'));
   for (const [name, time, locked] of [
     ['서울숲 산책', '14:00', 'no'], ['성수 저녁 약속', '18:00', 'yes'],
   ]) {
@@ -238,6 +239,11 @@ test('choose a manual afternoon stop, edit it, and keep the original times', asy
   const action = await manual.getAttribute('data-action');
   const booking = page.locator('.timeline .stop').filter({ hasText: '성수 저녁 약속' });
   const before = await booking.innerText();
+  return { page, action, booking, before };
+}
+
+test('choose a manual afternoon stop, edit it, and keep the original times', async t => {
+  const { page, action, booking, before } = await manualStops(t);
   await ask(page, '비 와. 오후만 바꿔줘', true);
   const reply = page.locator('.ma-assistant-msg').last();
   assert.match(await reply.innerText(), /18:00.*성수 저녁 약속/);
@@ -256,5 +262,34 @@ test('choose a manual afternoon stop, edit it, and keep the original times', asy
   const saved = page.locator('.timeline .stop').filter({ hasText: '내가 고른 실내 전시' });
   assert.equal(await saved.getAttribute('data-action'), action);
   assert.equal(await saved.locator('time').innerText(), '14:00');
+  assert.equal(await booking.innerText(), before);
+});
+
+test('preview and cancel before applying an indoor alternative to the chosen row', async t => {
+  const { page, action, booking, before } = await manualStops(t);
+  const reply = page.locator('.ma-assistant-msg').last();
+  const selected = page.locator('.timeline [data-action="' + action + '"]');
+  async function preview() {
+    await ask(page, '비 와. 오후만 바꿔줘', true);
+    await reply.getByRole('button', { name: /14:00.*실내 대안 보기/ }).tap();
+    await reply.getByRole('button', { name: '이 일정으로 변경' }).waitFor();
+  }
+
+  await preview();
+  await reply.getByRole('button', { name: '원래대로 둘래' }).tap();
+  await reply.getByText(/원래 일정을 유지했어요/).first().waitFor();
+  await page.goto(new URL('/#plan', url).href);
+  assert.match(await selected.innerText(), /서울숲 산책/);
+  assert.equal(await booking.innerText(), before);
+
+  await preview();
+  const alternative = await reply.locator('.ma-day-diff strong').innerText();
+  assert.ok(alternative.trim() && alternative !== '서울숲 산책');
+  await reply.getByRole('button', { name: '이 일정으로 변경' }).tap();
+  await reply.getByText(/오후 일정을 바꿨어요/).first().waitFor();
+  await page.goto(new URL('/#plan', url).href);
+  await page.reload();
+  assert.equal(await selected.locator('b').innerText(), alternative);
+  assert.equal(await selected.locator('time').innerText(), '14:00');
   assert.equal(await booking.innerText(), before);
 });
