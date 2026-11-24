@@ -1,8 +1,10 @@
 "use strict";
 const storageKey = itineraryDemo ? "majung.itinerary-demo.v1" : "majung.travel.v1";
+let lastStoredState = null;
 function restore() {
   try {
-    const data = JSON.parse(localStorage.getItem(storageKey));
+    lastStoredState = localStorage.getItem(storageKey);
+    const data = JSON.parse(lastStoredState);
     if (data?.version === 1 && Array.isArray(data.itinerary) && pages.home)
       return { ...structuredClone(initial), ...data };
   } catch {}
@@ -66,7 +68,9 @@ function notify(s) {
 }
 function persist() {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(state));
+    const serialized = JSON.stringify(state);
+    localStorage.setItem(storageKey, serialized);
+    lastStoredState = serialized;
     return true;
   } catch {
     notify(t("기기 저장 공간을 확인하세요.", "Device storage unavailable."));

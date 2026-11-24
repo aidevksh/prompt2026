@@ -74,6 +74,49 @@ async function expectTrip(page) {
     assert.ok(await day.locator('li time').count(), await day.innerText());
 }
 
+test('a stale itinerary preview preserves the airport calculation from another tab', async t => {
+  const page = await openApp(t, { mobile: true });
+  await ask(page, trip, true);
+  await expectTrip(page);
+  const save = page.locator('[data-planner=save]:enabled');
+  await save.waitFor();
+  const other = await page.context().newPage();
+  await other.clock.setFixedTime(new Date('2026-11-24T13:30:00+09:00'));
+  await other.goto(new URL('/#depart', url).href);
+  const form = other.locator('[data-form=depart]');
+  await form.locator('[name=target]').fill('22:35');
+  await form.locator('[name=minutes]').fill('85');
+  await form.locator('[name=buffer]').fill('20');
+  await form.locator('[type=submit]').tap();
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('majung.travel.v1')));
+  const before = await stored();
+  const calculation = state => [state.departTarget, state.travelMinutes, state.extraMinutes];
+  assert.deepEqual(calculation(before), ['22:35', 85, 20]);
+  await save.tap();
+  const status = page.locator('#planner-result [role=status]');
+  await status.waitFor();
+  assert.match(await status.innerText(), /다른 탭/);
+  assert.deepEqual(await stored(), before);
+  assert.ok(await status.evaluate(node => document.activeElement === node));
+  assert.equal(await status.locator('a[href="#plan"]').count(), 0);
+  await page.locator('[data-planner=reload]').tap();
+  await save.waitFor();
+  await page.clock.setFixedTime(new Date(days[0] + 'T00:05:00+09:00'));
+  await save.tap();
+  await page.waitForFunction(() => !plannerSession.pending && plannerSession.input.now.time === '00:05');
+  assert.match(await status.innerText(), /시간이 지나/);
+  assert.ok(await status.evaluate(node => document.activeElement === node));
+  assert.equal(await status.locator('a[href="#plan"]').count(), 0);
+  assert.deepEqual((await stored()).itinerary, before.itinerary);
+  await save.tap();
+  await status.locator('a[href="#plan"]').tap();
+  await page.reload();
+  const after = await stored();
+  assert.ok(after.itinerary.length > before.itinerary.length);
+  assert.deepEqual(calculation(after), calculation(before));
+  assert.deepEqual(after.itinerary.filter(row => row.locked), before.itinerary.filter(row => row.locked));
+});
+
 test('one mobile trip from the home request through a rainy day and departure', async t => {
   const page = await openApp(t, { mobile: true, mobileViewport: { width: 360, height: 740 } });
   await ask(page, trip, true);

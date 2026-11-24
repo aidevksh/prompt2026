@@ -203,12 +203,15 @@ function plannerDates(session, now) {
   return Array.from({ length }, (_, index) => plannerDayOffset(start, index));
 }
 
-function plannerDrawResult() {
+function plannerDrawResult(focusStatus = false) {
   const host = shell.querySelector("#planner-result");
   if (ui.page === "planner" && host) {
     plannerSession.sources = !!host.querySelector(".planner-sources[open]");
     plannerSession.earlier = !!host.querySelector(".planner-earlier[open]");
+    const status = host.querySelector('[role="status"]');
+    const keepFocus = status && status === document.activeElement;
     host.innerHTML = plannerResult(plannerSession);
+    if (focusStatus || keepFocus) host.querySelector('[role="status"]')?.focus({ preventScroll: !focusStatus });
     const change = shell.querySelector(".planner-companion-change");
     if (change) change.textContent = plannerChange(plannerSession.previous, plannerSession.preview.days);
   }
@@ -449,6 +452,13 @@ function plannerSources(session) {
 
 function plannerActions(session) {
   const hasStops = session.preview.days.some(day => day.stops.length);
+  const result = session.saveResult;
+  let feedback = "";
+  if (result) {
+    const link = result.ok ? ' · <a href="#plan">' + esc(t("내 일정 보기", "View saved itinerary")) + '</a>' : "";
+    feedback = '<p role="status" tabindex="-1">' + esc(result.message) + link + '</p>';
+    if (result.reload) feedback += '<button type="button" data-planner="reload">' + esc(t("새로고침", "Refresh")) + '</button>';
+  }
   let saveText = session.replan ? t("변경안 적용", "Apply changes") : t("이 일정 저장", "Save this itinerary");
   if (session.context.saveTripDates) {
     const { start, end } = session.requested;
@@ -456,11 +466,10 @@ function plannerActions(session) {
   }
   return '<div class="planner-options' + (session.context.saveTripDates ? ' planner-dates' : '') + '">' +
     (hasStops ? '<button type="button" class="planner-save" data-planner="save"' +
-      (session.awaitingConditions || session.saveResult?.ok ? ' disabled' : '') + '>' + esc(saveText) + '</button>' : '') +
+      (session.awaitingConditions || result?.ok || result?.reload ? ' disabled' : '') + '>' + esc(saveText) + '</button>' : '') +
     '<button type="button" data-planner="replan">' + esc(t("계획 다시 짜기", "Replan my itinerary")) + '</button>' +
     '<button type="button" data-planner="indoors">' + esc(t("남은 시간 실내 위주 · 비 시연", "Spend the rest of today indoors · rain demo")) + '</button></div>' +
-    (session.saveResult ? '<p role="status">' + esc(session.saveResult.message) + ' · <a href="#plan">' +
-      esc(t("내 일정 보기", "View saved itinerary")) + '</a></p>' : '');
+    feedback;
 }
 
 function plannerDayResult(session, day) {
@@ -582,13 +591,17 @@ document.addEventListener("click", async (e) => {
     result.scrollIntoView({ block: "start" });
     return;
   }
+  if (group === "reload") {
+    location.reload();
+    return;
+  }
   if (group === "save") {
     if (session.awaitingConditions || session.saveResult?.ok) return;
     if (plannerPreviewExpired(session)) {
       generatePlanner();
       session.saveResult = { ok: false, message: t("시간이 지나 변경안을 새로 확인해 주세요.",
         "Time has passed. Review the updated preview.") };
-      plannerDrawResult();
+      plannerDrawResult(true);
       return;
     }
     session.revision++;
@@ -597,13 +610,9 @@ document.addEventListener("click", async (e) => {
     const context = session.context;
     const result = await plannerCommitDraft(session.preview, context);
     if (plannerSession === session && session.context === context) {
-      if (result.refresh) {
-        notify(result.message);
-        generatePlanner();
-        return;
-      }
+      if (result.refresh) generatePlanner();
       session.saveResult = result;
-      plannerDrawResult();
+      plannerDrawResult(true);
     }
     return;
   }
