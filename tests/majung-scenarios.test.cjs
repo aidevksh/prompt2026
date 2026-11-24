@@ -34,10 +34,10 @@ after(async () => {
   await browser?.close();
 });
 
-async function openApp(t, { locale = 'ko-KR', mobile = false, entry = '/' } = {}) {
+async function openApp(t, { locale = 'ko-KR', mobile = false, entry = '/', mobileViewport = { width: 390, height: 844 } } = {}) {
   const ctx = await browser.newContext({
     locale, timezoneId: 'Asia/Seoul', isMobile: mobile, hasTouch: mobile,
-    viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 },
+    viewport: mobile ? mobileViewport : { width: 1280, height: 900 },
   });
   t.after(() => ctx.close());
   // Exercise the app's offline rules without sending test utterances to a model.
@@ -74,22 +74,72 @@ async function expectTrip(page) {
     assert.ok(await day.locator('li time').count(), await day.innerText());
 }
 
-test('home request → three dates → save → reload the saved stops', async t => {
-  const page = await openApp(t);
-  await ask(page, trip);
+test('one mobile trip from the home request through a rainy day and departure', async t => {
+  const page = await openApp(t, { mobile: true, mobileViewport: { width: 360, height: 740 } });
+  await ask(page, trip, true);
   await expectTrip(page);
   const expected = [];
   for (const [i, day] of (await page.locator('.planner-day').all()).entries()) {
     for (const stop of await day.locator('li').all())
       expected.push([days[i], (await stop.locator('time').innerText()).split('–')[0], await stop.locator('span').innerText()]);
   }
-  await page.locator('[data-planner=save]').click();
-  await page.locator('#planner-result a[href="#plan"]').click();
+  await page.locator('[data-planner=save]').tap();
+  await page.locator('#planner-result a[href="#plan"]').tap();
   await page.reload();
   const actual = await page.locator('.timeline .stop').evaluateAll(stops =>
     stops.map(stop => [stop.querySelector('small').textContent.slice(0, 10),
       stop.querySelector('time').textContent, stop.querySelector('b').textContent]));
   assert.deepEqual(actual.filter(([date]) => days.includes(date)), expected);
+
+  // Continue on the same profile, with the upcoming trip already saved.
+  await page.locator('.task-body [data-action="go/trip"]').tap();
+  assert.equal(await page.locator('[name=arrival]').inputValue(), days[0]);
+  assert.equal(await page.locator('[name=departure]').inputValue(), days[2]);
+  await page.locator('.ma-nav [data-action="go/mytrip"]').tap();
+  await page.locator('.task-body [data-action="go/plan"]').first().tap();
+  await page.locator('[data-action="new/entry"]').tap();
+  const form = page.locator('[data-form=item]');
+  await form.locator('[name=name]').fill('성수 저녁 예약');
+  await form.locator('[name=date]').fill(days[1]);
+  await form.locator('[name=time]').fill('18:00');
+  await form.locator('[name=locked]').selectOption('yes');
+  await form.locator('[type=submit]').tap();
+  const booking = page.locator('.timeline .stop').filter({ hasText: '성수 저녁 예약' });
+  const original = await booking.innerText();
+  const originalBooking = await booking.getAttribute('data-action');
+  const today = page.locator('.timeline .stop').filter({ hasText: days[1] }).locator('b');
+  const beforeRain = await today.allInnerTexts();
+  const unaffected = page.locator('.timeline .stop').filter({ hasText: /2026-11-27|2026-11-29/ });
+  const otherDays = await unaffected.allInnerTexts();
+
+  await page.clock.setFixedTime(new Date(days[1] + 'T09:00:00+09:00'));
+  await page.reload();
+  await page.locator('.ma-mobile-brand [data-action="go/home"]').tap();
+  await ask(page, rain, true);
+  await page.locator('.planner-city-links a').filter({ hasText: '서울' }).tap();
+  assert.match(await page.locator('.planner-day').innerText(), /18:00\s+성수 저녁 예약/);
+  await page.locator('[data-planner=save]').tap();
+  await page.locator('#planner-result a[href="#plan"]').tap();
+  await page.reload();
+  assert.equal(await booking.innerText(), original);
+  assert.equal(await booking.getAttribute('data-action'), originalBooking);
+  assert.notDeepEqual(await today.allInnerTexts(), beforeRain);
+  assert.deepEqual(await unaffected.allInnerTexts(), otherDays);
+
+  await page.clock.setFixedTime(new Date(days[2] + 'T09:00:00+09:00'));
+  await page.reload();
+  await page.locator('.ma-mobile-brand [data-action="go/home"]').tap();
+  await ask(page, '오늘 서울역에서 공항으로 가야 해', true);
+  const panel = page.locator('#planner-journey');
+  await panel.waitFor();
+  const map = panel.locator('a[href*="maps/dir"]');
+  assert.equal(await map.count(), 0);
+  await panel.locator('[data-journey=airport][data-choice=gmp]').tap();
+  await page.reload();
+  assert.match(await panel.locator('[aria-live]').innerText(), /2026-11-29/);
+  const route = new URL(await map.getAttribute('href'));
+  assert.equal(route.searchParams.get('origin'), '서울역');
+  assert.match(route.searchParams.get('destination'), /김포/);
 });
 
 for (const [locale, words] of [
