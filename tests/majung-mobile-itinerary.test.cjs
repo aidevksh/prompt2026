@@ -44,6 +44,44 @@ test('공항에 언제 가야 하는지 물으면 항공권을 확인하고, 도
   }
 });
 
+test('영어로 말한 공항 이동 시간과 계산기 여유를 구분하고 같은 값으로 다시 열어요', async t => {
+  const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ locale: 'en-US', viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
+  async function calculate(question) {
+    await page.goto(app + '#home');
+    await page.locator('#askForm textarea').fill(question);
+    await page.locator('#askForm [type=submit]').tap();
+    const answer = page.locator('.ma-answer').last();
+    await answer.getByRole('button', { name: 'Airport departure' }).waitFor();
+    return answer;
+  }
+  const question = 'It takes 60 minutes to get there. I need to be at the airport by 3pm. What time should I leave?';
+  const answer = await calculate(question);
+  assert.match(await answer.innerText(), /13:30[\s\S]*15:00[\s\S]*Travel 60 min[\s\S]*Buffer 30 min \(Calculator setting\)/);
+  const settings = () => page.evaluate(() => [state.departTarget, state.travelMinutes, state.extraMinutes]);
+  assert.deepEqual(await settings(), ['08:30', 75, 30]);
+  await answer.getByRole('button', { name: 'Airport departure' }).tap();
+  await page.waitForURL(url => url.hash.startsWith('#depart?'));
+  await page.reload();
+  const form = page.locator('.task-body form[data-form=depart]');
+  assert.deepEqual(await form.evaluate(el => Object.fromEntries(new FormData(el))), { target: '15:00', minutes: '60', buffer: '30' });
+  assert.equal(await page.locator('.task-body .number').innerText(), '13:30');
+  assert.deepEqual(await settings(), ['08:30', 75, 30]);
+  await form.locator('[name=buffer]').fill('10');
+  await form.locator('[type=submit]').tap();
+  await page.waitForURL(url => url.hash === '#depart');
+  await page.locator('.task-body .number').filter({ hasText: /^13:50$/ }).waitFor();
+  const savedBuffer = await calculate(question);
+  assert.match(await savedBuffer.innerText(), /13:50[\s\S]*Buffer 10 min \(Calculator setting\)/);
+  const noBuffer = await calculate('If it takes 60 minutes to get there, when should I leave to be at the airport by 3:15pm with a 0 minute buffer?');
+  assert.match(await noBuffer.innerText(), /14:15[\s\S]*15:15[\s\S]*Travel 60 min[\s\S]*Buffer 0 min/);
+  assert.doesNotMatch(await noBuffer.innerText(), /Calculator setting/);
+  assert.deepEqual(await settings(), ['15:00', 60, 10]);
+  const nextDay = await calculate('It takes 60 minutes to get there. When should I leave to be at the airport by 12:15am with no buffer?');
+  assert.match(await nextDay.innerText(), /Previous day 23:15[\s\S]*00:15[\s\S]*Buffer 0 min/);
+});
+
 test('공항철도 매표소 영업을 물으면 현장에서 확인할 질문을 보여줘요', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
