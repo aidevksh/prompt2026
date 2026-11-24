@@ -62,10 +62,30 @@ test("사용자 비 제보와 시연은 시간대별 예보로 표시하지 않�
   assert.equal(requests.length, 0);
 });
 
-test("박물관 기본 정보 수집과 자정 뒤 공지 조회는 각각의 한국 날짜로 표시한다", () => {
+function sourcesPage() {
   const page = vm.createContext({ pages: {}, screens: {}, document: { addEventListener() {} },
     state: { lang: "en" }, t: (ko, en) => en, esc: String });
   vm.runInContext(readFileSync(path.join(__dirname, "../docs/majung/scripts/planner-ui.js"), "utf8"), page);
+  return page;
+}
+
+test("저녁에 비가 와도 지금 예보의 확인 여부와 박물관 공지를 함께 보여준다", async () => {
+  const page = sourcesPage();
+  for (const [current, expected] of [
+    [null, "Weather unverified 13:00 KST · Rain forecast 19:00–20:00 KST"],
+    [0, "Dry forecast 13:00 KST · Rain forecast 19:00–20:00 KST"],
+    [1, "Rain forecast 13:00–14:00, 19:00–20:00 KST"],
+  ]) {
+    const { conditions } = browser(["2026-11-28T14:00", "2026-11-28T20:00"], [current, 2.5], "closed");
+    const html = page.plannerSources({ conditions: await conditions(now, "", "seoul"), input: { now } });
+    assert.ok(html.includes(expected), expected);
+    assert.equal(html.match(/Rain forecast/g).length, 1);
+    assert.match(html, /Same-day notices · Closed/);
+  }
+});
+
+test("박물관 기본 정보 수집과 자정 뒤 공지 조회는 각각의 한국 날짜로 표시한다", () => {
+  const page = sourcesPage();
   const venueEvidence = { base: { fetchedAt: "2026-11-24T14:03:43+00:00" },
     notices: { status: "no_match", checkedAt: "2026-11-24T15:35:07Z" } };
   const html = page.plannerSources({ conditions: { rainSource: "reported", venueEvidence }, input: { now } });
