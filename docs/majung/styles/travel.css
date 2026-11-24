@@ -1,0 +1,66 @@
+.ma-travel-highlight {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  padding: .9rem 1rem;
+  background: var(--wash);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.ma-travel-highlight small { display: block; margin-block-end: .2rem; }
+.ma-travel-clock {
+  display: block;
+  color: var(--teal);
+  font-size: clamp(1.4rem, 4.5vw, 2.4rem);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.ma-travel-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .5rem;
+  margin-block: .8rem;
+}
+.ma-travel-choices button {
+  display: grid;
+  justify-items: start;
+  gap: .2rem;
+  text-align: start;
+  min-block-size: 48px;
+  padding: .6rem;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--paper);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ma-travel-choices button[aria-pressed="true"] {
+  border-color: var(--teal);
+  color: var(--teal);
+  background: var(--wash);
+}
+.ma-travel-choices button strong { font-size: 1.1em; }
+.ma-travel-periods { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ma-travel-periods button { justify-items: center; text-align: center; }
+.ma-travel-links { gap: .4rem .7rem; margin-block: .7rem; }
+.ma-travel-links :is(a, button), .ma-travel-tips summary { min-block-size: 44px; }
+.ma-travel-links a { display: inline-flex; align-items: center; }
+.ma-travel-links a[hidden] { display: none; }
+.ma-travel-tips summary { align-content: center; cursor: pointer; }
+.ma-travel-rides {
+  display: grid;
+  gap: .55rem;
+  padding-inline-start: 1.25rem;
+  margin-block: .85rem;
+  overflow-wrap: anywhere;
+}
+.ma-travel-rides li > * { display: block; }
+.ma-travel-rides li { padding-inline-start: .15rem; }
+.ma-travel-source { color: var(--muted); font-size: .85em; }
+.ma-google-attribution { font: 400 .875rem Roboto, sans-serif; white-space: nowrap; }
+.ma-travel-route-detail { border: 1px solid var(--line); border-radius: 14px; padding: .65rem; }
+.ma-travel-forecast, .ma-travel-route-detail { overflow-wrap: anywhere; }
+.ma-travel-forecast > p { margin-block: .45rem; }
+.ma-travel-feedback { padding-inline-start: .75rem; border-inline-start: 3px solid var(--teal); }

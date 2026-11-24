@@ -119,7 +119,10 @@
 .ma-receipt-check small { display: block; }
 .ma-receipt-photo summary { min-block-size: 44px; align-content: center; cursor: pointer; }
 .ma-receipt-photo img { display: block; max-inline-size: 100%; max-block-size: 32rem; }
+.fields .ma-receipt-finish { display: flex; align-items: center; gap: .55rem; min-block-size: 44px; }
+.ma-receipt-finish input { inline-size: 1.15rem; block-size: 1.15rem; flex: none; }
 .ma-order-draft { margin-block: 1rem 0; overflow-wrap: anywhere; }
-.ma-order-quantity { display: grid; gap: .25rem; max-inline-size: 9rem; margin-block: .75rem; }
-.ma-order-quantity input { min-block-size: 44px; inline-size: 100%; }
+.ma-order-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .55rem; max-inline-size: 25rem; margin-block: .75rem; }
+.ma-order-fields label { display: grid; gap: .25rem; align-content: end; min-inline-size: 0; }
+.ma-order-fields input { min-block-size: 44px; inline-size: 100%; }
 .ma-order-draft li button { margin-inline-start: .45rem; }

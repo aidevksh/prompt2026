@@ -618,17 +618,17 @@ shell.addEventListener("click", (e) => {
   if (action === "ma-journey-route/hotel") {
     ui.mode = 0;
     ui.transitQuery = {
+      stop: "", stopVersion: "",
       from: t("인천국제공항", "Incheon International Airport"),
       to: state.trip.hotel,
+      date: "", time: "", buffer: 15,
     };
     route("transit");
   }
   if (action === "ma-journey-route/next") {
     const next = nextTripStop();
     if (!next) return;
-    ui.mode = 0;
-    ui.transitQuery = { from: "", to: nameOf(next) };
-    route("transit");
+    openStopTransit(next.id);
   }
 });
 document.addEventListener("input", (e) => {

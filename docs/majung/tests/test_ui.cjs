@@ -1,0 +1,177 @@
+const assert = require("node:assert/strict");
+const { webcrypto } = require("node:crypto");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { test } = require("node:test");
+const vm = require("node:vm");
+
+function loadApp() {
+  const saved = new Map();
+  const events = {};
+  const nodes = {};
+  const storage = { getItem: (key) => saved.get(key), setItem: (key, value) => saved.set(key, value) };
+  const context = vm.createContext({
+    assert, nodes, structuredClone, URL, URLSearchParams, AbortController, crypto: webcrypto,
+    setTimeout, clearTimeout, fetch() {}, FormData: class { constructor(form) { return new Map(Object.entries(form.values)); } },
+    location: { hash: "", protocol: "http:" },
+    localStorage: storage, sessionStorage: storage,
+    systemLanguage: () => "ko", languageCodes: ["ko", "en"], localePacks: {},
+    nativeName: (code) => code, dateLabel: (date) => date,
+    koreaClock: () => ({ date: "2026-12-10", time: "09:30" }),
+    community() {}, review() {},
+    window: { addEventListener() {}, scrollTo() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) },
+    document: {
+      getElementById: (id) => nodes[id] || (id === "chat-status" ? {} : null),
+      documentElement: { dataset: {} },
+      querySelector: (selector) => selector.startsWith("meta") ? {} : null,
+      addEventListener: (event, listener) => (events[event] ||= []).push(listener),
+    },
+  });
+  for (const filename of ["catalog", "views", "transit", "records", "routes", "conditions", "app", "vision", "menu"]) {
+    const source = readFileSync(join(__dirname, "..", "scripts", filename + ".js"), "utf8");
+    vm.runInContext(source, context, { filename: filename + ".js" });
+  }
+  const run = (source) => vm.runInContext(source, context);
+  run("render = () => {}; notify = () => {}; closeDialog = () => {};");
+  return { run, context, events };
+}
+
+test("menu-verified price and quantity carry into the current order", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    state.lastMenu = { original: "매운갈비찜 (3-4인)", price: 42000, quantity: 1, language: "ko" };
+    ui.menuOrder = true;
+    nodes["order-quantity"] = { valueAsNumber: 2, reportValidity: () => true };
+    nodes["order-price"] = { value: "41000", valueAsNumber: 41000, reportValidity: () => true };
+    recordOrderItem();
+    assert.equal(state.orderItems[0].quantity, 2);
+    assert.equal(state.orderItems[0].unitPrice, 41000);
+    assert.match(ui.customPhrase, /두 개 주세요/);
+    assert.match(koreanOrderSpeech(ui.customPhrase), /세 명에서 네 명이 먹는 양으로 두 개/);
+  `);
+});
+
+test("receipt may omit a serving-size suffix only when one order matches", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    state.orderItems = [{ id: "size-one", name: "매운갈비찜 (3–4인)", quantity: 2, unitPrice: 41000 }];
+    startReceiptReview({ merchant: "테스트 식당", total: 82000,
+      items: [{ name: "매운갈비찜", quantity: 2, unitPrice: 41000, amount: 82000 }] });
+    const draft = getReceiptDraft();
+    assert.equal(receiptComparison(draft).rows[0].status, "matches");
+    draft.receipt.orders.push({ id: "size-two", name: "매운갈비찜 (4인)", quantity: 1, unitPrice: 44000 });
+    assert.equal(receiptComparison(draft).unmatched.length, 1);
+    draft.receipt.items[0].orderId = "size-one";
+    assert.equal(receiptComparison(draft).rows[0].status, "matches");
+    draft.receipt.items[0].orderId = "";
+    draft.receipt.items[0].name = "매운갈비찜 (2인)";
+    assert.equal(receiptComparison(draft).unmatched.length, 1);
+  `);
+});
+
+test("saving a receipt cannot clear an order changed since the photo review began", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    state.orderItems = [{ id: "order", name: "비빔밥", quantity: 1, unitPrice: 11000 }];
+    startReceiptReview({ merchant: "테스트 식당", total: 11000 });
+    readRoute();
+    assert.match(expense(), /receipt-finish-order/);
+    state.orderItems[0].quantity = 2;
+    assert.doesNotMatch(expense(), /receipt-finish-order/);
+    const receiptForm = { dataset: { form: "expense" }, reportValidity: () => true, querySelector: () => ({}),
+      values: { name: "테스트 식당", cost: "11000", item: "", "receipt-finish-order": "yes" } };
+    submitForm(receiptForm);
+    assert.equal(state.expenses[0].cost, 11000);
+    assert.equal(state.orderItems[0].quantity, 2);
+  `);
+});
+
+test("weather follows the selected route and drops stale results after a stop changes", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    const stop = { id: "museum-demo", place: "museum", date: "2026-12-11", time: "15:00", name: "" };
+    state.itinerary = [stop];
+    route("transit", { stop: stop.id });
+    readRoute();
+    assert.equal(currentTransitQuery().time, "15:00");
+    Object.assign(transitLookup, { stop: stop.id, stopVersion: stopVersion(stop), mode: 0, checkedAt: Date.now(),
+      result: { routes: [{ departure: "2026-12-11T14:02+09:00", arrival: "2026-12-11T14:45+09:00",
+        origin: [37.55, 126.97], destination: [37.52, 126.98] }] } });
+    assert.equal(weatherTarget("departure").at, "2026-12-11T14:02");
+    assert.equal(weatherTarget("arrival").at, "2026-12-11T14:45");
+    transitLookup.checkedAt = Date.now() - 301000;
+    assert.equal(activeTransitRoute(), null);
+    transitLookup.checkedAt = Date.now();
+    stop.time = "16:00";
+    assert.equal(activeTransitRoute(), null);
+    assert.equal(weatherTarget("departure"), null);
+    assert.equal(weatherTarget("arrival").at, "2026-12-11T16:00");
+  `);
+});
+
+test("editing route inputs refreshes the map link and suppresses old route details", () => {
+  const { run, context, events } = loadApp();
+  const link = {};
+  const results = {};
+  const panel = { querySelector: (selector) => selector.includes("directions") ? link : results };
+  context.inputEvent = { target: { closest: () => ({
+    closest: () => panel, values: { from: "서울역", to: "국립중앙박물관", buffer: "15", date: "", time: "" },
+  }) }};
+  run('ui.page = "transit";');
+  // This is the first input handler registered by transit.js.
+  events.input[0](context.inputEvent);
+  assert.equal(new URL(link.href).searchParams.get("destination"), "국립중앙박물관");
+  assert.equal(results.hidden, true);
+});
+
+test("changing docent language reuses the displayable original and omits the image", async () => {
+  const { run, context } = loadApp();
+  const requests = [];
+  context.readGuide = (_url, options) => {
+    const body = JSON.parse(options.body);
+    requests.push(body);
+    return Promise.resolve({ ok: true, json: async () => ({
+      status: "partial", language: body.lang, explanation: "Test guide",
+      sourceLanguage: "ko", sourceText: "백자 달항아리", needsRetake: true,
+    }) });
+  };
+  await run(String.raw`
+    (async () => {
+      docentProvider = "ollama";
+      docentScan.photo = "blob:test";
+      photoJpeg = async () => "test-image";
+      fetch = readGuide;
+      state.docentLanguage = "en";
+      await readDocentPhoto();
+      state.docentLanguage = "ko";
+      await readDocentPhoto();
+    })()
+  `);
+  assert.equal(requests[0].image, "test-image");
+  assert.deepEqual(requests[1], {
+    sourceText: "백자 달항아리", needsRetake: true, lang: "ko", provider: "ollama",
+  });
+});
+
+test("photo encoding retains the requested resolution and retries when upload size is exceeded", async () => {
+  const { run, context } = loadApp();
+  const qualities = [];
+  const canvas = {
+    getContext: () => ({ fillRect() {}, drawImage() {} }),
+    toDataURL(_type, quality) {
+      qualities.push(quality);
+      const data = quality === 0.9 ? "A".repeat(5_400_000) : "ZmFrZQ==";
+      return "data:image/jpeg;base64," + data;
+    },
+  };
+  context.Image = class {
+    naturalWidth = 1200;
+    naturalHeight = 3600;
+    async decode() {}
+  };
+  context.document.createElement = () => canvas;
+  assert.equal(await run('photoJpeg("blob:receipt", 2048)'), "ZmFrZQ==");
+  assert.equal(canvas.height, 2048);
+  assert.equal(canvas.width, 683);
+  assert.deepEqual(qualities, [0.9, 0.75]);
+});

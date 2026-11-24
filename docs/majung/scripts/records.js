@@ -57,6 +57,7 @@ try {
 
 const receiptDraftId = (id = "") => id ? `expense:${id}` : "new";
 const getReceiptDraft = (id) => receiptDrafts[receiptDraftId(id)];
+const orderRevision = (rows) => rows.length ? JSON.stringify(rows.map(({ id, quantity, unitPrice }) => [id, quantity, unitPrice])) : "";
 
 function setReceiptDraft(draft, id) {
   const key = receiptDraftId(id);
@@ -85,6 +86,7 @@ function startReceiptReview(result = {}, photo = "") {
       items: result.items || [],
       adjustments: result.adjustments || [],
       orders: structuredClone(state.orderItems),
+      orderRevision: orderRevision(state.orderItems),
       needsReview: result.needsReview === true,
     },
   });
@@ -97,6 +99,9 @@ const receiptGroups = {
   orders: { name: ["주문 품목", "Ordered item"], fields: ["name", "quantity", "unitPrice"] },
 };
 const receiptKey = (name) => name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const baseReceiptName = (name) => name.normalize("NFKC").replace(
+  /(?:\s*\(\s*[1-9]\d?(?:\s*[-–—~∼]\s*[1-9]\d?)?\s*인(?:분|용)?\s*\)|\s+[1-9]\d?(?:\s*[-–—~∼]\s*[1-9]\d?)?\s*인(?:분|용)?)$/u, "",
+);
 const knownSum = (rows, key) => rows.every((row) => Number.isInteger(row[key]))
   ? rows.reduce((sum, row) => sum + row[key], 0) : null;
 const hasReceiptItem = (row) => row.name || [row.quantity, row.unitPrice, row.amount].some(Number.isInteger);
@@ -117,7 +122,8 @@ function readReceiptDraft(formElement) {
     });
   }
   return { ...ui.receipt, name: (fields.name || "").trim(),
-    cost: number(fields.cost) ?? "", item: fields.item || "", receipt };
+    cost: number(fields.cost) ?? "", item: fields.item || "",
+    finishOrder: fields["receipt-finish-order"] === "yes", receipt };
 }
 
 function reviewedExpense(formElement) {
@@ -125,6 +131,7 @@ function reviewedExpense(formElement) {
   receipt.items = receipt.items.filter(hasReceiptItem);
   receipt.adjustments = receipt.adjustments.filter((row) => row.name || Number.isInteger(row.amount));
   receipt.orders = receipt.orders.filter((row) => row.name);
+  delete receipt.orderRevision;
   receipt.needsReview = false;
   return { name, cost, item, receipt };
 }
@@ -137,7 +144,10 @@ function receiptComparison(draft) {
   for (const line of charges) {
     const key = receiptKey(line.name);
     const exact = key ? orders.filter((row) => receiptKey(row.name) === key) : [];
-    const id = matches.has(line.orderId) ? line.orderId : exact.length === 1 ? exact[0].id : "";
+    const shortened = key && !exact.length && key === receiptKey(baseReceiptName(line.name))
+      ? orders.filter((row) => receiptKey(baseReceiptName(row.name)) === key) : [];
+    const id = matches.has(line.orderId) ? line.orderId :
+      exact.length === 1 ? exact[0].id : shortened.length === 1 ? shortened[0].id : "";
     if (id) matches.get(id).push(line);
     else unmatched.push(line);
   }
@@ -214,7 +224,10 @@ function receiptReviewFields(draft) {
     <img src="${esc(receiptPreview)}" alt="${esc(t("촬영한 영수증", "Photographed receipt"))}"></details>` : "";
   return field("receipt-date", t("결제 날짜", "Purchase date"), "date", receipt.date) + photo +
     (receipt.needsReview ? note(t("읽기 어려운 부분이 있어요. 빠진 항목이나 금액을 확인해 주세요.", "Some details were unclear. Check for missing items or amounts.")) : "") +
-    groups;
+    groups +
+    (!ui.edit && receipt.orderRevision && receipt.orderRevision === orderRevision(state.orderItems)
+      ? `<label class="ma-receipt-finish"><input type="checkbox" name="receipt-finish-order" value="yes" ${draft.finishOrder ? "checked" : ""}>
+        <span>${esc(t("저장하고 이번 주문 마무리", "Save and finish this order"))}</span></label>` : "");
 }
 
 function updateReceiptRows(action, group, index) {

@@ -21,7 +21,12 @@ async function photoJpeg(source, maxEdge = 1280) {
   ctx.fillStyle = "white";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
+  const maxEncodedLength = Math.ceil(4_000_000 / 3) * 4;
+  for (const quality of [0.9, 0.75, 0.6]) {
+    const encoded = canvas.toDataURL("image/jpeg", quality).split(",")[1];
+    if (encoded && encoded.length <= maxEncodedLength) return encoded;
+  }
+  throw new Error("Image exceeds upload size");
 }
 
 function announcePhoto(message) {
@@ -106,7 +111,7 @@ async function readReceiptPhoto() {
   const timeout = setTimeout(() => request.abort(), 90000);
   let failure = "image";
   try {
-    const image = await photoJpeg(receiptScan.photo);
+    const image = await photoJpeg(receiptScan.photo, 2048);
     failure = "model";
     const response = await fetch("/api/receipt", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -155,7 +160,7 @@ document.addEventListener("change", (event) => {
   readReceiptPhoto();
 });
 
-const docentScan = { photo: "", pending: null, result: null, error: "", utterance: null };
+const docentScan = { photo: "", pending: null, source: null, result: null, error: "", utterance: null };
 const docentLanguage = () => languageCodes.includes(state.docentLanguage) ? state.docentLanguage : state.lang;
 
 function docentText(ko, en) {
@@ -173,12 +178,14 @@ function clearDocentPhoto() {
   stopPhotoRequest(docentScan);
   if (docentScan.photo) URL.revokeObjectURL(docentScan.photo);
   stopDocentAudio();
-  Object.assign(docentScan, { photo: "", pending: null, result: null, error: "" });
+  Object.assign(docentScan, { photo: "", pending: null, source: null, result: null, error: "" });
 }
 
 function docentFeedback() {
   const status = docentScan.result?.status;
-  if (docentScan.pending) return docentText("설명판을 읽고 있어요.", "Reading the exhibit label…");
+  if (docentScan.pending) return docentScan.source
+    ? docentText("읽어 둔 원문으로 해설을 만들고 있어요.", "Preparing a guide from the saved excerpt…")
+    : docentText("설명판을 읽고 있어요.", "Reading the exhibit label…");
   if (docentScan.error === "image") return docentText("사진을 열 수 없어요. 다시 촬영하거나 다른 사진을 골라주세요.", "This photo could not be opened. Retake it or choose another photo.");
   if (docentScan.error === "provider") return docentText("분석 서비스가 바뀌었어요. 새로고침한 뒤 사진을 다시 골라주세요.", "The analysis service changed. Reload the page and select the photo again.");
   if (docentScan.error === "cancelled") return docentText("설명판 분석을 취소했어요.", "Exhibit label analysis cancelled.");
@@ -205,7 +212,7 @@ function docentScreen() {
       : `<p>${esc(docentText("도슨트 분석이 가능한 마중 서버에서 이 화면을 열어주세요.", "Open this screen on a Majung server with exhibit analysis enabled."))}</p>`}
     ${photoFeedback("docent", docentText, feedback, { pending: docentScan.pending,
       retry: ["model", "cancelled"].includes(docentScan.error) || result?.status === "translation_unavailable" })}
-    ${result?.explanation ? `<section class="ma-docent-result" aria-labelledby="docent-result-title" lang="${result.language}">
+    ${result?.explanation ? `<section class="ma-docent-result" aria-labelledby="docent-result-title" lang="${esc(result.language)}">
       <h3 id="docent-result-title" dir="auto">${esc(result.title || docentText("쉬운 해설", "Easy guide"))}</h3>
       <p class="ma-docent-explanation" dir="auto">${esc(result.explanation)}</p>
       <div class="actions ma-menu-actions">
@@ -234,19 +241,22 @@ async function readDocentPhoto() {
   const request = new AbortController();
   const language = docentLanguage();
   const provider = docentProvider;
+  const source = docentScan.source;
   stopDocentAudio();
-  Object.assign(docentScan, { pending: request, result: null, error: "" });
+  Object.assign(docentScan, { pending: request, result: source, error: "" });
   redrawDocent();
   announcePhoto(docentFeedback());
-  const timeout = setTimeout(() => request.abort(), 175000);
+  const timeout = setTimeout(() => request.abort(), source ? 115000 : 175000);
   let failure = "image";
   try {
-    const image = await photoJpeg(docentScan.photo, provider === "claude" ? 2048 : 1280);
+    const payload = source
+      ? { sourceText: source.sourceText, needsRetake: source.needsRetake }
+      : { image: await photoJpeg(docentScan.photo, 2048) };
     failure = "model";
     const response = await fetch("/api/docent", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image, lang: language, provider }),
+      body: JSON.stringify({ ...payload, lang: language, provider }),
       signal: request.signal,
     });
     if (!response.ok) {
@@ -255,6 +265,10 @@ async function readDocentPhoto() {
     }
     const result = await response.json();
     if (docentScan.pending === request) {
+      if (typeof result.sourceText === "string" && result.sourceText) {
+        docentScan.source = { sourceText: result.sourceText, sourceLanguage: result.sourceLanguage,
+          needsRetake: result.needsRetake === true };
+      }
       docentScan.result = result.language === language || !result.explanation
         ? result : { ...result, explanation: "", status: "translation_unavailable" };
     }

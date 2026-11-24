@@ -281,36 +281,22 @@ function voiceSummary(row) {
       ]
         .filter(Boolean)
         .join(" ");
+    case "nextJourney": {
+      const stop = getItem(state.itinerary, row.stopId);
+      return stop ? [dateLabel(stop.date), stop.time, nameOf(stop),
+        t("경로와 도착 시간대 날씨를 카드에서 확인하세요.", "Use the card to check directions and the weather around arrival.")].join(". ")
+        : t("내 일정에서 다음 일정을 확인하세요.", "Open your itinerary to check the next stop.");
+    }
     case "budget":
       return (
         t("지출 후 남은 예산은 ", "Budget left after spending is ") +
         money(row.limit - row.spent)
       );
     case "weather": {
-      if (!forecast)
-        return (
-          weatherState ||
-          t(
-            "현재 서울 예보를 확인하지 못했어요.",
-            "I could not check the latest forecast for Seoul.",
-          )
-        );
-      const rain = forecast.rows?.find(
-        ([model, , amount]) =>
-          model === "Open-Meteo" && Number.isFinite(amount),
-      )?.[2];
-      return [
-        t("서울 예보는 ", "The forecast in Seoul is ") +
-          forecast.temp +
-          t("도예요.", " degrees Celsius."),
-        rain === undefined
-          ? ""
-          : t("시간당 예상 강수량은 ", "Estimated hourly precipitation is ") +
-            rain +
-            t("밀리미터예요.", " millimeters."),
-      ]
-        .filter(Boolean)
-        .join(" ");
+      const sample = row.weatherSample || cachedWeather(chatWeatherTarget());
+      if (sample?.status !== "ok")
+        return t("현재 서울 예보를 확인하지 못했어요.", "I could not check the latest forecast for Seoul.");
+      return t("서울 도심 예보예요. ", "Central Seoul forecast. ") + weatherSummary(sample);
     }
     case "places":
     case "saved":

@@ -11,14 +11,13 @@ from datetime import date
 from html import unescape
 from http.cookies import SimpleCookie
 from ipaddress import IPv4Address, IPv4Network
-from time import monotonic
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import URLError
 from urllib.parse import urlsplit, parse_qs, urlencode
 from urllib.request import Request, urlopen
 
-from server import review_store
+from server import review_store, travel
 from server.codex_menu import codex_menu
 
 ROOT = Path(__file__).resolve().parent
@@ -36,14 +35,13 @@ if BIND == "127.0.0.1":
 FILES = {"/", "/index.html", "/assets/seoul.webp", "/assets/photos/credits.js"}
 FILES.update(f"/styles/{name}.css" for name in (
     "design", "atlas", "conversation", "command", "voice", "glass", "brand",
-    "theme", "mobile", "liquid", "menu",
+    "theme", "mobile", "liquid", "menu", "travel",
 ))
 FILES.update(f"/scripts/{name}.js" for name in (
     "app", "assistant", "catalog", "command", "community", "conditions",
     "context", "decisions", "dialogue", "discovery", "handsfree", "i18n",
-    "menu", "records", "routes", "studio", "views", "vision", "voice",
+    "menu", "records", "routes", "studio", "transit", "views", "vision", "voice",
 ))
-weather_cache = (0, None)
 VISION_MODEL = "qwen3-vl:4b-instruct"
 CLAUDE_VISION_MODEL = "claude-sonnet-5-5"
 VISION_LANGUAGES = {
@@ -393,21 +391,13 @@ def verified_guide(title, explanation, source, language, complete):
 
 
 def analyze_docent(image, language, api_key):
-    target = f"Write both title and explanation in {VISION_LANGUAGES[language]} ({language}). "
+    guide = None
     if api_key:
         model = os.getenv("MAJUNG_DOCENT_ANTHROPIC_MODEL") or CLAUDE_VISION_MODEL
-
-        def complete(instructions, data, schema, timeout):
-            return claude_vision(None, data, api_key, model, instructions, schema, timeout=timeout)
-
         reading = guide = claude_vision(image, {"language": language}, api_key, model,
-                                        target + DOCENT_INSTRUCTIONS, DOCENT_SCHEMA, timeout=50)
+                                        docent_target(language) + DOCENT_INSTRUCTIONS, DOCENT_SCHEMA, timeout=50)
     else:
         model = os.getenv("MAJUNG_VISION_MODEL") or VISION_MODEL
-
-        def complete(instructions, data, schema, timeout):
-            return completion(model, instructions, data, output_format=schema, timeout=timeout)
-
         content = {"task": "transcribe the label"}
         if os.name == "nt":
             try:
@@ -418,12 +408,30 @@ def analyze_docent(image, language, api_key):
                 content["ocrHint"] = hint
         reading = completion(model, DOCENT_READING_INSTRUCTIONS, content, image,
                              DOCENT_READING_SCHEMA, timeout=50)
-        guide = None
     source_text = reading["sourceText"].strip()[:1000]
     if not source_text:
         return {"status": "unreadable"}
+    return explain_docent(source_text, reading["needsRetake"] is True, language, api_key, guide)
+
+
+def docent_target(language):
+    return f"Write both title and explanation in {VISION_LANGUAGES[language]} ({language}). "
+
+
+def explain_docent(source_text, needs_retake, language, api_key, guide=None):
+    if api_key:
+        model = os.getenv("MAJUNG_DOCENT_ANTHROPIC_MODEL") or CLAUDE_VISION_MODEL
+    else:
+        model = os.getenv("MAJUNG_VISION_MODEL") or VISION_MODEL
+
+    def complete(instructions, data, schema, timeout):
+        if api_key:
+            return claude_vision(None, data, api_key, model, instructions, schema, timeout=timeout)
+        return completion(model, instructions, data, output_format=schema, timeout=timeout)
+
+    target = docent_target(language)
     source_language = "ko" if matches_guide_script(source_text, "ko") else ""
-    source = {"sourceText": source_text, "sourceLanguage": source_language}
+    source = {"sourceText": source_text, "sourceLanguage": source_language, "needsRetake": needs_retake}
     terminology = " In English, 달항아리 is a moon jar and 백자 달항아리 is a white porcelain moon jar." if language == "en" else ""
     for attempt in range(2):
         try:
@@ -435,7 +443,7 @@ def analyze_docent(image, language, api_key):
             explanation = guide["explanation"].strip()[:1200]
             title = guide["title"].strip()[:180]
             if verified_guide(title, explanation, source_text, language, complete):
-                return {**source, "status": "partial" if reading["needsRetake"] else "readable",
+                return {**source, "status": "partial" if needs_retake else "readable",
                         "title": title, "explanation": explanation, "language": language}
         except (URLError, TimeoutError, ValueError, KeyError, TypeError, AttributeError):
             pass
@@ -504,10 +512,10 @@ class App(SimpleHTTPRequestHandler):
         return self.headers.get("Host", "") in HOSTS
 
     def do_GET(self):
-        global weather_cache
         if not self.local_host():
             return self.reply(403, {})
-        path = urlsplit(self.path).path
+        url = urlsplit(self.path)
+        path = url.path
         if path == "/api/reviews":
             return self.reply(200, {"reviews":review_store.recent(self.review_token())})
         if path == "/api/status":
@@ -520,17 +528,18 @@ class App(SimpleHTTPRequestHandler):
                                     "menuProvider": provider,
                                     "docentProvider": "claude" if os.getenv("MAJUNG_DOCENT_ANTHROPIC_KEY") else "ollama",
                                     "receiptAvailable": True})
-        if path in {"/api/places", "/api/weather"}:
+        if path == "/api/weather":
+            args = parse_qs(url.query, keep_blank_values=True)
             try:
-                args = parse_qs(urlsplit(self.path).query)
-                if path == "/api/weather":
-                    if weather_cache[1] is None or monotonic() - weather_cache[0] > 600:
-                        feed = public_json("https://api.open-meteo.com/v1/forecast", {
-                            "latitude":37.57,"longitude":126.98,"timezone":"Asia/Seoul",
-                            "hourly":"temperature_2m,precipitation","models":"kma_seamless,ecmwf_ifs025,best_match",
-                            "forecast_days":2})
-                        weather_cache = (monotonic(), feed)
-                    return self.reply(200, weather_cache[1])
+                lat, lon = travel.coordinates(args.get("lat", [travel.SEOUL[0]])[0],
+                                              args.get("lon", [travel.SEOUL[1]])[0])
+                at = travel.korea_datetime(args["at"][0]) if "at" in args else None
+            except ValueError:
+                return self.reply(400, {"error": "invalid_weather_request"})
+            return self.reply(200, travel.weather_for(lat, lon, at))
+        if path == "/api/places":
+            try:
+                args = parse_qs(url.query)
                 lang, term = args.get("lang", ["en"])[0], args.get("q", [""])[0].strip()
                 if not re.fullmatch("[a-z]{2,3}", lang) or not 1 <= len(term) <= 120:
                     return self.reply(400, {})
@@ -544,28 +553,42 @@ class App(SimpleHTTPRequestHandler):
     def do_POST(self):
         if not self.local_host() or self.headers.get("Origin") != "http://" + self.headers["Host"]:
             return self.reply(403, {})
-        if self.path not in {"/api/intent", "/api/vision", "/api/reviews", "/api/menu", "/api/docent", "/api/receipt"}:
+        if self.path not in {"/api/intent", "/api/vision", "/api/reviews", "/api/menu", "/api/docent", "/api/receipt", "/api/transit"}:
             return self.reply(404, {})
         try:
             length = int(self.headers.get("Content-Length", 0))
             if length < 1 or length > (6_000_000 if self.path in {"/api/vision", "/api/menu", "/api/docent", "/api/receipt"} else 180_000):
                 return self.reply(413, {})
             data = json.loads(self.rfile.read(length))
+            if self.path == "/api/transit":
+                lang = data.get("lang") if isinstance(data, dict) else None
+                if not isinstance(lang, str) or lang not in VISION_LANGUAGES:
+                    return self.reply(400, {"error": "invalid_route_request"})
+                try:
+                    return self.reply(200, travel.transit_for(data, lang))
+                except ValueError:
+                    return self.reply(400, {"error": "invalid_route_request"})
             if self.path in {"/api/menu", "/api/docent", "/api/receipt"}:
                 is_menu = self.path == "/api/menu"
                 is_docent = self.path == "/api/docent"
                 input_error = {"error": {"/api/menu": "invalid_menu_input", "/api/docent": "invalid_exhibit_photo",
                                          "/api/receipt": "invalid_receipt_photo"}[self.path]}
-                image = data.get("image") if isinstance(data, dict) else None
-                language = data.get("lang") if isinstance(data, dict) else None
-                if not isinstance(image, str):
+                if not isinstance(data, dict):
                     return self.reply(400, input_error)
+                image, language = data.get("image"), data.get("lang")
                 if (is_menu or is_docent) and (not isinstance(language, str) or language not in VISION_LANGUAGES):
                     return self.reply(400, input_error)
                 docent_key = os.getenv("MAJUNG_DOCENT_ANTHROPIC_KEY") if is_docent else None
                 provider = menu_provider()[0] if is_menu else ("claude" if docent_key else "ollama")
                 if provider != "ollama" and data.get("provider") != provider:
                     return self.reply(409, {"error": "menu_provider_changed" if is_menu else "docent_provider_changed"})
+                if is_docent and "sourceText" in data:
+                    source, needs_retake = data["sourceText"], data.get("needsRetake", False)
+                    if "image" in data or not isinstance(source, str) or len(source) > 1000 or not source.strip() or type(needs_retake) is not bool:
+                        return self.reply(400, input_error)
+                    return self.reply(200, explain_docent(source.strip(), needs_retake, language, docent_key))
+                if not isinstance(image, str):
+                    return self.reply(400, input_error)
                 try:
                     raw = base64.b64decode(image, validate=True)
                 except ValueError:

@@ -502,6 +502,12 @@ function handsFreeReply(q, ctx) {
   if (card) return card;
   const airport = spokenAirport(q);
   if (airport) return airport;
+  if (/다음\s*(일정|예약)|\bnext\s+(stop|booking|appointment)\b/i.test(q) &&
+      /가는\s*길|어떻게\s*가|언제\s*출발|이동|교통|날씨|비가?\s*오|directions|weather|leave|route|rain/i.test(q) &&
+      !/바꿔|옮겨|수정|변경|삭제|취소|\b(?:change|move|delete|cancel|reschedule)\b/i.test(q)) {
+    const stop = travelNextStop();
+    if (stop) return { kind: "nextJourney", stopId: stop.id };
+  }
   const tripRoutes = spokenTransit(q);
   if (tripRoutes) return tripRoutes;
   const setting = spokenSettings(q);

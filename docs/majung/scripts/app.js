@@ -52,6 +52,7 @@ const ui = {
   customPhrase: "",
   menuText: state.lastMenu?.original || "",
   menuTranslation: state.lastMenu?.translation || "",
+  menuPrice: state.lastMenu?.price ?? "",
 };
 let messageTimer,
   confirmTask,
@@ -109,6 +110,11 @@ function readRoute() {
   const [raw, query] = location.hash.slice(1).split("?"),
     params = new URLSearchParams(query);
   ui.page = Object.hasOwn(pages, raw) ? raw : "home";
+  ui.travelStopId = ["transit", "weather", "access"].includes(ui.page) &&
+    getItem(state.itinerary, params.get("stop")) ? params.get("stop") : "";
+  ui.weatherPeriod = Object.hasOwn(weatherPeriods, params.get("period"))
+    ? params.get("period") : ui.travelStopId ? "arrival" : "now";
+  if (ui.page !== "transit" || transitLookup.stop !== ui.travelStopId) cancelTransitLookup();
   ui.menuOrder = ui.page === "showcard" && params.get("from") === "menu" && params.get("order") === "1";
   ui.menuTranslationLang = "";
   ui.edit = params.get("id") || "";
@@ -134,6 +140,7 @@ function readRoute() {
     if (menu?.original && (order || menu.kind === "menu")) {
       ui.menuText = menu.original;
       ui.menuTranslation = menu.translation || "";
+      ui.menuPrice = menu.price ?? "";
       ui.menuTranslationLang = languageCodes.includes(menu.language) ? menu.language : "";
       ui.customPhrase = order ? menuOrderPhrase(menu) : menu.original;
     }
@@ -148,7 +155,7 @@ function readRoute() {
     shell.querySelector('form[data-form="trip"] [name="hotel"]')?.focus();
   if (ui.page === "community" && location.protocol !== "file:")
     refreshReviews();
-  if (ui.page === "weather" && !forecast && !weatherPending) refreshWeather();
+  if (ui.page === "weather") refreshWeather(weatherTarget());
   window.scrollTo(0, 0);
 }
 function closeDialog(focus = true) {
@@ -281,6 +288,7 @@ function dispatch(id, onComplete) {
   if (action === "samplemenu") {
     ui.menuText = "비빔밥";
     ui.menuTranslation = t("비빔밥", "Mixed rice bowl");
+    ui.menuPrice = "";
     render();
     const original = shell.querySelector('form[data-form="menu"] [name="original"]');
     if (original) {
@@ -420,7 +428,39 @@ function dispatch(id, onComplete) {
     return;
   }
   if (action === "refreshweather") {
-    refreshWeather();
+    refreshWeather(ui.page === "weather" ? weatherTarget() : chatWeatherTarget(), true);
+    return;
+  }
+  if (action === "weatherperiod" && Object.hasOwn(weatherPeriods, key)) {
+    route("weather", { ...(ui.travelStopId ? { stop: ui.travelStopId } : {}), period: key });
+    return;
+  }
+  if (action === "journeystop") {
+    openStopTransit(key);
+    return;
+  }
+  if (["travel-weather", "travel-access", "travel-transit"].includes(action)) {
+    const stop = key || ui.travelStopId;
+    const page = action.slice("travel-".length);
+    const params = stop ? { stop } : {};
+    if (page === "weather" && (stop || activeTransitRoute()?.arrival)) params.period = "arrival";
+    route(page, params);
+    return;
+  }
+  if (action === "transit-location") {
+    locateTransitOrigin();
+    return;
+  }
+  if (action === "transit-cancel" && transitLookup.request) {
+    cancelTransitLookup();
+    transitLookup.result = { status: "cancelled" };
+    render();
+    document.querySelector('form[data-form="transit"] button[type="submit"]')?.focus();
+    return;
+  }
+  if (action === "transit-option" && transitLookup.result?.routes?.[Number(key)]) {
+    transitLookup.selected = Number(key);
+    render();
     return;
   }
   if (action === "selectdate") {
@@ -476,7 +516,10 @@ function dispatch(id, onComplete) {
     return;
   }
   if (action === "mode") {
-    ui.mode = Number(key);
+    const mode = Number(key);
+    if (!Number.isInteger(mode) || mode < 0 || mode >= transport.length) return;
+    cancelTransitLookup();
+    ui.mode = mode;
     render();
     return;
   }
@@ -630,8 +673,7 @@ function submitForm(f) {
     return;
   }
   if (kind === "transit") {
-    ui.transitQuery = { from: d.from.trim(), to: d.to.trim() };
-    render();
+    submitTransit(d);
     return;
   }
   if (kind === "visitdate") {
@@ -745,12 +787,16 @@ function submitForm(f) {
     const save = () => {
       if (detailed) {
         const previous = state.expenses;
+        const previousOrder = state.orderItems;
         const old = getItem(previous, editId);
         state.expenses = old
           ? previous.map((row) => row === old ? { ...row, ...expense } : row)
           : [...previous, { id: newRecordId(), ...expense }];
+        if (!editId && d["receipt-finish-order"] === "yes" &&
+            ui.receipt.receipt.orderRevision === orderRevision(previousOrder)) state.orderItems = [];
         if (!persist()) {
           state.expenses = previous;
+          state.orderItems = previousOrder;
           return;
         }
         setReceiptDraft(null, editId);
@@ -790,10 +836,14 @@ function submitForm(f) {
     return;
   }
   if (kind === "menu") {
-    state.lastMenu = { original: d.original, translation: d.translation, language: menuLanguage(), quantity: 1 };
+    state.lastMenu = {
+      original: d.original, translation: d.translation, language: menuLanguage(),
+      quantity: 1, price: d.price ? Number(d.price) : null,
+    };
     persist();
     ui.menuText = d.original;
     ui.menuTranslation = d.translation;
+    ui.menuPrice = state.lastMenu.price ?? "";
     route("showcard", { n: 1, order: 1, from: "menu" });
     return;
   }

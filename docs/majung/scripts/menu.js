@@ -35,7 +35,8 @@ function menuScanner() {
     <details class="ma-menu-input"><summary>${esc(text("직접 입력", "Enter manually"))}</summary>
       ${form("menu",
         field("original", text("메뉴 원문", "Original menu item"), "text", ui.menuText, 'required maxlength="160"') +
-        field("translation", text("내 언어로 기록", "In my language"), "text", ui.menuTranslation, 'maxlength="160"'),
+        field("translation", text("내 언어로 기록", "In my language"), "text", ui.menuTranslation, 'maxlength="160"') +
+        field("price", text("메뉴 단가 (원, 선택)", "Unit price (KRW, optional)"), "number", ui.menuPrice ?? "", 'min="0" max="99999999" step="1" inputmode="numeric"'),
         text("주문 카드 보기", "Show order card"))}
       ${!menuScan.photo && !ui.menuText ? button("samplemenu", text("예시 사용", "Try example"), "chip") : ""}
     </details>`,
@@ -183,9 +184,12 @@ function orderCardActions(text) {
 }
 
 function orderQuantityField(text) {
-  return `<label class="ma-order-quantity">${esc(text("주문 수량", "Order quantity"))}
+  return `<div class="ma-order-fields"><label>${esc(text("주문 수량", "Order quantity"))}
     <input id="order-quantity" type="number" inputmode="numeric" min="1" max="99" step="1"
-      value="${esc(state.lastMenu.quantity ?? 1)}" required></label>`;
+      value="${esc(state.lastMenu.quantity ?? 1)}" required></label>
+    <label>${esc(text("확인한 단가 (원, 선택)", "Confirmed unit price (KRW, optional)"))}
+      <input id="order-price" type="number" inputmode="numeric" min="0" max="99999999" step="1"
+        value="${esc(state.lastMenu.price ?? "")}"></label></div>`;
 }
 
 function updateOrderQuantity(report = false) {
@@ -204,13 +208,16 @@ function updateOrderQuantity(report = false) {
 function recordOrderItem() {
   const menu = state.lastMenu;
   if (!ui.menuOrder || !menu?.original || !updateOrderQuantity(true)) return;
+  const price = document.getElementById("order-price");
+  if (!price?.reportValidity()) return;
   const quantity = menu.quantity;
-  const unitPrice = Number.isInteger(menu.price) ? menu.price : null;
+  const unitPrice = price.value === "" ? null : price.valueAsNumber;
   const row = state.orderItems.find((item) => item.name === menu.original && item.unitPrice === unitPrice);
   if (row && row.quantity + quantity > 999) {
     notify(t("한 품목은 최대 999개까지 기록할 수 있어요.", "Record up to 999 of each item.", menu.language));
     return;
   }
+  menu.price = unitPrice;
   if (row) row.quantity += quantity;
   else state.orderItems.push({ id: newRecordId(), name: menu.original, label: menu.translation, quantity, unitPrice });
   persist();
@@ -227,6 +234,12 @@ document.addEventListener("input", (event) => {
 
 document.addEventListener("change", (event) => {
   const { id, value, files } = event.target;
+  if (id === "order-price" && ui.menuOrder && state.lastMenu && event.target.validity.valid) {
+    state.lastMenu.price = value === "" ? null : event.target.valueAsNumber;
+    ui.menuPrice = state.lastMenu.price ?? "";
+    persist();
+    return;
+  }
   if (id === "menu-language" && languageCodes.includes(value)) {
     state.menuLanguage = value;
     persist();

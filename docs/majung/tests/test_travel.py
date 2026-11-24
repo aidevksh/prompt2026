@@ -1,0 +1,170 @@
+import unittest
+from collections import OrderedDict
+from datetime import datetime
+from pathlib import Path
+from sys import path
+from unittest.mock import patch
+from urllib.error import URLError
+
+path.insert(0, str(Path(__file__).resolve().parents[1]))
+from server import travel
+
+
+SEOUL = (37.5665, 126.978)
+NOW = datetime(2026, 12, 10, 9, 30, tzinfo=travel.KST)
+SAMPLE = {"temperature": 7, "condition": "rain", "rainChance": 60, "rainMm": 1}
+
+
+def google_route():
+    return {
+        "duration": "2520s",
+        "travelAdvisory": {"transitFare": {"currencyCode": "KRW", "units": "1550"}},
+        "legs": [{
+            "startLocation": {"latLng": {"latitude": 37.55, "longitude": 126.97}},
+            "endLocation": {"latLng": {"latitude": 37.52, "longitude": 126.98}},
+            "steps": [
+                {"travelMode": "WALK", "staticDuration": "420s"},
+                {"travelMode": "TRANSIT", "staticDuration": "1740s", "transitDetails": {
+                    "transitLine": {"nameShort": "Line 4", "vehicle": {"type": "SUBWAY"}},
+                    "headsign": "Oido",
+                    "stopDetails": {
+                        "departureTime": "2026-12-11T05:00:00Z", "arrivalTime": "2026-12-11T05:29:00Z",
+                        "departureStop": {"name": "Seoul Station"}, "arrivalStop": {"name": "Ichon"},
+                    },
+                }},
+                {"travelMode": "WALK", "staticDuration": "360s"},
+            ],
+        }],
+    }
+
+
+class WeatherTests(unittest.TestCase):
+    def setUp(self):
+        cache = patch.object(travel, "weather_cache", OrderedDict())
+        cache.start()
+        self.addCleanup(cache.stop)
+
+    def test_grid_and_issue_rollover(self):
+        self.assertEqual(travel.kma_grid(*SEOUL), (60, 127))
+        early = NOW.replace(hour=2, minute=10)
+        self.assertEqual(travel.kma_base(early).isoformat(), "2026-12-09T23:00:00+09:00")
+        self.assertEqual(travel.kma_base(early.replace(minute=15)).hour, 2)
+
+    def test_kma_parses_rain_and_request_key_once(self):
+        def item(category, value):
+            return {"category": category, "fcstValue": value, "fcstDate": "20261210", "fcstTime": "0900"}
+        answer = {"response": {"header": {"resultCode": "00"}, "body": {"items": {"item": [
+            item("TMP", "7"), item("POP", "60"), item("PTY", "1"), item("PCP", "1.0mm"),
+        ]}}}}
+        with patch.object(travel, "request_json", return_value=answer) as request:
+            slots, issued = travel.kma_forecast(*SEOUL, NOW, "demo%2Bkey")
+        self.assertEqual(slots["2026-12-10T09:00"], SAMPLE)
+        self.assertEqual(issued, "2026-12-10T08:00+09:00")
+        self.assertEqual(request.call_args.kwargs["params"]["serviceKey"], "demo+key")
+
+    def test_kma_outage_uses_labeled_ecmwf_sample(self):
+        with patch.dict("os.environ", {"MAJUNG_KMA_SERVICE_KEY": "demo"}), \
+             patch.object(travel, "kma_forecast", side_effect=URLError("unavailable")), \
+             patch.object(travel, "ecmwf_forecast", return_value=({"2026-12-10T09:00": SAMPLE}, None)):
+            result = travel.weather_for(*SEOUL, None, NOW)
+        self.assertEqual(result["source"], "ecmwf")
+        self.assertEqual(result["status"], "ok")
+        self.assertFalse(result["stale"])
+
+    def test_kma_success_does_not_call_the_fallback(self):
+        with patch.dict("os.environ", {"MAJUNG_KMA_SERVICE_KEY": "demo"}), \
+             patch.object(travel, "kma_forecast", return_value=({"2026-12-10T09:00": SAMPLE}, "2026-12-10T08:00+09:00")), \
+             patch.object(travel, "ecmwf_forecast") as fallback:
+            result = travel.weather_for(*SEOUL, None, NOW)
+        fallback.assert_not_called()
+        self.assertEqual(result["source"], "kma")
+        self.assertEqual(result["issuedAt"], "2026-12-10T08:00+09:00")
+
+    def test_far_date_never_requests_provider(self):
+        far = NOW.replace(day=22)
+        with patch.object(travel, "request_json") as request:
+            result = travel.weather_for(*SEOUL, far, NOW)
+        request.assert_not_called()
+        self.assertEqual(result["status"], "outside_window")
+
+    def test_missing_weather_fields_stay_missing(self):
+        data = {"hourly": {"time": ["2026-12-10T09:00", "2026-12-10T10:00"],
+                           "temperature_2m": [0, None], "precipitation": [0, None]}}
+        with patch.object(travel, "request_json", return_value=data):
+            slots, _ = travel.ecmwf_forecast(*SEOUL)
+        self.assertEqual(len(slots), 1)
+        self.assertEqual(slots["2026-12-10T09:00"]["rainMm"], 0)
+        self.assertIsNone(slots["2026-12-10T09:00"]["rainChance"])
+
+    def test_provider_error_marks_cached_value_stale(self):
+        with patch.dict("os.environ", {"MAJUNG_KMA_SERVICE_KEY": ""}), \
+             patch.object(travel, "monotonic", return_value=0), \
+             patch.object(travel, "ecmwf_forecast", return_value=({"2026-12-10T09:00": SAMPLE}, None)):
+            self.assertEqual(travel.weather_for(*SEOUL, None, NOW)["status"], "ok")
+        with patch.dict("os.environ", {"MAJUNG_KMA_SERVICE_KEY": ""}), \
+             patch.object(travel, "monotonic", return_value=605), \
+             patch.object(travel, "ecmwf_forecast", side_effect=URLError("offline")):
+            self.assertTrue(travel.weather_for(*SEOUL, None, NOW)["stale"])
+
+
+class TransitTests(unittest.TestCase):
+    query = {"from": "Seoul Station", "to": "National Museum of Korea", "arrival": "2026-12-11T15:00", "buffer": 15}
+
+    def test_route_schedule_includes_walking(self):
+        result = travel.normalize_route(google_route(), "LESS_WALKING", None)
+        self.assertEqual(result["departure"], "2026-12-11T13:53+09:00")
+        self.assertEqual(result["arrival"], "2026-12-11T14:35+09:00")
+        self.assertEqual(result["walkMinutes"], 13)
+        self.assertEqual(result["transfers"], 0)
+        self.assertEqual(result["fareKrw"], 1550)
+
+    def test_transit_applies_buffer_and_removes_duplicate_routes(self):
+        with patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": "demo"}), \
+             patch.object(travel, "request_json", return_value={"routes": [google_route()]}) as request:
+            result = travel.transit_for(self.query, "en", NOW)
+        self.assertEqual(len(result["routes"]), 1)
+        for call in request.call_args_list:
+            self.assertEqual(call.kwargs["payload"]["arrivalTime"], "2026-12-11T05:45:00Z")
+        preferences = {call.kwargs["payload"]["transitPreferences"]["routingPreference"] for call in request.call_args_list}
+        self.assertEqual(preferences, {"LESS_WALKING", "FEWER_TRANSFERS"})
+
+    def test_google_key_or_route_can_be_missing(self):
+        with patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": ""}), \
+             patch.object(travel, "request_json") as request:
+            self.assertEqual(travel.transit_for(self.query, "ko", NOW)["status"], "unconfigured")
+            request.assert_not_called()
+        with patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": "demo"}), \
+             patch.object(travel, "request_json", return_value={}):
+            self.assertEqual(travel.transit_for(self.query, "ko", NOW)["status"], "no_route")
+
+    def test_one_failed_preference_keeps_the_other_result(self):
+        def partial(_url, *, payload, **_params):
+            if payload["transitPreferences"]["routingPreference"] == "FEWER_TRANSFERS":
+                raise URLError("unavailable")
+            return {"routes": [google_route()]}
+
+        with patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": "demo"}), \
+             patch.object(travel, "request_json", side_effect=partial):
+            result = travel.transit_for(self.query, "en", NOW)
+        self.assertTrue(result["partial"])
+        self.assertEqual(result["routes"][0]["preference"], "LESS_WALKING")
+
+    def test_fare_and_walk_duration_are_optional(self):
+        source = google_route()
+        del source["travelAdvisory"]
+        del source["legs"][0]["steps"][0]["staticDuration"]
+        target = travel.korea_datetime("2026-12-11T14:45")
+        result = travel.normalize_route(source, "LESS_WALKING", target)
+        self.assertIsNone(result["fareKrw"])
+        self.assertIsNone(result["walkMinutes"])
+        self.assertFalse(result["timed"])
+        self.assertEqual(result["departure"], "2026-12-11T14:03+09:00")
+
+    def test_reject_invalid_coordinates_and_arrival(self):
+        for fields in ({"from": "91,126"}, {"arrival": "2026-02-30T15:30"}, {"arrival": None}, {"buffer": True}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                travel.transit_for({**self.query, **fields}, "en", NOW)
+
+
+if __name__ == "__main__":
+    unittest.main()
