@@ -363,15 +363,24 @@ test('a saved trip keeps its return date and separate inbound and outbound airpo
   await page.locator('#planner-result a[href="#plan"]').tap();
   await page.reload();
 
+  const returnDayStops = page.locator('.timeline .stop').filter({
+    has: page.locator('small', { hasText: days[2] }),
+  });
+  const origin = await returnDayStops.last().locator('b').innerText();
   const panel = page.locator('#planner-journey');
+  async function checkReturnDates() {
+    await panel.getByText(/^귀국일.*2026-11-29$/).waitFor();
+    await panel.getByText(/^요청한 관광 기간.*2026-11-29.*2026-12-01$/).waitFor();
+  }
   const legs = page.getByRole('navigation', { name: '공항 이동 계획' });
   await legs.getByRole('link', { name: '귀국 · 공항으로' }).tap();
-  assert.match(await panel.locator('[aria-live]').innerText(), /2026-11-29/);
+  await checkReturnDates();
   await panel.locator('[data-choice=gmp]').tap();
   const adjust = panel.locator('details > summary');
   await adjust.tap();
   const lastStop = panel.locator('[data-journey=place][data-choice=stop]');
-  const origin = (await lastStop.innerText()).replace(/^마지막 일정 · /, '');
+  const label = await lastStop.innerText();
+  assert.ok(label.includes(days[2]) && label.includes(origin), label);
   await lastStop.tap();
 
   async function reopenLeg(name) {
@@ -388,5 +397,5 @@ test('a saved trip keeps its return date and separate inbound and outbound airpo
   const map = new URL(await panel.locator('a[href*="maps/dir"]').getAttribute('href'));
   assert.equal(map.searchParams.get('origin'), origin);
   assert.match(map.searchParams.get('destination'), /김포/);
-  assert.match(await panel.locator('[aria-live]').innerText(), /2026-11-29/);
+  await checkReturnDates();
 });
