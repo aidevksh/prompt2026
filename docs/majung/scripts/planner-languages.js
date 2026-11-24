@@ -289,7 +289,9 @@ function plannerLanguageCanonical(q) {
   const trip = plannerLanguageTrip(s);
   if (trip) return trip;
   // English transfer requests already reach the native handler with airport names intact.
-  const journey = /[\u3040-\u30ff\u3400-\u9fff]/.test(s) ? plannerLanguageJourney(s) : null;
+  // "ホテルは何時に出ればいい？" / "我几点从酒店出发？" asks for a leave time, not a transfer route.
+  const leaveTime = /何時に(?:ホテルを)?(?:出|出発)|いつ(?:ホテルを)?出(?:れ|発)|几点(?:[^，,。？?]{0,8})?(?:出发|出發|出门|出門|走|离开|離開)|什么时候(?:[^，,。？?]{0,8})?(?:出发|出發|走|离开|離開)|什麼時候(?:[^，,。？?]{0,8})?(?:出發|走|離開)/.test(s);
+  const journey = /[\u3040-\u30ff\u3400-\u9fff]/.test(s) && !leaveTime ? plannerLanguageJourney(s) : null;
   if (journey) return journey;
 
   if (/^(?:私|僕|俺)?(?:は)?\s*今日(?:は|って)?\s*(?:何(?:を)?\s*(?:しよう(?:かな)?|する|したらいい|すればいい|しようか)|どこ(?:に|へ)?\s*行こう(?:かな)?)(?:か|かな)?$/.test(s) ||
