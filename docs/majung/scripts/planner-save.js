@@ -141,7 +141,7 @@ function plannerSaveDraft(preview, ctx) {
 
       const previous = existing.find((row) => row.place === stop.id && replace.has(row.id) && !keptIds.has(row.id));
       const estimate = places[stop.id]?.[3];
-      const row = { ...previous, ...stop, id: previous?.id ?? crypto.randomUUID(), place: stop.id,
+      const row = { ...previous, ...stop, id: previous?.id ?? newRecordId(), place: stop.id,
         name: previous?.name ?? names[0], date: day.date, locked: false, source: "majung-planner",
         cost: Number.isFinite(estimate) ? estimate : null, costKnown: Number.isFinite(estimate) };
       row.plannerOriginal = plannerSavedFields(row);

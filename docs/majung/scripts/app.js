@@ -532,7 +532,7 @@ function submitForm(f) {
   const upsert = (collection, obj) => {
     const old = getItem(state[collection], editId);
     if (old) Object.assign(old, obj);
-    else state[collection].push({ id: crypto.randomUUID(), ...obj });
+    else state[collection].push({ id: newRecordId(), ...obj });
   };
   if (kind === "builder") {
     ui.buildDate = d.date;

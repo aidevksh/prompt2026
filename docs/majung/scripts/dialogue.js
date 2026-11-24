@@ -1,7 +1,7 @@
 "use strict";
 
 function turn(role, kind, data = {}) {
-  const row = { ...data, id: crypto.randomUUID(), role, kind };
+  const row = { ...data, id: newRecordId(), role, kind };
   turns().push(row);
   return row;
 }

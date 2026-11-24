@@ -174,7 +174,7 @@ function confirmCandidate(candidates, onComplete) {
     () => {
       for (const r of rows)
         state.itinerary.push({
-          id: crypto.randomUUID(),
+          id: newRecordId(),
           place: r.id,
           name: "",
           date: r.date,

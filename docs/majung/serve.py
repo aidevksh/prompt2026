@@ -6,6 +6,7 @@ import re
 import subprocess
 import tempfile
 import secrets
+from ipaddress import IPv4Address
 from html import unescape
 from http.cookies import SimpleCookie
 from time import monotonic
@@ -472,7 +473,19 @@ class App(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def local_host(self):
-        return self.headers.get("Host", "") in {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
+        address, port = self.server.server_address
+        host = self.headers.get("Host", "")
+        return host == f"{address}:{port}" or (address == "127.0.0.1" and host == f"localhost:{port}")
+
+    def static_path(self, path):
+        return path in FILES or re.fullmatch(r"/(?:locales/[a-z]{2,3}\.js|assets/photos/[a-z]+\.webp)", path)
+
+    def do_HEAD(self):
+        if not self.local_host():
+            return self.send_error(403)
+        if not self.static_path(urlsplit(self.path).path):
+            return self.send_error(404)
+        super().do_HEAD()
 
     def do_GET(self):
         global weather_cache
@@ -510,7 +523,7 @@ class App(SimpleHTTPRequestHandler):
                 return self.reply(200, place_results(lang, term))
             except (URLError, TimeoutError, ValueError, OSError):
                 return self.reply(503, {"error":"provider_unavailable"})
-        if path not in FILES and not re.fullmatch(r"/(?:locales/[a-z]{2,3}\.js|assets/photos/[a-z]+\.webp)", path):
+        if not self.static_path(path):
             return self.reply(404, {})
         super().do_GET()
 
@@ -639,6 +652,10 @@ class App(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    planner_sources.start_catalog()
-    print(f"Majung: http://127.0.0.1:{PORT}", flush=True)
-    ThreadingHTTPServer(("127.0.0.1", PORT), App).serve_forever()
+    address = IPv4Address(os.getenv("MAJUNG_BIND", "127.0.0.1"))
+    if address.is_unspecified:
+        raise SystemExit("Set MAJUNG_BIND to the Wi-Fi interface address.")
+    with ThreadingHTTPServer((str(address), PORT), App) as server:
+        planner_sources.start_catalog()
+        print(f"Majung: http://{address}:{server.server_port}", flush=True)
+        server.serve_forever()

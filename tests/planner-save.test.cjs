@@ -35,6 +35,15 @@ function day(date, id = "sema", time = "10:00", end = "11:00") {
   return { date, stops: [{ id, time, end }] };
 }
 
+test("Wi-Fi HTTP에서도 저장 항목마다 다른 ID를 만든다", () => {
+  const { browser } = tab();
+  const webCrypto = require("node:crypto").webcrypto;
+  browser.crypto = { getRandomValues: bytes => webCrypto.getRandomValues(bytes) };
+  const ids = Array.from({ length: 2 }, () => browser.newRecordId());
+  for (const id of ids) assert.match(id, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+  assert.notEqual(ids[0], ids[1]);
+});
+
 test("기본 장소명은 화면 언어를 따르고 저장 ID와 교체 자격을 유지한다", () => {
   const app = tab();
   const ctx = app.context();
