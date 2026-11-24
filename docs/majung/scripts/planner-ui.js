@@ -29,13 +29,16 @@ function plannerValidDate(date) {
     Number.isFinite(Date.parse(date)) && plannerDayOffset(date, 0) === date;
 }
 
-function plannerNamedCity(text) {
+function plannerNamedCity(text, exact = false) {
   const names = {
     seoul: /서울|명동|성수|홍대|seoul|myeong-?dong|seongsu|ソウル|首尔|首爾/i,
     busan: /부산|광안리|해운대|busan|gwangalli|haeundae|釜山|広安里|广安里/i,
-    jeju: /제주|서귀포|jeju|seogwipo|済州|济州|濟州/i,
+    jeju: /제주도?|서귀포|jeju|seogwipo|済州|济州|濟州/i,
   };
-  const matches = Object.keys(names).filter(city => names[city].test(text || ""));
+  const matches = Object.keys(names).filter(city => {
+    const match = (text || "").match(names[city]);
+    return match && (!exact || match[0] === text);
+  });
   return matches.length === 1 ? matches[0] : "";
 }
 
@@ -76,9 +79,13 @@ function plannerArrivalVisit(q) {
 function plannerChatRequest(q) {
   const named = plannerNamedCity(q);
   const last = turns().at(-1);
-  if (named && ui.page === "home" && last?.kind === "planner-city" &&
-      /^(?:지금\s*)?(?:서울|부산|제주(?:도)?|seoul|busan|jeju|ソウル|首尔|釜山|済州|济州)(?:이야|야|예요|이에요|에\s*있어(?:요)?)?[.!?。？！]*$/i.test(q.trim()))
-    return { ...last.params, city: named };
+  if (ui.page === "home" && last?.kind === "planner-city") {
+    const location = q.trim().replace(/[.!?。？！]+$/, "")
+      .replace(/^(?:지금\s*|(?:i['’]m|i am)\s+in\s+|今は\s*|我在\s*)/i, "")
+      .replace(/(?:이야|야|예요|이에요|입니다|에\s*있어(?:요)?|です)$/, "").trim();
+    const city = plannerNamedCity(location, true);
+    if (city) return { ...last.params, city };
+  }
   const rainyAfternoon = named && /오후|afternoon|午後|下午/i.test(q) &&
     /비\s*(?:가|와|오|내)|\brain(?:ing|y)?\b|雨/i.test(q) && !/내일|어제|tomorrow|明天|明日/i.test(q);
   const localCourse = named && /(?:당일|여행|관광|하루|오늘).{0,12}(?:코스|추천)|코스.{0,8}(?:짜|추천)|(?:에서|인데)\s*뭐\s*(?:할까|하지)|what (?:can|should) (?:i|we) do in/i.test(q);
@@ -97,8 +104,10 @@ function plannerChatRequest(q) {
 
 function plannerRequest(q) {
   const words = q.trim().replace(/[.!?。？！]+$/g, "");
-  const duration = words.match(/(?:plan|build|create)\s+(?:me\s+)?(?:a|my|our)\s+(\d{1,2})[ -]days?\b.*(?:trip|itinerary)/i);
-  if (duration && !/\b(?:from|starting|on the)\b/i.test(words) && Number(duration[1]) > 0) {
+  const duration = words.match(/(?:plan|build|create)\s+(?:me\s+)?(?:a|my|our)\s+(\d{1,2})[ -]days?\b.*(?:trip|itinerary)/i) ||
+    words.match(/(?:^|[^\d])(\d{1,2})\s*일\s*(?:간|동안|짜리)?\s*(?:(?:서울|부산|제주도?|한국)\s*)?(?:여행\s*)?(?:일정|계획|코스)(?:을|를)?\s*(?:짜|세워|만들|추천)/);
+  const hasStart = /\b(?:from|starting|on the)\b|부터|오늘|내일|모레|어제|요일|이번\s*주|다음\s*주|\d\s*월|\d{4}-\d{2}-\d{2}/i.test(words);
+  if (duration && !hasStart && Number(duration[1]) > 0) {
     const start = state.trip.arrival, basis = itineraryClock().date;
     if (plannerValidDate(start) && start >= basis)
       return { scope: "request", start, end: plannerDayOffset(start, Number(duration[1]) - 1), basis, fromArrival: "1" };
