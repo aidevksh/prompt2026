@@ -66,10 +66,12 @@ python3 docs/majung/serve.py
 
 ## 팀에서 같은 상황을 다시 검사해요
 
-브라우저 검사에는 Node.js, Playwright와 Chrome이 필요해요. 저장소 루트에서 아래 명령으로 일정을 짜는 규칙, 휴관 공지, 모델 응답, 실제 화면 조작을 함께 확인할 수 있어요. 브라우저 검사는 임시 시연 서버를 열고 별도 브라우저에 예시 여행을 만들어요.
+브라우저 검사는 임시 서버와 새 브라우저를 열어 예시 여행을 만들어요. 팀에서 확인한 환경은 macOS의 Chrome, Node.js 26, Python 3.12, Playwright 1.62.1이에요. 아래 명령은 저장소 루트에서 실행해요. Playwright는 임시 폴더에만 설치해요.
 
 ```sh
-MAJUNG_BROWSER=chrome node --test tests/*.test.cjs docs/majung/tests/*.test.mjs
+majung_test_tools="$(mktemp -d)"
+npm install --prefix "$majung_test_tools" --no-audit --no-fund --package-lock=false --ignore-scripts playwright@1.62.1
+NODE_PATH="$majung_test_tools/node_modules" MAJUNG_BROWSER=chrome node --test tests/*.test.cjs docs/majung/tests/*.test.mjs
 python3 -B -m unittest discover -s tests
 python3 -B -m unittest discover -s docs/majung/tests
 ```
