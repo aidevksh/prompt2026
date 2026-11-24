@@ -304,6 +304,20 @@ test("항공편이 세 시인지 묻기만 하면 저장한 귀국 시각을 유
   }
 });
 
+test("귀국길의 열차나 호텔 출발 시각을 항공편 시각으로 쓰지 않아요", () => {
+  for (const words of [
+    "明日、金浦空港から帰国します。空港鉄道は午前2時に出発します。",
+    "明天从酒店去金浦机场回国。我凌晨2点从酒店出发，航班时间还不知道。",
+    "明天从酒店去金浦机场回国。我的航班明天凌晨2点起飞吗？",
+  ]) {
+    const trip = { departure: "2026-12-02", departureTime: "19:50" };
+    const journey = transfer(trip);
+    journey.ask(words);
+    assert.equal(trip.datedJourneyChoices["2026-11-25"].seoul.departure.clock, undefined);
+    assert.equal(trip.departureTime, "19:50");
+  }
+});
+
 test("탑승권 시각을 말하면 호텔 출발 시각과 구분해 그날 귀국편에 써요", () => {
   const cases = [
     ["내일 숙소에서 20:05에 출발해 김포공항으로 가.", "귀국편은 ", "야.", " 또는 "],
