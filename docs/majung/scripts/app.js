@@ -693,7 +693,7 @@ function submitForm(f) {
       travelMinutes: Number(d.minutes),
       extraMinutes: Number(d.buffer),
     });
-    finish(null);
+    finish(ui.edit ? "depart" : null);
     return;
   }
 }

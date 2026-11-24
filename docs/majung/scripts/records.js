@@ -432,13 +432,16 @@ function review() {
         : ""),
   );
 }
-function airportDeparture() {
-  const [h, m] = state.departTarget.split(":").map(Number);
-  const n = h * 60 + m - state.travelMinutes - state.extraMinutes;
+function airportDeparture({ target, minutes, buffer }) {
+  const [h, m] = target.split(":").map(Number);
+  const n = h * 60 + m - minutes - buffer;
   return { time: asClock((n + 1440) % 1440), previousDay: n < 0 };
 }
 function depart() {
-  const departure = airportDeparture();
+  const reply = ui.page === "depart" && ui.edit && findTurn(ui.edit);
+  const values = (reply?.action === "go/depart" && reply.calculation) ||
+    { target: state.departTarget, minutes: state.travelMinutes, buffer: state.extraMinutes };
+  const departure = airportDeparture(values);
   return panel(
     t("출발 시각 계산", "Calculate departure"),
     '<strong class="number">' +
@@ -456,21 +459,21 @@ function depart() {
           "target",
           t("공항 도착 목표 (현지)", "Airport arrival target (local)"),
           "time",
-          state.departTarget,
+          values.target,
           "required",
         ) +
           field(
             "minutes",
             t("이동 시간 (분)", "Travel time (min)"),
             "number",
-            state.travelMinutes,
+            values.minutes,
             'min="1" max="900" required',
           ) +
           field(
             "buffer",
             t("짐 찾기·여유 (분)", "Luggage & buffer (min)"),
             "number",
-            state.extraMinutes,
+            values.buffer,
             'min="0" max="300" required',
           ),
         t("출발 시각 계산", "Calculate departure"),

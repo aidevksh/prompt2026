@@ -642,8 +642,15 @@ function matchPlace(q) {
   );
 }
 function requestedTime(q) {
-  const clock = q.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
-  if (clock) return clock[1].padStart(2, "0") + ":" + clock[2];
+  const clock = q.match(/\b([01]?\d|2[0-3]):([0-5]\d)(?:\s*(am|pm))?\b/i);
+  if (clock) {
+    let hour = Number(clock[1]);
+    if (clock[3]) {
+      if (hour < 1 || hour > 12) return "";
+      hour = hour % 12 + (clock[3].toLowerCase() === "pm" ? 12 : 0);
+    }
+    return asClock(hour * 60 + Number(clock[2]));
+  }
   const kr = q.match(
     /(오전|오후)?\s*(\d{1,2})\s*시(?:\s*(?:(\d{1,2})\s*분|(반)))?/,
   );
@@ -1149,7 +1156,7 @@ async function sendTravelRequest(q, starter, proposal) {
       reply = { kind: "planner-city", params, text: t("비가 오는 곳이 어느 도시예요? 고르면 그 도시의 실내 코스를 찾아볼게요.",
         "Which city are you in? Choose it to see an indoor route for the rain.") };
     }
-    if (!reply && !arrival && !params && /계산|calculate|(?:이동|travel).{0,30}(?:여유|buffer)/i.test(q))
+    if (!reply && !arrival && !params)
       reply = spokenAirport(q, true);
     if (!reply && !arrival && submitPlannerJourney(q)) return;
     if (!reply && !params) reply = plannerTransferQuestion(q);
@@ -1307,6 +1314,10 @@ function historyToHome() {
 }
 function runReply(row) {
   if (!row || row.done || row.cancelled) return;
+  if (row.action === "go/depart" && row.calculation) {
+    route("depart", { id: row.id });
+    return;
+  }
   if (row.action === "go/planner") {
     const index = turns().findIndex(turn => turn.id === row.id);
     const question = index > 0 ? turns().slice(0, index).reverse().find(turn => turn.role === "user")?.text : "";
