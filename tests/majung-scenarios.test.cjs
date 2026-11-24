@@ -205,14 +205,17 @@ test('Gwangalli rain on a phone shows Busan stops that fit the afternoon', async
 });
 
 test('step-free questions keep unverified walking directions out of the map', async t => {
-  const page = await openApp(t, { mobile: true });
+  const page = await openApp(t, { locale: 'en-US', mobile: true });
   await ask(page, '아내랑 해운대에서 바다를 보며 회를 먹고 싶어. 아내는 휠체어에서 식당 의자로 옮겨 앉기 어려워. 해운대역 엘리베이터에서 출발해서 식당 입구와 테이블까지 턱 없이 갈 수 있는 곳이 있을까? 예약 전에 가게에 직접 확인할 말도 알려줘.', true);
   const reply = page.locator('.ma-assistant-msg').last();
   await reply.waitFor();
-  assert.match(await reply.innerText(), /휠체어.*테이블.*나요\?/);
+  assert.match(await reply.innerText(), /step-free route/);
+  assert.match(await reply.locator('.ma-answer [lang=ko]').innerText(), /휠체어.*테이블.*나요\?/);
+  assert.match(await page.locator('#chat-status [lang=ko]').textContent(), /테이블/);
   await ask(page, '아이가 유모차에서 이제 막 잠들었어. 지금 동대문디자인플라자에 있고 광장시장에서 점심을 먹으려고 했는데, 지하철을 타는 게 편할까, 그냥 걷는 게 편할까? 계단에서 유모차를 들어야 하는 구간이 있는지랑 가는 길에 기저귀 갈 곳도 궁금해.', true);
   await page.locator('.ma-assistant-msg').nth(1).waitFor();
-  const answer = await reply.innerText();
+  await page.reload();
+  const answer = await reply.locator('.ma-answer [lang=ko]').innerText();
   assert.match(answer, /유모차.*들지 않고/);
   assert.match(answer, /기저귀 교환대/);
   assert.equal(await page.locator('a[href*="maps/dir"]').count(), 0);
