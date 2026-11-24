@@ -207,6 +207,31 @@ test('unknown airport and origin require explicit choices before showing a route
   assert.match(route.searchParams.get('destination'), /김포/);
 });
 
+test('the map opens with the edited hotel and returns to the same arrival plan', async t => {
+  const page = await openApp(t, { mobile: true, mobileViewport: { width: 360, height: 640 } });
+  await ask(page, '인천공항 도착 후 명동역 호텔까지 어떻게 가?', true);
+  const panel = page.locator('#planner-journey');
+  await panel.getByText('이동 계획 조정', { exact: true }).tap();
+  const hotel = '명동 테스트 호텔 A&B';
+  await panel.getByRole('textbox', { name: '숙소 이름·주소' }).fill(hotel);
+  await panel.getByRole('button', { name: '확인', exact: true }).tap();
+
+  const map = panel.getByRole('link', { name: '구글 지도에서 경로 확인' });
+  assert.equal(await panel.locator('details').getAttribute('open'), null);
+  assert.ok(await map.evaluate(link => link === document.activeElement));
+  const arrivalURL = page.url();
+  const [mapTab] = await Promise.all([page.waitForEvent('popup'), map.tap()]);
+  const route = new URL(mapTab.url());
+  assert.equal(route.origin, 'https://www.google.com');
+  assert.equal(route.searchParams.get('origin'), '인천국제공항');
+  assert.equal(route.searchParams.get('destination'), hotel);
+  await mapTab.close();
+  assert.equal(page.url(), arrivalURL);
+  await page.reload();
+  assert.equal(new URL(await map.getAttribute('href')).searchParams.get('destination'), hotel);
+  assert.ok((await panel.locator('h3').innerText()).endsWith(hotel));
+});
+
 test('reported palace closure with a hanbok deadline does not offer the closed palace', async t => {
   const page = await openApp(t);
   await ask(page, hanbok);
