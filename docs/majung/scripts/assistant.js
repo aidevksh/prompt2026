@@ -11,7 +11,7 @@ const aliases = {
   scan: "사진 영수증 메뉴 OCR receipt menu scan",
   transit: "이동 길찾기 택시 버스 지하철 기차 taxi subway train route",
   card: "티머니 티머니카드 tmoney t-money",
-  settings: "언어 접근성 language accessibility contrast",
+  settings: "언어 접근성 화면 모드 다크 라이트 language access accessibility appearance theme contrast dark light",
   weather: "날씨 기상 forecast weather",
   depart: "출국 공항 출발 departure airport",
   community: "커뮤니티 후기 reviews",

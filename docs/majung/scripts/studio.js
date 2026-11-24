@@ -7,6 +7,18 @@ const studio = {
   inspector: true,
   scrollPositions: new Map(),
 };
+function measureBarSpace() {
+  const workspace = shell.querySelector(".ma-window");
+  const main = workspace.querySelector(".ma-main");
+  const composer = workspace.querySelector(".ma-compose-wrap");
+  const frame = workspace.getBoundingClientRect();
+  const content = main.getBoundingClientRect();
+  const tabSpace = frame.bottom - content.bottom;
+  main.style.setProperty("--top-bar-space", `${content.top - frame.top}px`);
+  main.style.setProperty("--tab-bar-space", `${tabSpace}px`);
+  main.style.setProperty("--bottom-bar-space", `${tabSpace + composer.offsetHeight}px`);
+}
+const barObserver = new ResizeObserver(measureBarSpace);
 const turns = () => (state.conversation ??= []);
 const tripTitle = () => state.trip.name || t("서울 여행", "Seoul getaway");
 const dateLabel = (day, options = { month: "short", day: "numeric" }) =>
@@ -40,12 +52,15 @@ function glyphButton(action, label, glyph, cls = "") {
     "</button>"
   );
 }
-const orb = (cls = "") =>
-  '<span class="ma-orb ' +
-  cls +
-  '" aria-hidden="true">' +
-  icon("spark") +
-  "</span>";
+const orb = (size) =>
+  `<span class="ma-orb ma-hanok-badge ${size}" aria-hidden="true">
+    <svg class="ma-hanok-mark" viewBox="0 0 32 32" focusable="false">
+      <path fill="currentColor" d="M2 12.1c4 .2 7.7-2.5 10-6.6h8c2.3 4.1 6 6.8 10 6.6l-2 3.1H4zM8.6 16.9h14.8v9.3h-2.2V19H10.8v7.2H8.6z"/>
+      <path class="ma-hanok-tiles" d="M13.5 8.1a13 13 0 0 1-4.2 4.9m9.2-4.9a13 13 0 0 0 4.2 4.9M16 8.1V13" fill="none" stroke-width="1" stroke-linecap="round"/>
+      <path class="ma-hanok-doors" d="m12.3 20.25 2.9 1.35v4.6h-2.9zm7.4 0-2.9 1.35v4.6h2.9z"/>
+      <path d="M6.4 27.6h19.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    </svg>
+  </span>`;
 const wordmark =
   '<span class="ma-wordmark" dir="ltr"><b lang="ko">마중</b> <span lang="en">Majung</span></span>';
 const starterData = {
@@ -96,7 +111,6 @@ function prompts(keys = starterKeys()) {
   );
 }
 function intro() {
-  const [primary, ...secondary] = starterKeys();
   const headings = [
     ["서울 여행을 준비해 볼까요?", "Plan your Seoul escape"],
     ["서울에 오신 걸 환영해요", "Welcome to Seoul"],
@@ -116,25 +130,16 @@ function intro() {
     esc(pair(headings[state.stage])) +
     "</h1>" +
     button(
-      "chat/start/" + primary,
-      starterLabel(primary),
+      "ma-focus-ask",
+      t("마중에게 물어보기", "Ask Majung"),
       "ma-hero-action",
-      starterData[primary][0],
+      "chat",
     ) +
-    '</div></div><div class="ma-home-context ma-journey">' +
+    "</div></div>" +
+    travelContextPanel() +
+    '<div class="ma-home-context ma-journey">' +
     journeyContext() +
-    "</div>" +
-    '<div class="ma-home-actions"><section><h2>' +
-    esc(t("마중에게 물어보기", "Ask Majung")) +
-    "</h2>" +
-    prompts(secondary) +
-    "</section><section><h2>" +
-    esc(t("서울에서 이동하기", "Getting around")) +
-    '</h2><div class="ma-home-tools">' +
-    linkPage("transit", "ma-home-tool") +
-    linkPage("weather", "ma-home-tool") +
-    "</div></section></div>" +
-    "</section>"
+    "</div></section>"
   );
 }
 function phaseControl() {
@@ -144,11 +149,13 @@ function phaseControl() {
     '<i aria-hidden="true"></i></button>'
   );
 }
-function mapDirections(destination) {
-  const url =
-    "https://www.google.com/maps/dir/?" +
-    new URLSearchParams({ api: "1", destination, travelmode: "transit" });
-  return external("journey-directions", url, t("Google 지도", "Google Maps"));
+function journeyDirections(stop) {
+  return button(
+    "ma-journey-route/" + stop,
+    t("길찾기", "Find a route"),
+    "ma-journey-action",
+    "route",
+  );
 }
 function nextTripStop() {
   const now = koreaClock();
@@ -170,7 +177,7 @@ function journeyContext() {
     label = t("숙소", "Hotel");
     detail = state.trip.hotel || t("주소 미입력", "Address not entered");
     action = state.trip.hotel
-      ? mapDirections(state.trip.hotel)
+      ? journeyDirections("hotel")
       : button(
           "hotel",
           t("숙소 입력", "Add hotel"),
@@ -188,9 +195,8 @@ function journeyContext() {
         ].join(" · ")
       : pair(pages.plan);
     detail = upcoming ? upcoming.time + "  " + nameOf(upcoming) : tripDates();
-    const coords = upcoming && places[upcoming.place]?.[4];
-    action = coords
-      ? mapDirections(coords)
+    action = upcoming
+      ? journeyDirections("next")
       : linkPage("plan", "ma-journey-action");
   } else if (phase === 3) {
     label = t("숙소 출발 시각", "Leave your hotel at");
@@ -343,10 +349,18 @@ function inspectorContent() {
     "</small></div>"
   );
 }
-function composer() {
+function composer(showRecommendations) {
   const label = t("마중에게 메시지", "Message Majung");
   return (
     '<div class="ma-compose-wrap">' +
+    (showRecommendations
+      ? button(
+          "travel-context/open",
+          t("상황별 질문·한국어", "Suggested questions & Korean"),
+          "ma-recommendations-shortcut",
+          "spark",
+        )
+      : "") +
     '<form id="askForm" class="ma-composer">' +
     glyphButton("ma-attach", t("사진 첨부", "Photo"), "plus", "ma-plus") +
     '<textarea rows="1" maxlength="800" name="request" aria-label="' +
@@ -509,8 +523,14 @@ function drawWorkspace(focus, activeCommand) {
     glyphButton(
       "all",
       t("여행 도구", "Travel tools"),
-      "grid",
+      "menu",
       "ma-mobile-tools",
+    ) +
+    glyphButton(
+      "go/settings",
+      pair(pages.settings),
+      "sliders",
+      "ma-mobile-settings",
     ) +
     (tripPage
       ? ""
@@ -527,7 +547,7 @@ function drawWorkspace(focus, activeCommand) {
     '">' +
     content +
     "</div>" +
-    composer() +
+    composer(!chat || hasThread) +
     "</main>" +
     (showInspector
       ? '<aside class="ma-inspector" id="trip-inspector" aria-label="' +
@@ -539,14 +559,24 @@ function drawWorkspace(focus, activeCommand) {
         "</aside>"
       : "") +
     "</div>";
+  const input = shell.querySelector("[name=request]");
+  sizeComposer(input);
+  barObserver.disconnect();
+  for (const bar of shell.querySelectorAll(".ma-window, .ma-main, .ma-top, .ma-rail, .ma-compose-wrap")) {
+    barObserver.observe(bar);
+  }
+  measureBarSpace();
   const scroll = shell.querySelector(".ma-scroll");
   if (hasThread && (studio.follow || !studio.scrollPositions.has(routeKey))) {
     const answer = scroll.querySelector(".ma-assistant-msg:last-child");
+    const topSpace = Number.parseFloat(getComputedStyle(scroll).scrollPaddingBlockStart) || 0;
+    const bottomSpace = Number.parseFloat(getComputedStyle(scroll).scrollPaddingBlockEnd) || 0;
     scroll.scrollTop =
-      answer && answer.offsetHeight > scroll.clientHeight - 40
+      answer && answer.offsetHeight > scroll.clientHeight - topSpace - bottomSpace - 40
         ? scroll.scrollTop +
           answer.getBoundingClientRect().top -
           scroll.getBoundingClientRect().top -
+          topSpace -
           12
         : scroll.scrollHeight;
   } else scroll.scrollTop = studio.scrollPositions.get(routeKey) ?? 0;
@@ -558,8 +588,6 @@ function drawWorkspace(focus, activeCommand) {
     if (inspector) toggle.setAttribute("aria-controls", inspector.id);
   }
   studio.follow = false;
-  const input = shell.querySelector("[name=request]");
-  if (input) sizeComposer(input);
   if (focus) document.querySelector("#content").focus({ preventScroll: true });
   else if (inputFocus && input) {
     input.focus({ preventScroll: true });
@@ -576,6 +604,27 @@ function sizeComposer(input) {
 document.getElementById("skip").addEventListener("click", (e) => {
   e.preventDefault();
   document.getElementById("content")?.focus({ preventScroll: true });
+});
+shell.addEventListener("click", (e) => {
+  const action = e.target.closest("[data-action]")?.dataset.action;
+  if (action === "ma-focus-ask") {
+    shell.querySelector("#askForm textarea")?.focus();
+  }
+  if (action === "ma-journey-route/hotel") {
+    ui.mode = 0;
+    ui.transitQuery = {
+      from: t("인천국제공항", "Incheon International Airport"),
+      to: state.trip.hotel,
+    };
+    route("transit");
+  }
+  if (action === "ma-journey-route/next") {
+    const next = nextTripStop();
+    if (!next) return;
+    ui.mode = 0;
+    ui.transitQuery = { from: "", to: nameOf(next) };
+    route("transit");
+  }
 });
 document.addEventListener("input", (e) => {
   if (e.target.name === "request") {

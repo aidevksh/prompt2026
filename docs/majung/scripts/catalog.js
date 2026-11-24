@@ -64,7 +64,7 @@ const pages = {
   explore: ["장소 탐색", "Explore", "compass"],
   wallet: ["여행 지갑", "Trip wallet", "wallet"],
   community: ["여행 후기", "Reviews", "chat"],
-  settings: ["언어·접근성", "Language & access", "sliders"],
+  settings: ["설정", "Settings", "sliders"],
   trip: ["여행 준비", "Trip details", "case"],
   card: ["교통카드", "Transit card", "card"],
   transit: ["교통·길찾기", "Getting around", "train"],

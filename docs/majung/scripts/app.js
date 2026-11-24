@@ -9,6 +9,23 @@ function restore() {
   return structuredClone(initial);
 }
 let state = restore();
+if (!Object.hasOwn(themeModes, state.themeMode)) state.themeMode = "system";
+const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+const browserThemeColor = document.querySelector('meta[name="theme-color"]');
+function applyTheme() {
+  const theme =
+    state.themeMode === "system"
+      ? systemTheme.matches
+        ? "dark"
+        : "light"
+      : state.themeMode;
+  document.documentElement.dataset.theme = theme;
+  browserThemeColor.content = theme === "dark" ? "#252a2b" : "#eeefeb";
+}
+applyTheme();
+systemTheme.addEventListener("change", () => {
+  if (state.themeMode === "system") applyTheme();
+});
 state.lang =
   state.languageMode === "system"
     ? systemLanguage()
@@ -56,6 +73,7 @@ function persist() {
 }
 function render(focus = false) {
   const activeCommand = document.activeElement?.dataset.action;
+  if (!state.contextManualStage) state.stage = inferTravelStage();
   document.documentElement.lang = state.lang;
   document.documentElement.dir = ["ar", "he", "fa", "ur"].includes(state.lang)
     ? "rtl"
@@ -275,6 +293,7 @@ function dispatch(id, onComplete) {
     return;
   }
   if (action === "stage") {
+    state.contextManualStage = true;
     state.stage = Number(key);
     success("home", pair(stageNames[state.stage]));
     return;
@@ -677,6 +696,14 @@ document.addEventListener("submit", (e) => {
   }
 });
 document.addEventListener("change", (e) => {
+  if (
+    e.target.matches('input[name="theme-mode"]:checked') &&
+    Object.hasOwn(themeModes, e.target.value)
+  ) {
+    state.themeMode = e.target.value;
+    applyTheme();
+    persist();
+  }
   if (e.target.id === "photo" && e.target.files[0]) {
     if (ui.photo) URL.revokeObjectURL(ui.photo);
     ui.photo = URL.createObjectURL(e.target.files[0]);

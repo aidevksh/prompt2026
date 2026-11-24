@@ -311,6 +311,18 @@ function trip() {
           "required",
         ) +
         field(
+          "arrivalTime",
+          t("한국 도착 시각 (현지)", "Arrival time in Korea (local)"),
+          "time",
+          d.arrivalTime,
+        ) +
+        field(
+          "departureTime",
+          t("한국 출발 시각 (현지)", "Departure time from Korea (local)"),
+          "time",
+          d.departureTime,
+        ) +
+        field(
           "hotel",
           t("숙소 이름·주소", "Hotel name or address"),
           "text",
@@ -379,7 +391,9 @@ function transportView() {
             ),
           t("이 구간 선택", "Use this route"),
         ) +
-        (ui.transitQuery ? pill(journey.from + " → " + journey.to) : "") +
+        (ui.transitQuery && journey.from
+          ? pill(journey.from + " → " + journey.to)
+          : "") +
         note(
           state.stepfree
             ? t(
@@ -392,16 +406,16 @@ function transportView() {
               ),
         ) +
         '<div class="actions">' +
-        external("operator", a[7], t("운영사에서 확인", "Open operator")) +
-        directions +
-        linkPage("trip", "chip") +
-        linkPage("map", "chip") +
         linkPage("access", "chip") +
         button(
           "phrase/" + (ui.mode === 2 ? 2 : 3),
           t("현장 대화 카드", "Show Korean card"),
           "chip",
         ) +
+        linkPage("map", "chip") +
+        linkPage("trip", "chip") +
+        directions +
+        external("operator", a[7], t("운영사에서 확인", "Open operator")) +
         "</div>",
     )
   );

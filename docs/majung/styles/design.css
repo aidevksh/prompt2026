@@ -242,7 +242,7 @@ svg {
       #ffdfb966 44%,
       transparent 62%
     ),
-    url(seoul.webp);
+    url(../assets/seoul.webp);
   background-position:
     center,
     center 62%;
@@ -762,7 +762,7 @@ textarea {
       60% center;
     background-image:
       linear-gradient(90deg, #ffdfb9fa, #ffdfb9d9 42%, transparent 82%),
-      url(seoul.webp);
+      url(../assets/seoul.webp);
   }
   .hero > div {
     max-width: 76%;

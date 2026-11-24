@@ -8,7 +8,6 @@ import tempfile
 import secrets
 from html import unescape
 from http.cookies import SimpleCookie
-import review_store
 from time import monotonic
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -16,13 +15,21 @@ from urllib.error import URLError
 from urllib.parse import urlsplit, parse_qs, urlencode
 from urllib.request import Request, urlopen
 
+from server import review_store
+
 ROOT = Path(__file__).resolve().parent
 OLLAMA = "http://127.0.0.1:11434"
 PORT = int(os.environ.get("MAJUNG_PORT", "8765"))
-FILES = {"/", "/index.html", "/design.css", "/catalog.js", "/views.js", "/records.js",
-         "/app.js", "/assistant.js", "/routes.js", "/seoul.webp", "/vision.js",
-         "/community.js", "/discovery.js", "/conditions.js", "/i18n.js", "/atlas.css", "/conversation.css", "/studio.js", "/dialogue.js", "/command.js", "/command.css", "/photos/credits.js",
-         "/decisions.js", "/handsfree.js", "/voice.js", "/voice.css"}
+FILES = {"/", "/index.html", "/assets/seoul.webp", "/assets/photos/credits.js"}
+FILES.update(f"/styles/{name}.css" for name in (
+    "design", "atlas", "conversation", "command", "voice", "glass", "brand",
+    "theme", "mobile", "liquid",
+))
+FILES.update(f"/scripts/{name}.js" for name in (
+    "app", "assistant", "catalog", "command", "community", "conditions",
+    "context", "decisions", "dialogue", "discovery", "handsfree", "i18n",
+    "records", "routes", "studio", "views", "vision", "voice",
+))
 weather_cache = (0, None)
 
 
@@ -40,7 +47,7 @@ def windows_ocr(image, mode):
         path.write_bytes(raw)
         text = subprocess.run(
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-File",
-             str(ROOT / "read-photo.ps1"), "-ImagePath", str(path)],
+             str(ROOT / "server" / "read-photo.ps1"), "-ImagePath", str(path)],
             capture_output=True, check=True, timeout=18, encoding="utf-8",
             errors="replace").stdout.strip()
     amount = None
@@ -156,7 +163,7 @@ class App(SimpleHTTPRequestHandler):
                 return self.reply(200, place_results(lang, term))
             except (URLError, TimeoutError, ValueError, OSError):
                 return self.reply(503, {"error":"provider_unavailable"})
-        if path not in FILES and not re.fullmatch(r"/(?:locales/[a-z]{2,3}\.js|photos/[a-z]+\.webp)", path):
+        if path not in FILES and not re.fullmatch(r"/(?:locales/[a-z]{2,3}\.js|assets/photos/[a-z]+\.webp)", path):
             return self.reply(404, {})
         super().do_GET()
 

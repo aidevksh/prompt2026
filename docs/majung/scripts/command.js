@@ -335,16 +335,20 @@ function openTools() {
   const [feature, description] = featuredTools[state.stage] || featuredTools[2],
     groups = [
       [
-        t("길 위에서", "Getting around"),
-        ["transit", "map", "card", "access", "depart"],
+        t("출발 전과 도착", "Before you go & arrival"),
+        ["trip", "card", "transit", "builder"],
       ],
       [
-        t("계획이 바뀌면", "When plans change"),
-        ["weather", "rescue", "builder", "plan", "saved"],
+        t("여행 중", "During your stay"),
+        ["map", "access", "weather", "rescue", "plan", "saved"],
       ],
       [
-        t("현지에서 말하고 기록하기", "Speak and keep track"),
-        ["phrases", "wallet", "trip", "community", "journal"],
+        t("말하기와 결제", "Speaking & spending"),
+        ["phrases", "scan", "wallet"],
+      ],
+      [
+        t("출국과 귀국 후", "Departure & after the trip"),
+        ["depart", "journal", "community"],
       ],
     ];
 
@@ -362,6 +366,12 @@ function openTools() {
       "</small></span>" +
       icon("arrow") +
       "</button>" +
+      button(
+        "travel-context/open",
+        t("상황별 질문·한국어", "Suggested questions & Korean"),
+        "ma-recommendations-shortcut",
+        "spark",
+      ) +
       '<div class="ma-control-groups">' +
       groups
         .map(
@@ -389,7 +399,7 @@ document.addEventListener("click", (event) => {
   const modal = event.target;
   if (
     !modal.matches(
-      'dialog[data-kind="command"], dialog[data-kind="attachments"], dialog[data-kind="tools"]',
+      'dialog[data-kind="command"], dialog[data-kind="attachments"], dialog[data-kind="tools"], dialog[data-kind="travel-context"]',
     )
   )
     return;

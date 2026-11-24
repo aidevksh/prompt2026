@@ -246,7 +246,7 @@ function eventCard(id, detail = false) {
   const e = listings[id],
     title = pair(e.name),
     art = e.image
-      ? '<img src="photos/' + e.image + '.webp" alt="">'
+      ? '<img src="assets/photos/' + e.image + '.webp" alt="">'
       : '<span class="event-ticket">' +
         icon("ticket") +
         "<b>12 / 11</b></span>";
@@ -301,7 +301,7 @@ function discoveryCard(id) {
     record = places[id],
     photo = p ? id : id === "museum" ? "national" : null,
     selected = state.saved.includes(id);
-  const photoUrl = photo ? "photos/" + photo + ".webp" : ext?.photo;
+  const photoUrl = photo ? "assets/photos/" + photo + ".webp" : ext?.photo;
   const now = koreaClock(),
     day = hoursFor.bind(null, id),
     h = p ? day(ui.visitDay || now.date) : null;
@@ -589,7 +589,7 @@ function detailsPage() {
   return (
     '<div class="place-detail">' +
     (p
-      ? '<img class="detail-photo" src="photos/' + id + '.webp" alt="">'
+      ? '<img class="detail-photo" src="assets/photos/' + id + '.webp" alt="">'
       : live?.photo
         ? '<img class="detail-photo" referrerpolicy="no-referrer" src="' +
           esc(live.photo) +

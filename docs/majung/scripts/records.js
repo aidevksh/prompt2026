@@ -507,10 +507,29 @@ function journal() {
       "</div>",
   );
 }
+const themeModes = {
+  system: ["시스템", "System"],
+  light: ["라이트", "Light"],
+  dark: ["다크", "Dark"],
+};
+function appearanceOptions() {
+  return `
+    <fieldset class="ma-appearance">
+      <legend>${esc(t("화면 모드", "Appearance"))}</legend>
+      <div class="ma-appearance-options">
+        ${Object.entries(themeModes).map(([mode, label]) => `
+          <label>
+            <input type="radio" name="theme-mode" value="${mode}" ${state.themeMode === mode ? "checked" : ""}>
+            <span>${esc(pair(label))}</span>
+          </label>`).join("")}
+      </div>
+    </fieldset>`;
+}
 function settings() {
   return panel(
     t("나에게 맞는 화면", "Make it yours"),
-    languageField() +
+    appearanceOptions() +
+      languageField() +
       '<div class="line"><b>' +
       t("여행 비서", "Travel assistant") +
       "</b><span>" +

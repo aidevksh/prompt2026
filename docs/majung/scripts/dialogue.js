@@ -1108,13 +1108,14 @@ async function sendTravelRequest(q, starter, proposal) {
   try {
     const exactStarter =
       starter ||
+      contextPromptKey(q) ||
       Object.keys(starterData).find((key) => starterLabel(key) === q);
     const openSuggestion =
       pending?.kind === "action" &&
       /^(?:열어(?:\s*줘)?|보여(?:\s*줘)?|open it|show it)[.!?]*$/i.test(q) &&
       /^(?:go|place|scan)\//.test(pending.action);
     reply = exactStarter
-      ? starterReply(exactStarter)
+      ? contextReply(exactStarter) || starterReply(exactStarter)
       : openSuggestion
         ? {
             ...actionReply(

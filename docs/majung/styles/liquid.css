@@ -1,0 +1,145 @@
+:root {
+  --liquid-face: #f2f3ee4d;
+  --liquid-top-glint: #f9f8f427;
+  --liquid-bottom-glint: #e9efe61b;
+  --liquid-rim: #f5f6f050;
+  --liquid-rim-light: #fcfcf868;
+  --liquid-rim-shade: #576e6017;
+  --liquid-depth: #293c301d;
+  --liquid-control: #f4f5f020;
+  --liquid-raised: #e7ebe45e;
+  --liquid-reading-face: #f3f4ef99;
+  --liquid-tone: brightness(1.12);
+  --liquid-label-shadow: 0 0 5px #f6f7f2ee, 0 0 9px #f6f7f2b3;
+  --liquid-icon-shadow: drop-shadow(0 0 3px #f6f7f2c9);
+  --liquid-filter: saturate(92%) blur(7px) var(--liquid-tone);
+  --liquid-controls-filter: var(--liquid-filter);
+  --liquid-fill:
+    radial-gradient(ellipse at 12% 0%, var(--liquid-top-glint), transparent 67%),
+    radial-gradient(ellipse at 87% 104%, var(--liquid-bottom-glint), transparent 61%),
+    var(--liquid-face);
+  --liquid-shadow:
+    0 6px 20px var(--liquid-depth),
+    inset 0 1px 2px var(--liquid-rim-light),
+    inset 0 -2px 5px var(--liquid-rim-shade),
+    inset 1px 0 2px var(--liquid-rim-light);
+}
+
+:root[data-theme="dark"] {
+  --liquid-face: #292f2d5c;
+  --liquid-top-glint: #a9bbb312;
+  --liquid-bottom-glint: #879b920c;
+  --liquid-rim: #a8b8b223;
+  --liquid-rim-light: #b2c5bb38;
+  --liquid-rim-shade: #81958a17;
+  --liquid-depth: #0c141135;
+  --liquid-control: #3a464025;
+  --liquid-raised: #3e494264;
+  --liquid-reading-face: #292f2da3;
+  --liquid-tone: brightness(0.65);
+  --liquid-label-shadow: 0 0 5px #171d19ee, 0 0 9px #171d19b3;
+  --liquid-icon-shadow: drop-shadow(0 0 3px #171d19db);
+}
+
+:root:not(.contrast) :is(.ma-top, .ma-composer, .ma-hero-action, .modal) {
+  background: var(--liquid-fill);
+  border-color: var(--liquid-rim);
+  box-shadow: var(--liquid-shadow);
+  -webkit-backdrop-filter: var(--liquid-filter);
+  backdrop-filter: var(--liquid-controls-filter);
+}
+
+:root:not(.contrast) :is(.ma-search, .ma-trip-toggle, .ma-mobile-tools, .ma-mobile-settings, .ma-nav-item[aria-current], .ma-plus) {
+  background:
+    radial-gradient(ellipse at 22% 0%, var(--liquid-top-glint), transparent 79%),
+    var(--liquid-control);
+  border: 1px solid var(--liquid-rim);
+  box-shadow: inset 0 1px 1px var(--liquid-rim-light), inset 0 -1px 2px var(--liquid-rim-shade);
+}
+
+:root:not(.contrast) :is(.ma-nav-item[aria-current], .ma-trip-toggle[aria-expanded="true"]) {
+  border-color: var(--liquid-rim-shade);
+  background:
+    radial-gradient(ellipse at 22% 0%, var(--liquid-top-glint), transparent 75%),
+    var(--liquid-raised);
+}
+
+:root:not(.contrast) :is(.ma-hero-action, .modal) {
+  background-color: var(--liquid-reading-face);
+  backdrop-filter: var(--liquid-filter);
+}
+
+:root:not(.contrast) :is(.ma-top .ma-brand, .ma-current-page, .ma-nav-item, .ma-composer textarea) {
+  text-shadow: var(--liquid-label-shadow);
+}
+
+:root:not(.contrast) :is(.ma-toolbar, .ma-nav, .ma-composer) svg {
+  filter: var(--liquid-icon-shadow);
+}
+
+:root:not(.contrast) .ma-composer:focus-within {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+
+@media (min-width: 900px) {
+  :root:not(.contrast) .ma-rail {
+    background:
+      radial-gradient(ellipse at 12% 0%, var(--liquid-top-glint), transparent 61%),
+      var(--liquid-face);
+    border-color: var(--liquid-rim);
+    box-shadow: 0 5px 21px var(--liquid-depth), inset 0 1px 2px var(--liquid-rim-light);
+    -webkit-backdrop-filter: var(--liquid-filter);
+    backdrop-filter: var(--liquid-filter);
+  }
+}
+
+@media (max-width: 899px) {
+  :root:not(.contrast) .ma-nav {
+    background: var(--liquid-fill);
+    border-color: var(--liquid-rim);
+    box-shadow: var(--liquid-shadow);
+    -webkit-backdrop-filter: var(--liquid-filter);
+    backdrop-filter: var(--liquid-controls-filter);
+  }
+}
+
+/* WebKit parses reference filters before it can render this backdrop reliably. */
+@supports (backdrop-filter: url("#majung-glass-refraction")) and (not (font: -apple-system-body)) {
+  :root {
+    --liquid-controls-filter: url("#majung-glass-refraction") saturate(92%) blur(4px) var(--liquid-tone);
+  }
+}
+
+.contrast :is(.ma-top, .ma-composer, .ma-hero-action, .ma-nav, .modal) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root {
+    --liquid-label-shadow: none;
+    --liquid-icon-shadow: none;
+  }
+
+  :root:not(.contrast) :is(.ma-top, .ma-rail, .ma-composer, .ma-hero-action, .modal),
+  :root:not(.contrast) .ma-nav {
+    background: var(--paper);
+    border-color: var(--line);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :root:not(.contrast) :is(.ma-search, .ma-trip-toggle, .ma-mobile-tools, .ma-mobile-settings, .ma-plus) {
+    background: var(--paper);
+    border-color: var(--line);
+    box-shadow: none;
+  }
+
+  :root:not(.contrast) :is(.ma-nav-item[aria-current], .ma-trip-toggle[aria-expanded="true"]) {
+    background: var(--wash);
+    border-color: var(--line);
+    box-shadow: none;
+  }
+}
