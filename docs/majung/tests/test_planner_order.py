@@ -150,6 +150,12 @@ class DepartureTimeWithoutFlight(unittest.TestCase):
                                ("비행기가 오후 6시 인천 출발이야. 호텔에서 몇 시에 나가?", "18:00 인천 출발 항공편이군요.")]:
             self.assertEqual(self.reply(query, "en", message, history=[]), message)
 
+    def test_travel_time_in_every_written_form(self):
+        for text, minutes in [("去机场要一个半小时", 90), ("一个小时", 60), ("两个小时", 120), ("半小时", 30), ("六十分钟", 60),
+                              ("1시간 반", 90), ("1時間半", 90), ("1 hour 20 minutes", 80), ("45分かかります", 45)]:
+            self.assertEqual(serve.stated_depart_values([text]).get("minutes"), minutes, text)
+        self.assertEqual(serve.stated_target(["去机场要一个半小时，我想下午3点前到机场。我几点从酒店出发？"]), "15:00")
+
     def test_clock_minutes_reads_every_written_form(self):
         for text, minutes in [("6pm", [1080]), ("7 a.m.", [420]), ("晚上7点", [1140]), ("下午4点半", [990]), ("18時", [1080]),
                               ("오후 6시 반", [1110]), ("8시 30분", [510]), ("06:45", [405]), ("十八時", [1080]), ("午後3時", [900])]:
@@ -273,22 +279,23 @@ class PlannerOrderApi(unittest.TestCase):
 
         self.assertEqual(ask("フライトは18時、仁川空港です。ホテルは何時に出ればいい？")["values"], {})
         # Values the traveler actually said stay, in any written form.
-        self.assertEqual(ask("공항에 8시 30분까지 가고 이동은 75분 걸려")["values"], {"target": "08:30", "minutes": 75, "buffer": 0})
+        self.assertEqual(ask("공항에 8시 30분까지 가고 이동은 75분 걸려")["values"], {"target": "08:30", "minutes": 75, "buffer": 30})
         # The flight time is never the airport arrival target.
         FakeOllama.reply = {"action": "form/depart", "values": {"target": "18:00"}, "message": ""}
         self.assertEqual(ask("My flight is at 6pm from Incheon. When should I leave the hotel?")["values"], {})
         FakeOllama.reply = {"action": "form/depart", "values": {"target": "15:00"}, "message": ""}
         self.assertEqual(ask("My flight is at 6pm and I want to be at the airport by 3pm.")["values"], {"target": "15:00"})
 
-        # The travel time the traveler said fills minutes; an unmentioned buffer is 0, not the default 30.
+        # The travel time the traveler said fills minutes; an unmentioned buffer is the calculator's saved one.
         FakeOllama.reply = {"action": "form/depart", "values": {"target": "15:00", "minutes": 75, "buffer": 30}, "message": ""}
         for query, expected in [
             ("My flight is at 6pm from Incheon, it takes 60 minutes to get there, and I want to be at the airport "
-             "by 3pm. When should I leave?", {"target": "15:00", "minutes": 60, "buffer": 0}),
-            ("비행기는 오후 6시고 숙소에서 공항까지 1시간 30분, 공항엔 오후 3시까지 가고 싶어", {"target": "15:00", "minutes": 90, "buffer": 0}),
+             "by 3pm. When should I leave?", {"target": "15:00", "minutes": 60, "buffer": 30}),
+            ("비행기는 오후 6시고 숙소에서 공항까지 1시간 30분, 공항엔 오후 3시까지 가고 싶어", {"target": "15:00", "minutes": 90, "buffer": 30}),
             ("It takes 60 minutes to the airport and I want a 20 minute buffer, arriving by 3pm.",
              {"target": "15:00", "minutes": 60, "buffer": 20}),
-            ("空港まで45分かかります。15時までに着きたいです。", {"target": "15:00", "minutes": 45, "buffer": 0}),
+            ("空港まで45分かかります。15時までに着きたいです。", {"target": "15:00", "minutes": 45, "buffer": 30}),
+            ("It takes 45 minutes, no buffer please, and I must be at the airport by 3pm.", {"target": "15:00", "minutes": 45, "buffer": 0}),
         ]:
             self.assertEqual(ask(query)["values"], expected, query)
 
@@ -300,7 +307,7 @@ class PlannerOrderApi(unittest.TestCase):
             ("비행기는 오후 6시 인천이고 숙소에서 공항까지 1시간, 공항엔 오후 3시까지 가고 싶어", "15:00"),
         ]:
             body = ask(query)
-            self.assertEqual((body["action"], body["values"]), ("form/depart", {"target": target, "minutes": 60, "buffer": 0}))
+            self.assertEqual((body["action"], body["values"]), ("form/depart", {"target": target, "minutes": 60, "buffer": 30}))
         body = ask("When should I leave for the airport?")  # Nothing stated: the page stays as chosen.
         self.assertEqual((body["action"], body["values"]), ("go/depart", {}))
 
@@ -323,26 +330,38 @@ class PlannerOrderApi(unittest.TestCase):
             body = ask("フライトは18時に仁川から出発します。ホテルから空港まで60分かかり、15時までに空港に着きたいです。"
                        "ホテルは何時に出ればいいですか？", "ja")
             self.assertEqual(body["action"], "form/depart")
-            self.assertEqual(body["values"], {"target": "15:00", "minutes": 60, "buffer": 0})
-            self.assertEqual(body["message"], serve.DEPART_RESULT["ja"].format(target="15:00", minutes=60, buffer=0, leave="14:00"))
+            self.assertEqual(body["values"], {"target": "15:00", "minutes": 60, "buffer": 30})
+            self.assertEqual(body["message"], serve.depart_sentence("ja", "15:00", 60, 30, True))
+            self.assertIn("13:30", body["message"])
+            self.assertIn("出発計算の設定", body["message"])  # The 30 minutes are the saved setting, not the traveler's words.
         FakeOllama.reply = {"action": None, "values": {}, "message": "You should leave at 1:40 PM."}
         body = ask("My flight is at 6pm, it takes 1 hour 20 minutes and I want a 30 minute buffer, at the airport by 3pm. "
                    "When should I leave?", "en")
-        self.assertEqual(body["message"], serve.DEPART_RESULT["en"].format(target="15:00", minutes=80, buffer=30, leave="13:10"))
+        self.assertEqual(body["message"], serve.depart_sentence("en", "15:00", 80, 30, False))
+        self.assertIn("13:10", body["message"])
+        self.assertNotIn("calculator setting", body["message"])
+        # A travel time written in Chinese numerals reaches the same computed answer.
+        FakeOllama.reply = {"action": None, "values": {}, "message": "请在下午1点半出发。"}
+        body = ask("我的航班是晚上6点，去机场要一个半小时，我想下午3点前到机场。我几点从酒店出发？", "zh")
+        self.assertEqual((body["values"], body["message"]),
+                         ({"target": "15:00", "minutes": 90, "buffer": 30}, serve.depart_sentence("zh", "15:00", 90, 30, True)))
+        self.assertIn("13:00", body["message"])
         # Past midnight the leave time is on the previous day, and the answer says so.
         FakeOllama.reply = {"action": None, "values": {}, "message": "Leave at 23:15."}
         for lang, query, leave in [
-            ("en", "It takes 60 minutes to get there and I need to be at the airport by 00:15. When should I leave the hotel?",
+            ("en", "It takes 60 minutes to get there, no buffer, and I need to be at the airport by 00:15. When should I leave the hotel?",
              "23:15 the previous day"),
-            ("ko", "공항까지 60분 걸리고 공항에 00:15까지 가야 해. 호텔에서 몇 시에 나가?", "전날 23:15"),
+            ("ko", "공항까지 60분 걸리고 여유 없이 공항에 00:15까지 가야 해. 호텔에서 몇 시에 나가?", "전날 23:15"),
         ]:
             body = ask(query, lang)
-            self.assertEqual(body["message"], serve.DEPART_RESULT[lang].format(target="00:15", minutes=60, buffer=0, leave=leave))
+            self.assertEqual(body["message"], serve.depart_sentence(lang, "00:15", 60, 0, False))
+            self.assertIn(leave, body["message"])
         # Travel time without an arrival target: ask only for the target, never leave at flight minus travel.
         FakeOllama.reply = {"action": None, "values": {}, "message": "下午5点从酒店出发。"}
         body = ask("我的航班是晚上6点，去机场要60分钟。我几点从酒店出发？", "zh")
         self.assertEqual((body["action"], body["values"], body["message"]),
-                         ("form/depart", {"minutes": 60, "buffer": 0}, serve.ASK_ARRIVAL["zh"]))
+                         ("form/depart", {"target": "", "minutes": 60, "buffer": 30}, serve.ASK_ARRIVAL["zh"]))
+        # The empty target keeps the form from showing the saved 08:30 as if it were theirs.
 
     def test_chat_reply_keeps_the_korean_question_in_its_own_paragraph(self):
         FakeOllama.reply = "Please ask staff on site about wheelchair access. 휠체어로 들어갈 수 있는 입구가 있나요?"
