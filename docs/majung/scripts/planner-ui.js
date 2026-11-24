@@ -139,11 +139,12 @@ function plannerRequest(q) {
   return start ? { scope: "request", start, end: plannerDayOffset(start, count - 1), basis: today } : null;
 }
 
-function plannerEntry(scope) {
+function plannerEntry(scope, dates = "") {
   const today = scope === "today";
   return '<a class="planner-entry" href="#planner?scope=' + scope + '">' + icon("route") +
     '<span>' + esc(today ? t("오늘 뭐 할까?", "What should I do today?") :
-      t("여행 기간 전체 코스 짜기", "Plan my whole trip")) + '</span>' + icon("chevron") + '</a>';
+      t("여행 기간 전체 코스 짜기", "Plan my whole trip")) +
+    (dates ? '<small>' + esc(dates) + '</small>' : '') + '</span>' + icon("chevron") + '</a>';
 }
 
 function enterPlanner(params) {
@@ -427,8 +428,13 @@ function plannerResult(session) {
   const { input, preview, scope, requested } = session;
   const { now, dates } = input;
   const range = dates.length ? [dates[0], dates.length > 1 ? dates.at(-1) : ""].filter(Boolean).join(" – ") : "";
-  const period = scope === "request" ? (requested.fromArrival ? t("저장된 도착일부터", "From your saved arrival date") : t("말한 기간", "Requested dates")) : scope === "trip" ?
-    t("저장된 여행 기간", "Saved trip dates") : t("오늘 남은 시간", "Rest of today");
+  let period = t("오늘 남은 시간", "Rest of today");
+  if (scope === "trip") period = state.trip.sampleDates ? t("예시 여행 기간", "Sample trip dates") : t("저장된 여행 기간", "Saved trip dates");
+  if (scope === "request") {
+    period = t("말한 기간", "Requested dates");
+    if (requested.fromArrival) period = state.trip.sampleDates ? t("예시 도착일부터", "From the sample arrival date") :
+      t("저장된 도착일부터", "From your saved arrival date");
+  }
   const basis = scope === "request" && plannerValidDate(requested.basis) ? requested.basis : now.date;
   const change = plannerChange(session.previous, preview.days);
   const emptyToday = scope === "today" && !preview.days.some(d => d.stops.length);
@@ -468,7 +474,12 @@ screens.planner = () => '<div class="planner">' + (plannerSession.journey ? plan
   '<section class="planner-controls">' + plannerControlPanel(plannerSession) + '</section><section id="planner-result" tabindex="-1" aria-live="polite">' +
   plannerResult(plannerSession) + '</section>' + (!plannerSession.journey ? plannerJourneyPanel() : '') + '</div>';
 const plannerHomeScreen = screens.home;
-screens.home = () => '<div class="planner-home">' + plannerEntry("today") + '</div>' + plannerHomeScreen();
+screens.home = () => {
+  const beforeArrival = state.stage === 0;
+  const dates = beforeArrival ? (state.trip.sampleDates ? t("예시 날짜", "Sample dates") + " · " : "") + tripDates() : "";
+  return '<div class="planner-home">' + (beforeArrival ? plannerEntry("trip", dates) : "") +
+    plannerEntry("today") + '</div>' + plannerHomeScreen();
+};
 
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-planner]");

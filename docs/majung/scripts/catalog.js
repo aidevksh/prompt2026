@@ -192,6 +192,7 @@ const initial = {
   stepfree: false,
   trip: {
     name: "",
+    sampleDates: true,
     arrival: "2026-12-04",
     departure: "2026-12-07",
     hotel: "",

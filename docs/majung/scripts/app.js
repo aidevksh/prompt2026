@@ -576,6 +576,7 @@ function submitForm(f) {
       return;
     }
     Object.assign(state.trip, d, { limit: Number(d.limit) });
+    delete state.trip.sampleDates;
     finish("home");
     return;
   }
