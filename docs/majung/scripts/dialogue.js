@@ -263,9 +263,12 @@ function renderReply(row) {
     case "arrival-visit": {
       const transfer = new URLSearchParams(row.transfer || { scope: "trip", journey: "arrival" });
       if (!transfer.has("city") && row.city) transfer.set("city", row.city);
+      const visits = new URLSearchParams(transfer.get("scope") === "request" ? transfer : { scope: "today" });
+      visits.delete("journey");
+      if (row.city) visits.set("city", row.city);
       return msg + '<div class="actions"><a class="chip" href="#planner?' + esc(transfer.toString()) + '">' +
         esc(t("공항에서 시내로", "From the airport to the city")) + '</a>' +
-        (row.city ? '<a class="chip" href="#planner?scope=today&amp;city=' + esc(row.city) + '">' +
+        (row.city ? '<a class="chip" href="#planner?' + esc(visits.toString()) + '">' +
           esc(t("시내 도착 뒤 코스 보기", "See stops after reaching the city")) + '</a>' : '') + '</div>';
     }
     case "rail-alternatives":
