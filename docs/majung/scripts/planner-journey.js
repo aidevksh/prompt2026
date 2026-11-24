@@ -80,6 +80,11 @@ const plannerJourney = (() => {
     if (!name || name.length > 120 || /^(?:please|thanks?|can|could|would|how|when|where|which|if|near|next|by|in|at|on|after|before|and|but|not|I|we)\b/i.test(name)) return "";
     return name;
   }
+  function requestedAccess(text) {
+    if (/(?:don['’]t|do not|no longer) need (?:a )?step[- ]free|계단(?:을)?\s*(?:써도|이용해도)\s*(?:돼|괜찮)/i.test(text)) return "any";
+    if (/step[- ]free|without (?:any )?(?:steps|stairs)|wheelchair[- ]accessible|계단\s*(?:없이|없는|피해)|무단차|階段(?:を使わず|なし|のない)|段差のない|バリアフリー|[无無]障[碍礙]|不走[楼樓]梯/i.test(text)) return "stepfree";
+    return "";
+  }
   function flightClock(text, leg) {
     const times = text.matchAll(/(오전|오후|아침|저녁|밤)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})분)?/g);
     for (const match of times) {
@@ -175,6 +180,8 @@ const plannerJourney = (() => {
   function panelHtml() {
     const leg = direction(), arrival = leg === "arrival", cityId = city(), trip = tripForPreview(state.trip, cityId);
     const selection = settings(leg, cityId, journeyDate());
+    const access = selection.access || (state.stepfree ? "stepfree" : "any");
+    const stepfree = access === "stepfree";
     const registered = mentionedAirports(trip[leg + "Airport"]);
     const airport = selection.airport ?? (registered.length === 1 && localAirports[cityId].includes(registered[0]) ? registered[0] : "");
     const options = placesFor(leg, cityId, trip.departure);
@@ -215,7 +222,7 @@ const plannerJourney = (() => {
     let link = "";
     if (airportName && place && !localAirports[cityId].includes(airport)) {
       detail = t("다른 지역의 공항입니다. 도시 간 이동 구간과 연결편을 확인하세요.", "This airport serves another region. Check the intercity leg and the onward connection.");
-    } else if (airportName && place) {
+    } else if (airportName && place && !stepfree) {
       const seoulRail = cityId === "seoul" && ["icn", "gmp"].includes(airport);
       if (!hotelEndpoint && rail && seoulRail) {
         const hub = areas.seoul.hongdae[2].test(place) ? t("홍대입구역", "Hongik Univ. Station") : t("서울역", "Seoul Station");
@@ -232,10 +239,11 @@ const plannerJourney = (() => {
       const mapParams = new URLSearchParams({ api: "1", origin: from, destination: to, travelmode: rail ? "transit" : "driving" });
       const mapLabel = hotelEndpoint ? t("구글 지도에서 경로 확인", "Check route in Google Maps") : t("지도에서 구간 확인", "Check this leg on the map");
       link += external("journey-map", "https://www.google.com/maps/dir/?" + mapParams, mapLabel);
-    } else {
+    } else if (!airportName || !place) {
       detail = !airportName ? t("항공권에 적힌 공항을 선택하세요.", "Choose the airport on your ticket.") :
         t("숙소나 경유할 지역을 선택하세요.", "Choose your accommodation or a local stop.");
     }
+    if (stepfree) link = '<a href="#access">' + esc(t("계단 없는 동선 확인", "Check the step-free route")) + '</a>';
     if (!arrival) routeSteps.reverse();
     const airportChoices = choices(arrival ? t("도착 공항", "Arrival airport") : t("귀국편 출발 공항", "Departure airport"), "airport", airportOptions, airport);
     const hotelForm = arrival ? '<form class="fields" data-journey-hotel><label>' + esc(t("숙소 이름·주소", "Hotel name or address")) +
@@ -244,7 +252,8 @@ const plannerJourney = (() => {
     const placeChoices = choices(arrival ? t("도착지", "Destination") : t("출발지", "Origin"), "place", placeOptions, endpoint) + hotelForm;
     const firstChoice = !airportName ? airportChoices : !place ? placeChoices : "";
     const controls = (firstChoice !== airportChoices ? airportChoices : "") + (firstChoice !== placeChoices ? placeChoices : "") +
-      choices(t("이동 수단", "Transport"), "mode", cityId === "jeju" ? { taxi: transit.taxi } : transit, mode);
+      choices(t("이동 수단", "Transport"), "mode", cityId === "jeju" ? { taxi: transit.taxi } : transit, mode) +
+      choices(t("이동 조건", "Access"), "access", { any: t("미선택", "Any"), stepfree: t("계단 없이", "Step-free") }, access);
     const late = arrival && clock && (clock >= "22:00" || clock < "05:00");
     const advice = arrival ? (late ? t("늦은 도착이에요. 입국·수하물 수령 후에도 탈 수 있는 막차인지 확인하세요.", "Late arrival. Check the last service after immigration and baggage claim.") : "") :
       t("탑승권의 터미널과 수속 마감을 기준으로 출발 시각을 정하세요.", "Plan your departure around the terminal and check-in deadline on your ticket.");
@@ -255,6 +264,8 @@ const plannerJourney = (() => {
       esc(metadata.join(" · ")) + '</p>' +
       (preview && endpoint === preview.key ? '<small>' + esc(previewTitle + " · " + preview.date) + '</small>' : "") +
       (detail ? '<p>' + esc(detail) + '</p>' : '') +
+      (stepfree ? '<p><strong>' + esc(t("무단차 경로 확인 필요", "Step-free route unverified")) + '</strong></p><p>' +
+        esc(t("직원에게 물어보기", "Ask staff")) + '</p><p lang="ko">계단 없이 목적지까지 갈 수 있나요? 이용할 수 있는 엘리베이터는 어디에 있나요?</p>' : "") +
       (advice ? '<p>' + esc(advice) + '</p>' : "") + '<small>' +
       esc(t("소요시간·시간표·요금 미확인", "Travel time, timetable and fare unverified")) +
       '</small></div>' + firstChoice + '<details><summary>' +
@@ -309,6 +320,8 @@ const plannerJourney = (() => {
     const clock = flightClock(text, leg);
     if (clock) patch.clock = clock;
     const dateWords = String(original);
+    const access = requestedAccess(dateWords);
+    if (access) patch.access = access;
     const today = /오늘|\btoday\b|今日|今天/i.test(dateWords);
     const tomorrow = /내일|\btomorrow\b|明日|明天/i.test(dateWords);
     let date = "";
@@ -336,7 +349,7 @@ const plannerJourney = (() => {
     save("arrival", city(), { place: "namedHotel", namedHotel: name }, journeyDate());
     form.closest("#planner-journey").outerHTML = panelHtml();
     const nextPanel = document.getElementById("planner-journey");
-    (nextPanel.querySelector('[data-external="journey-map"]') || nextPanel.querySelector('[data-journey="airport"]')).focus();
+    (nextPanel.querySelector('[data-external="journey-map"], a[href="#access"]') || nextPanel.querySelector('[data-journey="airport"]')).focus();
   });
   document.addEventListener("click", event => {
     const button = event.target.closest?.("#planner-journey [data-journey]");

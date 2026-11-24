@@ -6,11 +6,11 @@ const vm = require("node:vm");
 
 const moduleText = readFileSync(path.join(__dirname, "../docs/majung/scripts/planner-journey.js"), "utf8");
 
-function transfer(trip, city = "seoul", { itinerary = [], days = [] } = {}) {
+function transfer(trip, city = "seoul", { itinerary = [], days = [], stepfree = false } = {}) {
   const location = { hash: "#planner?scope=trip&journey=arrival" };
   const messages = [], studio = { draft: "", follow: false };
   const ctx = {
-    location, URLSearchParams, state: { trip, itinerary }, plannerPreferences: { city },
+    location, URLSearchParams, state: { trip, itinerary, stepfree }, plannerPreferences: { city },
     plannerSession: { input: { city }, preview: { days } }, directory: { national: { names: ["국립중앙박물관", "National Museum of Korea"] } },
     plannerRegional: {}, nameOf: row => row.name,
     document: { addEventListener() {} }, persist() {}, t: ko => ko, esc: String, external: (id, url) => '<a data-external="' + id + '" href="' + url + '"></a>',
@@ -21,7 +21,7 @@ function transfer(trip, city = "seoul", { itinerary = [], days = [] } = {}) {
   };
   vm.runInNewContext(moduleText, ctx);
   return {
-    ask(q) { assert.equal(ctx.handlePlannerJourneyRequest(q), true); },
+    ask(q, original = q) { assert.equal(ctx.handlePlannerJourneyRequest(q, undefined, original), true); },
     routeLabel() { return ctx.plannerJourneyPanel().match(/<h3>([^<]+)<\/h3>/)[1]; },
     html() { return ctx.plannerJourneyPanel(); },
     prepareArrival(q, cityHint) {
@@ -178,4 +178,31 @@ test("입국 뒤 구경할 곳을 숙소 이동의 도착지로 넣지 않아요
   const journey = transfer({});
   journey.open(journey.prepareArrival("I arrived at Incheon Airport. I want to explore Hongdae today.", "seoul"));
   assert.equal(journey.routeLabel(), "인천국제공항 → 도착지 선택");
+});
+
+test("계단 없는 공항길을 물으면 일반 길찾기 대신 직원에게 보여줄 질문을 남겨요", () => {
+  for (const original of [
+    "I need a step-free route from Incheon Airport to my hotel.",
+    "仁川空港からホテルに行きたい。階段を使わずに移動したいです。",
+    "从仁川机场去酒店，我需要无障碍路线。",
+  ]) {
+    const journey = transfer({ hotel: "명동 숙소", departureAirport: "GMP" });
+    journey.ask("인천공항에서 숙소로 가는 방법", original);
+    assert.equal(journey.routeLabel(), "인천국제공항 → 명동 숙소");
+    assert.match(journey.html(), /lang="ko">계단 없이/);
+    assert.match(journey.html(), /href="#access"/);
+    assert.doesNotMatch(journey.html(), /data-external="journey-(map|rail)"/);
+    journey.ask("서울역에서 김포공항으로 가야 해");
+    assert.match(journey.html(), /data-external="journey-map"/);
+    journey.ask("I no longer need a step-free route from Incheon Airport to my hotel.");
+    assert.match(journey.html(), /data-external="journey-map"/);
+  }
+});
+
+test("계단 회피를 등록했으면 귀국편에서도 확인할 구간을 보여줘요", () => {
+  const journey = transfer({ departureAirport: "GMP" }, "seoul", { stepfree: true });
+  journey.ask("서울역에서 김포공항으로 가야 해");
+  assert.equal(journey.routeLabel(), "서울역 → 김포국제공항");
+  assert.match(journey.html(), /무단차 경로 확인 필요/);
+  assert.doesNotMatch(journey.html(), /data-external="journey-map"/);
 });
