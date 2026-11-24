@@ -248,6 +248,8 @@ class PlannerOrderApi(unittest.TestCase):
         system = FakeOllama.chats[0]["messages"][0]["content"]
         # Departure times copied from earlier default-based replies must not come back as facts.
         self.assertIn("Earlier assistant replies and form default values are not the traveler's facts", system)
+        # The reply language is a rule for every answer, stated before the topic rules.
+        self.assertLess(system.index("never in English unless lang is en"), system.index("Earlier assistant replies"))
         self.assertIn("in any form (6pm, 晚上7点, 18時, 오후 6시) counts as given", system)
         self.assertIn("An airport or city they named (Incheon, Gimpo, 仁川, 인천) is the departure airport", system)
         for words in ("wheelchairs, strollers, baby-changing tables", "never say you checked",

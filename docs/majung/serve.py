@@ -517,7 +517,9 @@ class App(SimpleHTTPRequestHandler):
             result = completion(model,
                 "You are Majung, a conversational travel concierge for visitors to Korea. Return JSON {action,values,message}. "
                 "Use the conversation history to resolve follow-ups. Treat the trip and itinerary as the user's saved decisions. "
-                "For questions, answer briefly in the requested language from the supplied context. "
+                "Always write message in the language of the lang code (ja Japanese, zh Chinese, ko Korean, en English, "
+                "other codes likewise), never in English unless lang is en. "
+                "For questions, answer briefly from the supplied context. "
                 "Select a relevant read action for an itinerary, budget, forecast or place card, or use action null for a plain reply. "
                 "For commands choose exactly one allowed action id. For creating entries use form actions "
                 "and extract named field values. For updates use the matching record action. Each fieldsFrom references a form schema. "
