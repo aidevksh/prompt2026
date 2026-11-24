@@ -294,6 +294,7 @@ DEPART_RESULT = {
     "ja": "空港到着目標{target}、移動{minutes}分、余裕{buffer}分なら、{leave}にホテルを出発してください。",
     "zh": "目标{target}到达机场，路程{minutes}分钟，预留{buffer}分钟的话，请在{leave}从酒店出发。",
 }
+PREVIOUS_DAY = {"ko": "전날 {time}", "en": "{time} the previous day", "ja": "前日の{time}", "zh": "前一天{time}"}
 ASK_ARRIVAL = {
     "ko": "이동 시간은 알겠어요. 공항에 몇 시까지 도착하고 싶은지 알려 주시면 출발 시각을 계산해 드릴게요.",
     "en": "Got your travel time. What time do you want to be at the airport? Then I can work out when to leave.",
@@ -570,9 +571,12 @@ class App(SimpleHTTPRequestHandler):
                     action = "form/depart"
                     values = {**({"target": target} if target else {}), "minutes": minutes, "buffer": buffer}
                     if leave_question and target:
-                        leave = (clock_minutes(target)[0] - minutes - buffer) % 1440
+                        start = clock_minutes(target)[0] - minutes - buffer
+                        leave = f"{start % 1440 // 60:02d}:{start % 60:02d}"
+                        if start < 0:  # 00:15 with 60 minutes of travel means 23:15 the day before.
+                            leave = PREVIOUS_DAY.get(lang, PREVIOUS_DAY["en"]).format(time=leave)
                         message = DEPART_RESULT.get(lang, DEPART_RESULT["en"]).format(
-                            target=target, minutes=minutes, buffer=buffer, leave=f"{leave // 60:02d}:{leave % 60:02d}")
+                            target=target, minutes=minutes, buffer=buffer, leave=leave)
                     elif leave_question:
                         message = ASK_ARRIVAL.get(lang, ASK_ARRIVAL["en"])
                 elif "buffer" in stated and action == "form/depart":
