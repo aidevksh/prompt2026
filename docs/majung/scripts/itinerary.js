@@ -69,6 +69,7 @@ function applyAfternoon(row) {
   const stop = getItem(state.itinerary, row.target.id);
   const before = { ...stop };
   const previousChange = state.lastRoute;
+  delete stop.sampleItinerary;
   Object.assign(stop, { place: row.place, name: "", cost: places[row.place][3] });
   state.lastRoute = { before, after: JSON.stringify(stop) };
   row.saved = true;

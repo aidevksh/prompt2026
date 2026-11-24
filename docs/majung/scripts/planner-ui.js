@@ -397,7 +397,8 @@ function plannerDayResult(session, day) {
   const entries = day.stops.map(s => ({ time: s.time, text: plannerStopName(s.id), end: s.end }));
   const saved = session.input.anchors.filter(a => a.date === day.date);
   if (!day.stops.length) saved.push(...old);
-  for (const a of saved) entries.push({ time: a.time || "", text: nameOf(a), saved: true, locked: a.locked });
+  for (const a of saved) entries.push({ time: a.time || "", text: nameOf(a),
+    label: sampleStopLabel(a) || (a.locked ? t("고정 약속", "Fixed booking") : t("저장 일정", "Saved stop")) });
   entries.sort((a, b) => a.time.localeCompare(b.time));
   return '<section class="planner-day"><h3>' + esc(dateLabel(day.date, { month: "long", day: "numeric", weekday: "short" })) +
     '</h3>' + (day.reason ? '<p>' + esc(day.reason) + '</p>' : '') +
@@ -405,8 +406,7 @@ function plannerDayResult(session, day) {
       esc(old.map(a => a.time + ' ' + nameOf(a)).join(', ')) + ' → ' +
       esc(day.stops.map(s => s.time + ' ' + plannerStopName(s.id)).join(', ')) + '</p>' : '') +
     '<ol>' + entries.map(s => '<li><time>' + esc(s.time + (s.end ? '–' + s.end : '')) +
-      '</time><span>' + esc(s.text) + (s.saved ? ' <small>' +
-        esc(s.locked ? t("고정 약속", "Fixed booking") : t("저장 일정", "Saved stop")) + '</small>' : '') +
+      '</time><span>' + esc(s.text) + (s.label ? ' <small>' + esc(s.label) + '</small>' : '') +
       '</span></li>').join("") + '</ol></section>';
 }
 
@@ -417,7 +417,7 @@ function plannerEarlierDays(session, days) {
   const nextBooking = anchors.filter(a => a.locked && a.date >= start && a.date <= end &&
     (a.date > now.date || (a.date === now.date && a.time >= now.time)))
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
-  const booking = nextBooking ? '<small>' + esc(t("고정 약속", "Fixed booking") + ' · ' +
+  const booking = nextBooking ? '<small>' + esc((sampleStopLabel(nextBooking) || t("고정 약속", "Fixed booking")) + ' · ' +
     dateLabel(nextBooking.date) + ' ' + nextBooking.time + ' ' + nameOf(nextBooking)) + '</small>' : '';
   return '<details class="planner-earlier"' + (session.earlier ? ' open' : '') + '><summary>' +
     esc(t("앞선 날짜 보기", "View earlier dates")) + ' · ' + esc(start === end ? start : start + ' – ' + end) +
