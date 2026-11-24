@@ -285,6 +285,40 @@ test('unknown airport and origin require explicit choices before showing a route
   assert.match(route.searchParams.get('destination'), /김포/);
 });
 
+test('an airport traveler can check step-free access with staff and return to the chosen route', async t => {
+  const page = await openApp(t, { mobile: true, mobileViewport: { width: 360, height: 640 } });
+  await ask(page, '서울역에서 김포공항으로 가는 길 알려줘', true);
+  const panel = page.locator('#planner-journey');
+  const map = panel.locator('[data-external=journey-map]');
+  const original = new URL(await map.getAttribute('href'));
+  assert.equal(original.searchParams.get('origin'), '서울역');
+  assert.equal(original.searchParams.get('destination'), '김포국제공항');
+
+  const adjust = panel.getByText('이동 계획 조정', { exact: true });
+  await adjust.tap();
+  await panel.getByRole('button', { name: '계단 없이', exact: true }).tap();
+  await panel.getByText('무단차 경로 확인 필요', { exact: true }).waitFor();
+  assert.equal(await map.count(), 0);
+  const accessLink = panel.getByRole('link', { name: '계단 없는 동선 확인' });
+  await accessLink.tap();
+  const access = page.locator('.ma-scroll[data-page=access]');
+  await access.waitFor();
+  const stages = access.locator('.line');
+  assert.deepEqual(await stages.locator('b').allTextContents(), ['출발역 승강기', '환승 통로', '도착역 출구', '건물 입구']);
+  assert.equal(await stages.getByText('현장 확인 필요', { exact: true }).count(), 4);
+  await access.getByRole('button', { name: '직원에게 물어보기' }).tap();
+  assert.equal(await page.locator('.showcard h2[lang=ko]').innerText(), '엘리베이터가 어디예요?');
+
+  await page.goBack();
+  await access.waitFor();
+  await page.goBack();
+  await accessLink.waitFor();
+  const any = panel.locator('[data-journey=access][data-choice=any]');
+  if (!await any.isVisible()) await adjust.tap();
+  await any.tap();
+  assert.equal(await map.getAttribute('href'), original.href);
+});
+
 test('the map opens with the edited hotel and returns to the same arrival plan', async t => {
   const page = await openApp(t, { mobile: true, mobileViewport: { width: 360, height: 640 } });
   await ask(page, '인천공항 도착 후 명동역 호텔까지 어떻게 가?', true);
