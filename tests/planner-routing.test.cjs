@@ -187,6 +187,27 @@ test("정기 휴관일에는 부산과 제주의 박물관을 건너뛰어요", 
   assert.equal(app.plannerHours("jejuMuseum", date).last, 17 * 60 + 30);
 });
 
+test("여행 중 직접 적어 둔 장소는 비가 와도 다시 추천하지 않아요", () => {
+  const today = "2026-11-28", tomorrow = "2026-11-29";
+  const booking = { id: "booking", date: tomorrow, time: "10:00", locked: true, place: "" };
+  const options = {
+    dates: [today], itineraryDates: [today, tomorrow], now: { date: today, time: "13:00" },
+    trip: { arrival: "2026-11-27", departure: tomorrow, hotel: "부산역 호텔" }, interests: ["art"],
+    conditions: { city: "busan", rainSource: "reported", weatherDate: today, rain: true, closedIds: [] },
+  };
+  for (const [row, expectMuseum] of [
+    [{ name: "부산박물관" }, false], [{ name: " Busan Museum " }, false],
+    [{ name: "박물관" }, true], [{ name: "부산박물관 근처 식사" }, true],
+    [{ name: "부산박물관", date: "2026-11-26" }, true],
+    [{ name: "부산박물관", place: "busanHistory" }, true],
+  ]) {
+    const anchor = Object.freeze({ ...booking, ...row });
+    const day = preview("busan", "13:00", { ...options, anchors: [anchor] });
+    assert.equal(day.stops.some(stop => stop.id === "busanMuseum"), expectMuseum, JSON.stringify(row));
+    if (!expectMuseum) assert.ok(day.stops.some(stop => stop.id === "busanHistory"));
+  }
+});
+
 test("덕수궁 야경은 관람 중 비가 오면 다음 마른 시간에 시작해요", () => {
   const forecast = { closedIds: places.filter(id => id !== "deok"), sample: false,
     rainSource: "forecast", weatherDate: date, rain: false, rainByHour: { "19:00": true, "20:00": false } };

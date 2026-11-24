@@ -250,7 +250,13 @@ function planPreview(input) {
   const dates = [...new Set(input.dates)].sort();
   const days = dates.map((date) => plannerDay(date, input, city));
   const itineraryDates = input.itineraryDates || dates;
-  const used = new Set(input.anchors.filter((row) => itineraryDates.includes(row.date)).map((row) => row.place));
+  const booked = input.anchors.filter(row => itineraryDates.includes(row.date));
+  const used = new Set(booked.map(row => row.place));
+  const typedNames = new Set(booked.filter(row => !row.place && row.name?.trim())
+    .map(row => row.name.trim().toLowerCase()));
+  for (const [id] of visits) {
+    if (plannerPlaceNames(id).some(name => typedNames.has(name.toLowerCase()))) used.add(id);
+  }
   const order = [...new Set(input.order || [])].filter((id) => visits.some(([known]) => known === id));
   const localRain = conditions.city ? conditions.city === city :
     city === "seoul" || conditions.sample || conditions.rainSource === "reported";
