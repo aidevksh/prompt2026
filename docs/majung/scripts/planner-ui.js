@@ -254,7 +254,7 @@ async function generatePlanner(previous) {
   const scenario = session.scenario || (reported ? "reported-rain" : "");
   session.displayDates = plannerDates(session, now);
   const dates = scopedRain ? session.displayDates.filter(date => reported && date === session.reportDate) : session.displayDates;
-  const unknown = { rain: reported ? true : null, closedIds: [], sample: false,
+  const unknown = { city, rain: reported ? true : null, closedIds: [], sample: false,
     weatherDate: reported ? now.date : null, rainSource: reported ? "reported" : undefined };
   const key = [city, now.date, now.time, scenario, !!dates.length].join("/");
   if (key !== session.conditionsKey) {
@@ -264,7 +264,7 @@ async function generatePlanner(previous) {
   }
   const period = session.scope === "request" && session.requested;
   session.context = plannerSaveContext(dates, now, session.replan, scenario,
-    session.demo || itineraryDemo ? null : period);
+    session.demo || itineraryDemo ? null : period, { city, liveClock: !itineraryDemo });
   if (session.replan) {
     const outside = state.itinerary.filter(row => session.context.replaceIds.includes(row.id) &&
       (plannerLocation(row.place, nameOf(row), city)?.city !== city ||
@@ -287,7 +287,7 @@ async function generatePlanner(previous) {
   const hotelCity = plannerNamedCity(trip.hotel) || plannerNamedCity(trip.city);
   if (hotelCity && hotelCity !== city) trip.hotel = "";
   const input = { ...plannerPreferences, interests: [...plannerPreferences.interests],
-    dates, now, anchors: session.context.anchors,
+    dates: session.context.dates, itineraryDates: session.context.itineraryDates, now, anchors: session.context.anchors,
     trip, stepfree: session.stepfree, conditions: session.conditions };
   if (session.journey && session.scope === "request") input.trip = plannerJourney.tripForPreview(input.trip, city);
   session.input = input;
@@ -574,6 +574,11 @@ document.addEventListener("click", async (e) => {
     const context = session.context;
     const result = await plannerCommitDraft(session.preview, context);
     if (plannerSession === session && session.context === context) {
+      if (result.refresh) {
+        notify(result.message);
+        generatePlanner();
+        return;
+      }
       session.saveResult = result;
       plannerDrawResult();
     }

@@ -209,7 +209,7 @@ test("첫날·예시 도착일부터의 요청과 이미 정한 여행은 방문
     const ctx = browser.plannerSaveContext(range, now, replan, scenario, request);
     assert.equal(ctx.saveTripDates, false);
     browser.persist();
-    assert.equal(browser.plannerSaveDraft({ days: range.map(date => day(date)) }, ctx).ok, true);
+    assert.equal(browser.plannerSaveDraft({ days: ctx.dates.map(date => day(date)) }, ctx).ok, true);
     assert.equal(state.trip, trip);
   }
 });
@@ -295,4 +295,66 @@ test("다른 탭에서 18시 약속을 수정하면 채팅의 예전 변경안�
   browser.persist = () => assert.fail("이전 탭에서 저장을 시도했어요");
   assert.equal(browser.answerItinerary("그걸로 해", preview).ok, false);
   assert.equal(walk.place, undefined);
+});
+
+test("서울 비 재계획은 같은 날의 부산 방문·다른 날짜·교통 예약·끝난 방문을 보존한다", () => {
+  const { browser, state } = afternoonTab();
+  const generated = (id, place, date, time, end) => {
+    const row = { id, place, date, time, end, cost: 0, source: "majung-planner" };
+    row.plannerOriginal = browser.plannerSavedFields(row);
+    return row;
+  };
+  const change = generated("afternoon", "palace", today, "15:00", "16:05");
+  const protectedRows = [
+    generated("finished", "deok", today, "10:00", "10:50"),
+    generated("busan", "busanHistory", today, "16:20", "17:15"),
+    generated("later", "deok", tomorrow, "09:40", "10:30"),
+    { id: "train", name: "KTX", date: today, time: "18:00", locked: true, cost: 23000 },
+  ];
+  state.itinerary = [...protectedRows, change];
+  const before = structuredClone(protectedRows);
+  const ctx = browser.plannerSaveContext([today, tomorrow], browser.koreaClock(), true, "reported-rain", null, { city: "seoul" });
+  assert.deepEqual(Array.from(ctx.dates), [today]);
+  assert.deepEqual(Array.from(ctx.replaceIds), [change.id]);
+  assert.deepEqual(structuredClone(ctx.anchors), before);
+  for (const bad of [day(tomorrow, "sema", "15:00", "16:00"), day(today, "busanMuseum", "15:00", "16:00")])
+    assert.equal(browser.plannerSaveDraft({ days: [bad] }, ctx).ok, false);
+  const draft = { days: [day(today, "sema", "14:00", "15:00")] };
+  assert.equal(browser.plannerSaveDraft(draft, ctx).ok, true);
+  assert.equal(browser.plannerSaveDraft(draft, ctx).ok, true);
+  assert.deepEqual(structuredClone(state.itinerary.filter(row => row.place !== "sema")), before);
+  assert.equal(state.itinerary.filter(row => row.place === "sema").length, 1);
+});
+
+test("당일만 다시 짜도 같은 여행의 다른 날에 저장한 박물관은 반복하지 않는다", () => {
+  const { browser, state } = afternoonTab();
+  state.trip = { arrival: "2026-11-27", departure: tomorrow };
+  state.itinerary = [{ id: "art", date: "2026-11-27", time: "10:00", place: "sema" }];
+  const ctx = browser.plannerSaveContext([today], now, true, "reported-rain", null, { city: "seoul" });
+  const input = { city: "seoul", dates: ctx.dates, itineraryDates: ctx.itineraryDates, now,
+    trip: state.trip, anchors: ctx.anchors, companion: "any", pace: "easy", interests: ["art"],
+    conditions: { city: "seoul", rain: true, weatherDate: today, closedIds: [] }, order: ["sema"] };
+  const ids = plan => Array.from(plan.days[0].stops, stop => stop.id);
+  assert.ok(ids(browser.planPreview({ ...input, itineraryDates: [today] })).includes("sema"));
+  const visits = ids(browser.planPreview(input));
+  assert.ok(visits.length);
+  assert.equal(visits.includes("sema"), false);
+});
+
+test("자정을 지나면 새 미리보기가 필요하고 일반 프로필에서 과거 시연을 저장하지 않는다", () => {
+  const { browser, state } = tab();
+  const previewTime = { date: today, time: "23:59" };
+  const dates = [tomorrow];
+  const draft = { days: [day(tomorrow)] };
+  browser.koreaClock = () => previewTime;
+  const ctx = browser.plannerSaveContext(dates, previewTime, false, "", null, { liveClock: true });
+  browser.koreaClock = () => ({ date: tomorrow, time: "00:01" });
+  assert.equal(browser.plannerSaveDraft(draft, ctx).refresh, true);
+  const demo = browser.plannerSaveContext([today], now, true, "rain", null, { liveClock: true });
+  assert.equal(browser.plannerSaveDraft({ days: [day(today)] }, demo).ok, false);
+  assert.equal(state.itinerary.length, 0);
+  const refreshed = browser.plannerSaveContext(dates, browser.koreaClock(), false, "");
+  assert.equal(browser.plannerSaveDraft(draft, refreshed).ok, true);
+  assert.equal(browser.plannerSaveDraft(draft, refreshed).ok, true);
+  assert.equal(state.itinerary.length, 1);
 });

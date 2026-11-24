@@ -34,10 +34,16 @@ function plannerEditedName(row, input) {
   return { name, plannerCustomName: true };
 }
 
-function plannerSaveContext(dates, now, replan, scenario, requestedPeriod) {
-  const range = [...new Set(dates)];
+function plannerSavedCity(place) {
+  return plannerRegional[place]?.city ||
+    (Object.hasOwn(directory, place) || place === "seoulForestWalk" ? "seoul" : null);
+}
+
+function plannerSaveContext(dates, now, replan, scenario, requestedPeriod, { city, liveClock } = {}) {
   const linked = new Set((state.expenses || []).map((expense) => expense.item));
   const rain = scenario === "rain" || scenario === "reported-rain";
+  const todayOnly = replan && (rain || scenario === "closure");
+  const range = [...new Set(dates.filter(date => !todayOnly || date === now.date))];
   const anchors = [], replaceIds = [];
   for (const row of state.itinerary) {
     const upcoming = row.date > now.date || (row.date === now.date && row.time >= now.time);
@@ -45,17 +51,24 @@ function plannerSaveContext(dates, now, replan, scenario, requestedPeriod) {
       row.plannerOriginal === plannerSavedFields(row);
     const demoWalk = rain && row.date === now.date && row.id === "forest-walk" &&
       row.place === "seoulForestWalk" && !row.name && !row.source;
-    if (replan && range.includes(row.date) && upcoming && !row.locked && !linked.has(row.id) &&
+    if (replan && range.includes(row.date) && (!city || plannerSavedCity(row.place) === city) &&
+        upcoming && !row.locked && !linked.has(row.id) &&
         (generated || demoWalk)) {
       replaceIds.push(row.id);
     } else {
       anchors.push({ ...row });
     }
   }
-  const live = koreaClock();
   const saveTripDates = state.trip.sampleDates === true && !replan && !scenario && range.length > 1 &&
     requestedPeriod?.start === range[0] && requestedPeriod.end === range.at(-1) && !requestedPeriod.fromArrival;
-  return { dates: range, now: { ...now }, liveClock: live.date === now.date && live.time === now.time,
+  const inTrip = date => date >= state.trip.arrival && date <= state.trip.departure;
+  const itineraryDates = new Set(dates);
+  if (replan && range.some(inTrip)) {
+    for (const row of anchors) if (inTrip(row.date)) itineraryDates.add(row.date);
+  }
+  const live = koreaClock();
+  return { dates: range, itineraryDates: [...itineraryDates], now: { ...now }, generatedOn: liveClock ? live.date : now.date,
+    liveClock: liveClock ?? (live.date === now.date && live.time === now.time), city,
     anchors, replaceIds, saveTripDates, signature: plannerSaveSignature() };
 }
 
@@ -92,6 +105,8 @@ function plannerSaveDraft(preview, ctx) {
   if (ctx.signature !== signature) return changed();
 
   const now = ctx.liveClock ? koreaClock() : ctx.now;
+  if (ctx.liveClock && now.date !== ctx.generatedOn && (ctx.dates.includes(ctx.generatedOn) || ctx.dates.includes(now.date)))
+    return { ...changed(), refresh: true };
   const visitedDates = new Set();
   const replace = new Set(ctx.replaceIds);
   const originals = state.itinerary;
@@ -114,8 +129,10 @@ function plannerSaveDraft(preview, ctx) {
     for (const stop of day.stops) {
       const start = plannerMinutes(stop?.time), end = plannerMinutes(stop?.end);
       if (typeof stop?.id !== "string" || start === null || end === null || end <= start) return invalid();
-      if (day.date < now.date || (day.date === now.date && stop.time < now.time)) return changed();
+      if (day.date < now.date) return { ok: false, message: t("이미 지난 날짜예요.", "This day has passed.") };
+      if (day.date === now.date && stop.time < now.time) return changed();
       if (!Object.hasOwn(plannerRegional, stop.id) && !Object.hasOwn(directory, stop.id)) return invalid();
+      if (ctx.city && plannerSavedCity(stop.id) !== ctx.city) return invalid();
       const names = plannerPlaceNames(stop.id);
       if (busy.some((slot) => start < slot.end && end > slot.start)) return changed();
       busy.push({ start, end });

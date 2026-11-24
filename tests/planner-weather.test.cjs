@@ -27,6 +27,7 @@ test("방문일에 남은 강수 예보를 해당 한 시간의 시작 시각에
   const { conditions } = browser(["2026-11-28T13:00", "2026-11-28T14:00", "2026-11-28T20:00",
     "2026-11-29T00:00", "2026-11-29T01:00"], [6, 0, 2.5, 1, 0]);
   const result = await conditions(now, "", "seoul");
+  assert.equal(result.city, "seoul");
   assert.equal(result.weatherDate, now.date);
   assert.equal(result.rain, false);
   assert.equal(result.rainByHour["13:00"], false);
@@ -50,10 +51,12 @@ test("사용자 비 제보와 시연은 시간대별 예보로 표시하지 않�
   const { conditions, requests } = browser([], []);
   for (const scenario of ["rain", "reported-rain"]) {
     const result = await conditions(now, scenario, "busan");
+    assert.equal(result.city, "busan");
     assert.equal(result.rain, true);
     assert.equal(result.rainByHour, undefined);
   }
   const jeju = await conditions(now, "", "jeju");
+  assert.equal(jeju.city, "jeju");
   assert.equal(jeju.rain, null);
   assert.equal(jeju.venueEvidence, null);
   assert.equal(requests.length, 0);
