@@ -6,11 +6,11 @@ const vm = require("node:vm");
 
 const moduleText = readFileSync(path.join(__dirname, "../docs/majung/scripts/planner-journey.js"), "utf8");
 
-function transfer(trip, city = "seoul", { itinerary = [], days = [], stepfree = false, conversation = [] } = {}) {
+function transfer(trip, city = "seoul", { itinerary = [], days = [], stepfree = false, conversation = [], demo = false } = {}) {
   const location = { hash: "#planner?scope=trip&journey=arrival" };
   const messages = [], studio = { draft: "", follow: false };
   const ctx = {
-    location, URLSearchParams, state: { trip, itinerary, stepfree, conversation }, plannerPreferences: { city },
+    location, URLSearchParams, itineraryDemo: demo, state: { trip, itinerary, stepfree, conversation }, plannerPreferences: { city },
     plannerSession: { input: { city }, preview: { days } }, directory: { national: { names: ["국립중앙박물관", "National Museum of Korea"] } },
     plannerRegional: {}, nameOf: row => row.name,
     document: { addEventListener() {} }, persist() {}, t: ko => ko, esc: String, external: (id, url) => '<a data-external="' + id + '" href="' + url + '"></a>',
@@ -214,11 +214,11 @@ test("말해 둔 여행 기간은 공항 카드에도 여행 기간으로 표시
   assert.match(journey.html(), /예시 날짜 · 2026-12-04/);
   conversation.push({ kind: "planner-link", params: { scope: "request", start: "2026-11-27", end: "2026-11-29" } });
   journey.ask("서울역에서 김포공항으로 가야 해");
-  assert.match(journey.html(), /요청한 여행 기간 · 2026-11-27 – 2026-11-29/);
+  assert.match(journey.html(), /요청한 관광 기간 · 2026-11-27 – 2026-11-29/);
   assert.doesNotMatch(journey.html(), /2026-12-07/);
   journey.ask("오늘 서울역에서 김포공항으로 가야 해");
   assert.match(journey.html(), /2026-11-24/);
-  assert.doesNotMatch(journey.html(), /요청한 여행 기간|예시 날짜/);
+  assert.doesNotMatch(journey.html(), /요청한 관광 기간|예시 날짜/);
   assert.equal(trip.departure, "2026-12-07");
 });
 
@@ -232,5 +232,26 @@ test("자정 직후 귀국편에도 등록한 명동역 호텔을 지도 출발�
     assert.ok(journey.html().includes("2026-11-26 · 한국 시각 " + clock));
     journey.ask("명동역 호텔에서 체크아웃했고 지금 명동역에서 인천공항으로 가");
     assert.match(journey.routeLabel(), /^명동 →/);
+  }
+});
+
+test("관광을 12월 1일까지 저장해도 11월 29일 귀국일과 그날 마지막 장소를 보여줘요", () => {
+  const itinerary = [
+    { date: "2026-11-29", time: "10:55", name: "서울역사박물관" },
+    { date: "2026-12-01", time: "15:00", name: "덕수궁" },
+  ];
+  const conversation = [{ kind: "planner-link", params: { scope: "request", start: "2026-11-29", end: "2026-12-01" } }];
+  for (const demo of [true, false]) {
+    const trip = { arrival: "2026-11-27", departure: "2026-11-29", sampleDates: demo };
+    const journey = transfer(trip, "seoul", { itinerary, conversation, demo });
+    journey.open({ scope: "trip", journey: "departure" });
+    const html = journey.html();
+    assert.match(html, demo ? /<p>귀국일 · 예시 날짜 · 2026-11-29<\/p>/ : /<p>귀국일 · 2026-11-29<\/p>/);
+    assert.match(html, /<p>요청한 관광 기간 · 2026-11-29 – 2026-12-01<\/p>/);
+    assert.match(html, /마지막 일정 · 2026-11-29 · 서울역사박물관/);
+    assert.doesNotMatch(html, /덕수궁/);
+    journey.open({ scope: "trip", journey: "arrival" });
+    assert.match(journey.html(), /입국일 · .*2026-11-27/);
+    assert.doesNotMatch(journey.html(), /마지막 일정|귀국일 ·/);
   }
 });

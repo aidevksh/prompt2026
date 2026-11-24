@@ -120,16 +120,15 @@ const plannerJourney = (() => {
     return query.get("journey") && query.get("scope") === "request" &&
       /^\d{4}-\d{2}-\d{2}$/.test(date) && query.get("end") === date ? date : "";
   }
-  function transferDateLabel(trip, leg, cityId) {
-    if (journeyDate() || !trip.sampleDates) return trip[leg];
+  function requestedVisitDates(cityId) {
     const period = state.conversation?.findLast(row => {
       const p = row.params;
       return row.kind === "planner-link" && p?.scope === "request" && !p.journey && p.start < p.end;
     })?.params;
     if (period && !period.fromArrival && (!period.city || period.city === cityId) && period.end >= itineraryClock().date) {
-      return t("요청한 여행 기간", "Requested dates") + " · " + period.start + " – " + period.end;
+      return t("요청한 관광 기간", "Requested dates") + " · " + period.start + " – " + period.end;
     }
-    return trip[leg] && t("예시 날짜", "Sample dates") + " · " + trip[leg];
+    return "";
   }
   function choicesForDate(leg, date, write = false) {
     const trip = state.trip;
@@ -229,10 +228,17 @@ const plannerJourney = (() => {
     }
     const placeOptions = { ...options };
     if (options.hotel) placeOptions.hotel = t("숙소", "Hotel") + " · " + options.hotel;
-    if (options.stop) placeOptions.stop = t("마지막 일정", "Last stop") + " · " + options.stop;
+    if (options.stop) placeOptions.stop = [t("마지막 일정", "Last stop"), trip.departure, options.stop].join(" · ");
     const previewTitle = t("마지막 추천 장소", "Last suggested stop");
     if (preview) placeOptions[preview.key] = [previewTitle, preview.date, preview.name].join(" · ");
-    const day = transferDateLabel(trip, leg, cityId), clock = selection.clock || trip[leg + "Time"];
+    const requestDay = journeyDate();
+    const visitDates = requestDay ? "" : requestedVisitDates(cityId);
+    const sampleDay = trip.sampleDates && !requestDay;
+    const demo = typeof itineraryDemo !== "undefined" && itineraryDemo;
+    const showDay = trip[leg] && (!sampleDay || demo || !visitDates);
+    const legLabel = arrival ? t("입국일", "Arrival") : t("귀국일", "Departure");
+    const day = showDay ? [legLabel, sampleDay && t("예시 날짜", "Sample dates"), trip[leg]].filter(Boolean).join(" · ") : "";
+    const clock = selection.clock || trip[leg + "Time"];
     const flight = trip[leg + "Flight"] || trip.flight;
     const metadata = [day, clock ? t("한국 시각", "Korea time") + " " + clock : "",
       flight ? t("등록 편명", "Saved flight number") + " " + flight : ""].filter(Boolean);
@@ -281,8 +287,9 @@ const plannerJourney = (() => {
     const previewTag = originSignature(preview, options.stop);
     return '<section class="panel planner-journey" id="planner-journey" data-preview-origin="' + esc(previewTag) + '"><h2>' +
       esc(t("공항 이동 계획", "Airport transfer plan")) + '</h2>' + choices(t("이동 방향", "Direction"), "leg", directions, leg) +
-      '<div aria-live="polite"><h3>' + esc(routeSteps.join(" → ")) + '</h3><p>' +
-      esc(metadata.join(" · ")) + '</p>' +
+      '<div aria-live="polite"><h3>' + esc(routeSteps.join(" → ")) + '</h3>' +
+      (metadata.length ? '<p>' + esc(metadata.join(" · ")) + '</p>' : '') +
+      (visitDates ? '<p>' + esc(visitDates) + '</p>' : '') +
       (preview && endpoint === preview.key ? '<small>' + esc(previewTitle + " · " + preview.date) + '</small>' : "") +
       (detail ? '<p>' + esc(detail) + '</p>' : '') +
       (stepfree ? '<p><strong>' + esc(t("무단차 경로 확인 필요", "Step-free route unverified")) + '</strong></p><p>' +
