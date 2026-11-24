@@ -260,10 +260,10 @@ function plannerLanguageExamples(lang) {
   return rows.map((text) => ({ text, canonical: lang === "ko" ? text : plannerLanguageCanonical(text) }));
 }
 
-// Wrap the global request handlers once, after every deferred script has run.
+// Wrap the global request handlers after every deferred script has run. Deferred scripts
+// execute while readyState is already "interactive", so wait for DOMContentLoaded; handlers
+// that are already wrapped are skipped, which makes repeated calls safe.
 function plannerLanguageInstall() {
-  if (plannerLanguageInstall.done) return;
-  plannerLanguageInstall.done = true;
   for (const name of ["plannerArrivalVisit", "handlePlannerJourneyRequest", "plannerRequest", "itineraryRequest"]) {
     const original = globalThis[name];
     if (typeof original !== "function" || original.plannerLanguage) continue;
@@ -275,6 +275,9 @@ function plannerLanguageInstall() {
   }
 }
 if (typeof document !== "undefined") {
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", plannerLanguageInstall, { once: true });
-  else plannerLanguageInstall();
+  if (document.readyState === "complete") plannerLanguageInstall();
+  else {
+    document.addEventListener("DOMContentLoaded", plannerLanguageInstall, { once: true });
+    addEventListener("load", plannerLanguageInstall, { once: true });
+  }
 }
