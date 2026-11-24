@@ -213,8 +213,21 @@ function plannerEvidence(session) {
     const checked = new Date(c.checkedAt);
     const time = Number.isFinite(checked.getTime()) ?
       checked.toLocaleTimeString(state.lang, { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }) + " KST" : "";
+    const wetPeriods = [];
+    for (const [start, wet] of Object.entries(c.rainByHour || {})) {
+      if (!wet) continue;
+      const end = String(Number(start.slice(0, 2)) + 1).padStart(2, "0") + ":00";
+      const previous = wetPeriods.at(-1);
+      if (previous?.end === start) previous.end = end;
+      else wetPeriods.push({ start, end });
+    }
+    const periods = wetPeriods.map(({ start, end }) => start + "–" + end).join(", ");
+    const current = c.rain === null ? t("날씨 미확인", "Weather unverified") :
+      c.rain ? t("강수 예보", "Rain forecast") : t("강수 없는 예보", "Dry forecast");
+    const outlook = periods ? t("강수 예보", "Rain forecast") + " " + periods :
+      current + " " + (c.forecastAt || "").slice(11, 16);
     return '<a target="_blank" rel="noopener noreferrer" href="' + esc(c.sourceUrl) + '">Open-Meteo</a> · ' +
-      esc(c.rain ? t("강수 예보", "Rain forecast") : t("강수 없는 예보", "Dry forecast")) +
+      esc(outlook + " KST") +
       ' · ' + esc(t("조회", "Checked") + " " + time);
   }
   return t("날씨 미확인", "Weather unverified");
