@@ -202,7 +202,18 @@ function receiptCheckContent(draft, open = false) {
     : `<p>${esc(t("주문 품목을 추가하면 영수증과 비교할 수 있어요.", "Add the dishes you ordered to compare them with the receipt."))}</p>`}
     ${rows.length && unmatched.length ? `<p>${esc(t("주문에 연결되지 않은 청구 품목", "Charges without a linked order item"))}</p>
       <ul>${unmatched.map((row) => `<li>${esc(lineName(row))} · ${esc(shown(row.amount, true))}</li>`).join("")}</ul>` : ""}
-    </details>`;
+    </details>
+    ${differences || (calculated !== null && total !== null && calculated !== total) ? receiptStaffCard() : ""}`;
+}
+
+function receiptStaffCard() {
+  return `<details class="ma-receipt-staff">
+    <summary>${esc(t("직원에게 보여주기", "Show this to staff"))}</summary>
+    <div class="ma-receipt-staff-copy">
+      <strong lang="ko" dir="ltr">주문 내역과 영수증을 같이 확인해 주시겠어요?</strong>
+      ${state.lang !== "ko" ? `<p>${esc(t("주문 내역과 영수증을 같이 확인해 주시겠어요?", "Could we check the order and the receipt together?"))}</p>` : ""}
+    </div>
+  </details>`;
 }
 
 function receiptReviewFields(draft) {
@@ -264,7 +275,9 @@ document.addEventListener("input", (event) => {
       });
     }
   }
+  const staffCardOpen = check.querySelector(".ma-receipt-staff")?.open;
   check.innerHTML = receiptCheckContent(ui.receipt, check.querySelector("details").open);
+  if (staffCardOpen) check.querySelector(".ma-receipt-staff")?.setAttribute("open", "");
 });
 
 function expense() {
@@ -317,6 +330,104 @@ function expense() {
         : ""),
   );
 }
+const imageDemoDishes = [
+  { id: "bibimbap", original: "비빔밥", english: "Bibimbap", price: 11000 },
+  { id: "stew", original: "김치찌개", english: "Kimchi stew", price: 9000 },
+];
+const imageDemo = { step: "intro", dish: null, quantity: 1 };
+
+function imageDemoReceipt() {
+  const dish = imageDemo.dish;
+  const billedQuantity = imageDemo.quantity + 1;
+  return {
+    cost: dish.price * billedQuantity,
+    receipt: {
+      orders: [{ id: dish.id, name: dish.original, quantity: imageDemo.quantity, unitPrice: dish.price }],
+      items: [{ name: dish.original, quantity: billedQuantity, unitPrice: dish.price, amount: dish.price * billedQuantity }],
+      adjustments: [],
+    },
+  };
+}
+
+function imageDemoButton(action, label, style = "chip") {
+  return `<button type="button" class="${style}" data-image-demo="${action}">${esc(label)}</button>`;
+}
+
+function imageDemoContent() {
+  if (imageDemo.step === "intro") {
+    return `<p>${esc(t("예시 메뉴를 고르고, 한국어로 주문한 뒤 영수증이 주문과 맞는지 확인해 보세요.", "Pick a sample dish, order it in Korean, then check the receipt against your order."))}</p>
+      ${imageDemoButton("start", t("예시로 따라가기", "Try the sample"), "primary")}`;
+  }
+  if (imageDemo.step === "choose") {
+    return `<ul class="ma-image-demo-dishes">${imageDemoDishes.map((dish) => `<li>
+      <button type="button" class="ma-menu-item" data-image-demo="${dish.id}">
+        <span>${esc(t(dish.original, dish.english))}${state.lang !== "ko" ? `<small lang="ko">${esc(dish.original)}</small>` : ""}</span>
+        <bdi>${esc(money(dish.price))}</bdi>
+      </button></li>`).join("")}</ul>`;
+  }
+  if (imageDemo.step === "order") {
+    const dish = imageDemo.dish;
+    return `<div class="ma-image-demo-order">
+      <p class="ma-image-demo-phrase" lang="ko" dir="ltr">${esc(menuOrderPhrase({ ...dish, quantity: imageDemo.quantity }))}</p>
+      ${state.lang !== "ko" ? `<p>${esc(t("주문 수량", "Quantity") + " " + imageDemo.quantity + " · " + dish.english)}</p>` : ""}
+      <div class="ma-image-demo-quantity" role="group" aria-label="${esc(t("주문 수량", "Order quantity"))}">
+        ${[1, 2].map((value) => `<button type="button" class="chip" data-image-demo="qty-${value}" aria-pressed="${value === imageDemo.quantity}">${esc(t(value === 1 ? "1개" : "2개", value === 1 ? "1 serving" : "2 servings"))}</button>`).join("")}
+      </div>
+    </div><div class="actions">
+      ${imageDemoButton("compare", t("예시 영수증 대조", "Compare sample receipt"), "primary")}
+      ${imageDemoButton("start", t("메뉴 다시 고르기", "Choose another dish"))}
+    </div>`;
+  }
+
+  const draft = imageDemoReceipt();
+  const [row] = receiptComparison(draft).rows;
+  const amount = (quantity, value) => esc(t(`${quantity}개`, quantity === 1 ? "1 serving" : `${quantity} servings`) + " · " + money(value));
+  return `<div class="ma-image-demo-evidence">
+    <div><small>${esc(t("내 주문", "Your order"))}</small><strong>${amount(row.expectedQuantity, row.expected)}</strong></div>
+    <div><small>${esc(t("예시 영수증", "Sample receipt"))}</small><strong>${amount(row.quantity, row.billed)}</strong></div>
+  </div>
+  <p class="ma-image-demo-difference">${esc(t("더 청구된 금액", "Extra charge"))} <bdi>${esc(money(row.billed - row.expected))}</bdi></p>
+  <section class="ma-receipt-check">${receiptCheckContent(draft, true)}</section>
+  <div class="actions">
+    ${imageDemoButton("back", t("주문 다시 보기", "Back to order"))}
+    ${imageDemoButton("close", t("예시 끝내기", "Finish sample"))}
+  </div>`;
+}
+
+function imageOrderDemo() {
+  const headings = {
+    intro: ["주문·계산 예시 체험", "Try ordering and checking the bill"],
+    choose: ["예시 메뉴에서 고르기", "Choose a sample dish"],
+    order: ["식당 직원에게 보여줄 문장", "Show your order to staff"],
+    compare: ["주문과 영수증 비교", "Compare your order with the receipt"],
+  };
+  return `<section class="ma-image-demo" aria-labelledby="image-demo-title">
+    <div class="ma-image-demo-heading">
+      <h2 id="image-demo-title" tabindex="-1">${esc(pair(headings[imageDemo.step]))}</h2>
+      ${imageDemo.step === "intro" ? "" : `<small>${esc(t("예시 · 여행 지갑에 저장되지 않아요", "Sample · nothing is saved to your travel wallet"))}</small>`}
+    </div>
+    ${imageDemoContent()}
+    ${imageDemo.step === "choose" ? imageDemoButton("close", t("예시 닫기", "Close sample")) : ""}
+  </section>`;
+}
+
+document.addEventListener("click", (event) => {
+  const action = event.target.closest("[data-image-demo]")?.dataset.imageDemo;
+  if (!action || ui.page !== "images") return;
+  const dish = imageDemoDishes.find((item) => item.id === action);
+  if (action === "start") Object.assign(imageDemo, { step: "choose", dish: null, quantity: 1 });
+  else if (dish) Object.assign(imageDemo, { step: "order", dish, quantity: 1 });
+  else if (action === "compare" && imageDemo.dish) imageDemo.step = "compare";
+  else if (action === "back" && imageDemo.dish) imageDemo.step = "order";
+  else if (action === "close") Object.assign(imageDemo, { step: "intro", dish: null, quantity: 1 });
+  else if (action === "qty-1" || action === "qty-2") imageDemo.quantity = Number(action.slice(-1));
+  else return;
+  render();
+  const focus = action.startsWith("qty-") ? document.querySelector(`[data-image-demo="${action}"]`)
+    : document.getElementById("image-demo-title");
+  focus?.focus();
+});
+
 function imageTools() {
   const tools = [
     ["menu", "scan/menu", "cup", t("메뉴판", "Menu"), t("메뉴명을 번역하고 가격을 확인해 한국어로 주문해요.", "Translate dish names, check prices, and order in Korean.")],
@@ -332,7 +443,7 @@ function imageTools() {
         <span id="image-${mode}-description">${esc(description)}</span>
       </span>
     </button></li>`).join("");
-  return `<ul class="ma-image-tools">${cards}</ul>`;
+  return `${imageOrderDemo()}<ul class="ma-image-tools">${cards}</ul>`;
 }
 
 function imageNavigation(current, language = state.lang) {

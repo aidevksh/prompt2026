@@ -126,3 +126,60 @@
 .ma-order-fields label { display: grid; gap: .25rem; align-content: end; min-inline-size: 0; }
 .ma-order-fields input { min-block-size: 44px; inline-size: 100%; }
 .ma-order-draft li button { margin-inline-start: .45rem; }
+
+.ma-image-demo {
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--teal);
+  border-radius: 16px;
+  background: var(--wash);
+  padding: clamp(1rem, 3vw, 1.5rem);
+  margin-block-end: 1rem;
+  overflow-wrap: anywhere;
+}
+.ma-image-demo-heading { display: grid; gap: .25rem; margin-block-end: .65rem; }
+.ma-image-demo-heading h2, .ma-image-demo p { margin-block: 0; }
+.ma-image-demo-heading small { color: var(--muted); }
+.ma-image-demo p + button { margin-block-start: .75rem; }
+.ma-image-demo button { min-block-size: 44px; }
+.ma-image-demo :focus-visible, .ma-receipt-staff summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.ma-image-demo .actions { margin-block-start: .75rem; gap: .5rem; }
+.ma-image-demo-dishes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .5rem;
+  padding: 0;
+  margin-block: 0 .75rem;
+  list-style: none;
+}
+.ma-image-demo-dishes small { display: block; margin-block-start: .15rem; }
+.ma-image-demo-dishes bdi, .ma-image-demo-evidence strong { color: var(--teal); }
+.ma-image-demo-order, .ma-receipt-staff-copy {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: .8rem;
+  min-inline-size: 0;
+}
+.ma-image-demo-order .ma-image-demo-phrase, .ma-receipt-staff-copy strong {
+  display: block;
+  font-size: clamp(1.4rem, 5vw, 2.25rem);
+  line-height: 1.3;
+  font-weight: 750;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.ma-image-demo-quantity { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .6rem; }
+.ma-image-demo-quantity [aria-pressed="true"] { background: var(--teal); color: var(--paper); }
+.ma-image-demo-evidence {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
+  gap: .5rem;
+  margin-block: 0 .75rem;
+}
+.ma-image-demo-evidence > div { background: var(--paper); border-radius: 10px; padding: .65rem; }
+.ma-image-demo-evidence small, .ma-image-demo-evidence strong { display: block; }
+.ma-image-demo p.ma-image-demo-difference { margin-block: .35rem .75rem; font-weight: 750; }
+.ma-image-demo-difference bdi { margin-inline-start: .3rem; font-variant-numeric: tabular-nums; }
+.ma-image-demo .ma-receipt-summary { margin-block-end: .25rem; }
+.ma-receipt-staff { border-block-start: 1px solid var(--line); margin-block-start: .4rem; }
+.ma-receipt-staff-copy p { margin-block: .5rem 0; }

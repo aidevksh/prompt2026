@@ -46,6 +46,7 @@ const ui = {
   query: "",
   age: "",
   country: "",
+  travelSample: false,
   receipt: null,
   phrase: 0,
   customPhrase: "",
@@ -106,12 +107,16 @@ function readRoute() {
   const [raw, query] = location.hash.slice(1).split("?"),
     params = new URLSearchParams(query);
   ui.page = Object.hasOwn(pages, raw) ? raw : "home";
-  ui.travelStopId = ["transit", "weather", "access"].includes(ui.page) &&
-    getItem(state.itinerary, params.get("stop")) ? params.get("stop")
-    : ui.page === "transit" && params.get("manual") !== "1" ? upcomingTransitStops()[0]?.id || "" : "";
+  ui.travelSample = ["transit", "weather"].includes(ui.page) && params.get("sample") === "1";
+  ui.travelStopId = "";
+  if (!ui.travelSample && ["transit", "weather", "access"].includes(ui.page)) {
+    const stop = getItem(state.itinerary, params.get("stop"));
+    if (stop) ui.travelStopId = stop.id;
+    else if (ui.page === "transit" && params.get("manual") !== "1") ui.travelStopId = upcomingTransitStops()[0]?.id || "";
+  }
   ui.weatherPeriod = Object.hasOwn(weatherPeriods, params.get("period"))
     ? params.get("period") : ui.travelStopId ? "arrival" : "now";
-  if (ui.page !== "transit" || transitLookup.stop !== ui.travelStopId) cancelTransitLookup();
+  if (ui.travelSample || ui.page !== "transit" || transitLookup.stop !== ui.travelStopId) cancelTransitLookup();
   ui.menuOrder = ui.page === "showcard" && params.get("from") === "menu" && params.get("order") === "1";
   ui.menuTranslationLang = "";
   ui.edit = params.get("id") || "";
@@ -152,8 +157,8 @@ function readRoute() {
     shell.querySelector('form[data-form="trip"] [name="hotel"]')?.focus();
   if (ui.page === "community" && location.protocol !== "file:")
     refreshReviews();
-  if (ui.page === "weather") refreshWeather(weatherTarget());
-  if (ui.page === "transit") startItineraryTransit();
+  if (!ui.travelSample && ui.page === "weather") refreshWeather(weatherTarget());
+  if (!ui.travelSample && ui.page === "transit") startItineraryTransit();
   window.scrollTo(0, 0);
 }
 function closeDialog(focus = true) {
@@ -426,11 +431,11 @@ function dispatch(id, onComplete) {
     return;
   }
   if (action === "refreshweather") {
-    refreshWeather(ui.page === "weather" ? weatherTarget() : chatWeatherTarget(), true);
+    if (!ui.travelSample) refreshWeather(ui.page === "weather" ? weatherTarget() : chatWeatherTarget(), true);
     return;
   }
   if (action === "weatherperiod" && Object.hasOwn(weatherPeriods, key)) {
-    route("weather", { ...(ui.travelStopId ? { stop: ui.travelStopId } : {}), period: key });
+    if (!ui.travelSample) route("weather", { ...(ui.travelStopId ? { stop: ui.travelStopId } : {}), period: key });
     return;
   }
   if (action === "journeystop") {
@@ -440,6 +445,13 @@ function dispatch(id, onComplete) {
   if (["travel-weather", "travel-access", "travel-transit"].includes(action)) {
     const stop = key || ui.travelStopId;
     const page = action.slice("travel-".length);
+    if (ui.travelSample && !key && page !== "access") {
+      if (ui.page !== page) {
+        const previousRoute = new URLSearchParams(location.hash.split("?")[1]).get("route");
+        route(page, { sample: 1, ...(previousRoute ? { route: previousRoute } : {}) });
+      }
+      return;
+    }
     const params = stop ? { stop } : {};
     if (page === "weather" && (stop || activeTransitRoute()?.arrival)) params.period = "arrival";
     route(page, params);

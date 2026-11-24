@@ -296,6 +296,59 @@ test("using the current location refreshes the same itinerary destination", asyn
   `);
 });
 
+test("sample transit and weather links share routes without starting a live request", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    let requests = 0;
+    fetch = () => { requests++; throw new Error("sample started a live request"); };
+    state.trip.hotel = "서울 호텔";
+    state.itinerary = [{ id: "live-stop", date: "2026-12-10", time: "11:00", name: "경복궁" }];
+    const pending = new AbortController();
+    Object.assign(transitLookup, { stop: "live-stop", request: pending });
+    route("transit", { sample: 1, route: "less-transfer", stop: "live-stop" });
+    readRoute();
+    assert.equal(pending.signal.aborted, true);
+    assert.equal(ui.travelStopId, "");
+    assert.match(transportView(), /data-transit-sample-route="less-transfer" aria-pressed="true"/);
+    assert.match(transportView(), /#weather\?sample=1&amp;route=less-transfer/);
+    dispatch("travel-weather");
+    readRoute();
+    assert.equal(ui.travelSample, true);
+    assert.equal(location.hash, "#weather?sample=1&route=less-transfer");
+    assert.match(weatherPage(), /#transit\?sample=1&amp;route=less-walking/);
+    assert.match(weatherDemoResult("clear"), /#transit\?sample=1&amp;route=fastest/);
+    dispatch("refreshweather");
+    dispatch("travel-transit");
+    readRoute();
+    assert.equal(location.hash, "#transit?sample=1&route=less-transfer");
+    assert.equal(requests, 0);
+  `);
+});
+
+test("image rehearsal finds an extra charge without writing to the real order or wallet", () => {
+  const { run, events } = loadApp();
+  run(String.raw`
+    ui.page = "images";
+    state.orderItems = [{ id: "active-order", name: "기존 주문", quantity: 3, unitPrice: 5000 }];
+    const previousOrder = JSON.stringify(state.orderItems);
+    fetch = () => { throw new Error("sample started a live request"); };
+  `);
+  for (const action of ["start", "bibimbap", "qty-2", "compare"]) {
+    for (const listener of events.click) listener({ target: { closest: (selector) =>
+      selector === "[data-image-demo]" ? { dataset: { imageDemo: action } } : null,
+    } });
+  }
+  run(String.raw`
+    assert.equal(imageDemoReceipt().cost, 33000);
+    assert.equal(receiptComparison(imageDemoReceipt()).rows[0].status, "different");
+    assert.match(imageOrderDemo(), /더 청구된 금액 <bdi>₩11,000/);
+    assert.match(imageOrderDemo(), /직원에게 보여주기/);
+    assert.equal(JSON.stringify(state.orderItems), previousOrder);
+    assert.equal(getReceiptDraft(), undefined);
+    assert.equal(state.expenses.length, 0);
+  `);
+});
+
 test("weather rejects a mismatched forecast and keeps the last good sample during a failed refresh", async () => {
   const { run } = loadApp();
   await run(String.raw`

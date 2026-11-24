@@ -35,7 +35,7 @@ if BIND == "127.0.0.1":
 FILES = {"/", "/index.html", "/assets/seoul.webp", "/assets/photos/credits.js"}
 FILES.update(f"/styles/{name}.css" for name in (
     "design", "atlas", "conversation", "command", "voice", "glass", "brand",
-    "theme", "mobile", "liquid", "menu", "travel",
+    "theme", "mobile", "liquid", "menu", "travel", "transit-sample", "weather-demo",
 ))
 FILES.update(f"/scripts/{name}.js" for name in (
     "app", "assistant", "catalog", "command", "community", "conditions",

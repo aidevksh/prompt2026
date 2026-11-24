@@ -41,6 +41,15 @@ const panel = (title, body) =>
   '<section class="panel">' + head(title) + body + "</section>";
 const note = (txt) => '<p class="note">' + esc(txt) + "</p>";
 const pill = (txt) => '<span class="pill">' + esc(txt) + "</span>";
+function travelSampleEntry(href, glyph, title, description, label) {
+  return `<section class="ma-sample-entry">
+    <div class="ma-sample-entry-copy">
+      <span class="ma-sample-tag">${icon(glyph)}${esc(t("예시 체험", "Sample experience"))}</span>
+      <h2>${esc(title)}</h2><p>${esc(description)}</p>
+    </div>
+    <a class="ma-sample-link" href="${esc(href)}">${esc(label)}</a>
+  </section>`;
+}
 const field = (key, label, type = "text", val = "", attrs = "") =>
   "<label>" +
   esc(label) +
