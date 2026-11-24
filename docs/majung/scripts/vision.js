@@ -1,62 +1,342 @@
 "use strict";
-async function extractPhoto(blob, mode) {
-  if (blob.size > 4000000) {
-    throw new Error(
-      t("4MB 이하 사진을 선택하세요.", "Choose a photo under 4 MB."),
-    );
-  }
-  const image = await new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result.split(",")[1]);
-    r.onerror = reject;
-    r.readAsDataURL(blob);
-  });
-  const res = await fetch("/api/vision", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ image, mode, lang: state.lang }),
-    signal: AbortSignal.timeout(45000),
-  });
-  if (!res.ok) throw Error();
-  const result = await res.json();
-  if (!result.original && !result.translation) throw Error();
-  return result;
+
+function photoLanguageField(id, language, label) {
+  const options = languageCodes.map((code) =>
+    `<option value="${code}" ${code === language ? "selected" : ""}>${esc(nativeName(code))}</option>`,
+  ).join("");
+  return `<label class="language-select ma-photo-language">${esc(label)}
+    <select id="${esc(id)}">${options}</select>
+  </label>`;
 }
 
-async function readImage() {
-  if (!(modelReady || nativeOCR) || !ui.photo) return;
-  const source = ui.photo,
-    mode = ui.scan;
+async function photoJpeg(source, maxEdge = 1280) {
+  const image = new Image();
+  image.src = source;
+  await image.decode();
+  const scale = Math.min(1, maxEdge / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const ctx = canvas.getContext("2d", { alpha: false });
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
+}
+
+function announcePhoto(message) {
+  document.getElementById("chat-status").textContent = message;
+}
+
+function stopPhotoRequest(scan) {
+  const request = scan.pending;
+  scan.pending = null;
+  request?.abort();
+}
+
+function photoPicker(mode, scan, text, captureLabel) {
+  const busy = !!scan.pending;
+  const camera = scan.photo || scan.error ? text("다시 촬영", "Retake photo") : captureLabel;
+  return `<div class="actions ma-menu-actions">
+    <button type="button" class="primary" data-action="${mode}-camera" aria-disabled="${busy}">${icon("camera")}<span>${esc(camera)}</span></button>
+    <button type="button" class="light" data-action="${mode}-file" aria-disabled="${busy}">${esc(text("사진 선택", "Choose photo"))}</button>
+    <input id="${mode}-camera" type="file" accept="image/*" capture="environment" hidden>
+    <input id="${mode}-file" type="file" accept="image/*" hidden>
+  </div>`;
+}
+
+function photoFeedback(mode, text, message, { pending = false, retry = false } = {}) {
+  if (!message) return "";
+  return `<div class="ma-menu-feedback" lang="${esc(mode === "menu" ? menuLanguage() : mode === "docent" ? docentLanguage() : state.lang)}">
+    <p>${esc(message)}</p>
+    ${pending ? `<small>${esc(text("사진을 분석하는 데 시간이 걸릴 수 있어요.", "Photo analysis can take a moment."))}</small>` : ""}
+    ${pending || retry ? `<div class="actions">${pending
+      ? button(`${mode}-cancel`, text("분석 취소", "Cancel analysis"), "light")
+      : button(`${mode}-retry`, text("다시 시도", "Try again"), "light")}</div>` : ""}
+  </div>`;
+}
+
+function cancelPhotoAnalysis(mode) {
+  const scan = { menu: menuScan, receipt: receiptScan, docent: docentScan }[mode];
+  if (!scan?.pending) return;
+  stopPhotoRequest(scan);
+  scan.error = "cancelled";
+  render();
+  announcePhoto(document.querySelector(".ma-menu-feedback p")?.textContent || "");
+  document.querySelector(`[data-action="${mode}-camera"]`)?.focus();
+}
+
+const receiptScan = { photo: "", pending: null, error: "" };
+
+function clearReceiptScan() {
+  if (receiptScan.photo || receiptScan.error) announcePhoto("");
+  stopPhotoRequest(receiptScan);
+  if (receiptScan.photo) URL.revokeObjectURL(receiptScan.photo);
+  Object.assign(receiptScan, { photo: "", pending: null, error: "" });
+}
+
+function receiptScanner() {
+  if (getReceiptDraft()) return panel(t("영수증 사진 읽기", "Read a receipt photo"), `
+    <p>${esc(t("이 탭에 확인 중인 영수증이 있어요.", "You have a receipt in progress in this tab."))}</p>
+    <div class="actions ma-menu-actions">
+      ${button("receipt/resume", t("초안 이어서 확인", "Continue receipt review"), "primary")}
+      ${button("receipt/discard", t("초안 삭제", "Discard draft"), "light")}
+    </div>`);
+  const message = receiptScan.pending ? t("영수증을 읽고 있어요.", "Reading the receipt…") : {
+    image: t("사진을 열지 못했어요. 다시 촬영하거나 다른 사진을 골라주세요.", "This photo could not be opened. Retake it or choose another photo."),
+    unreadable: t("영수증을 읽을 수 없어요. 밝은 곳에서 가게명과 금액이 보이게 다시 찍거나 직접 입력하세요.", "No receipt details were readable. Retake it in good light with the merchant and amounts visible, or enter them manually."),
+    model: t("영수증을 분석하지 못했어요. 다시 시도하거나 직접 입력하세요.", "Could not analyze this receipt. Try again or enter the details manually."),
+    cancelled: t("영수증 분석을 취소했어요.", "Receipt analysis cancelled."),
+  }[receiptScan.error];
+  return panel(t("영수증 사진 읽기", "Read a receipt photo"), `
+    ${receiptAvailable ? `<p class="ma-menu-note">${esc(t("가게명부터 결제 합계까지 영수증 전체가 보이게 찍어주세요.", "Photograph the whole receipt, from the merchant to the final total."))}</p>
+    ${photoPicker("receipt", receiptScan, t, t("영수증 촬영", "Take a receipt photo"))}`
+    : `<p>${esc(t("사진 분석은 로컬 마중 서버에서 사용할 수 있어요.", "Photo analysis is available on the local Majung server."))}</p>`}
+    ${photoFeedback("receipt", t, message, { pending: receiptScan.pending, retry: ["model", "cancelled"].includes(receiptScan.error) })}
+    ${receiptScan.pending ? "" : `<div class="actions">${button("receipt/sample", t("예시 영수증", "Sample receipt"), "chip", "scan")}
+      ${button("receipt/manual", t("직접 입력", "Enter manually"), "chip")}</div>`}`);
+}
+
+async function readReceiptPhoto() {
+  if (!receiptAvailable || !receiptScan.photo || receiptScan.pending) return;
+  const request = new AbortController();
+  Object.assign(receiptScan, { pending: request, error: "" });
+  render();
+  announcePhoto(t("영수증을 읽고 있어요.", "Reading the receipt…"));
+  const timeout = setTimeout(() => request.abort(), 90000);
+  let failure = "image";
   try {
-    const blob = await (await fetch(source)).blob();
-    notify(t("사진을 읽고 있어요.", "Reading the photo…"));
-    const result = await extractPhoto(blob, mode);
-    if (ui.page !== "scan" || ui.photo !== source || ui.scan !== mode) return;
-    if (mode === "menu") {
-      ui.menuText = result.original || "";
-      ui.menuTranslation = result.translation || "";
-      render();
-    } else {
-      ui.receipt = {
-        original: result.original || "",
-        name: result.translation || result.original,
-        cost: Number.isFinite(result.amount) ? result.amount : "",
-        item: "",
-      };
-      route("expense", { source: "photo" });
+    const image = await photoJpeg(receiptScan.photo);
+    failure = "model";
+    const response = await fetch("/api/receipt", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image }), signal: request.signal,
+    });
+    if (!response.ok) throw new Error("Receipt analysis unavailable");
+    const result = await response.json();
+    if (receiptScan.pending === request) {
+      if (result.status === "unreadable") {
+        receiptScan.error = "unreadable";
+        return;
+      }
+      const photo = receiptScan.photo;
+      receiptScan.photo = "";
+      startReceiptReview(result, photo);
+      announcePhoto(t("영수증을 읽었어요.", "Receipt read."));
+      notify(t("영수증을 확인한 뒤 저장하세요.", "Review the receipt before saving."));
     }
-    notify(
-      t(
-        "읽은 내용을 확인하고 고쳐 주세요.",
-        "Check and correct the extracted details.",
-      ),
-    );
   } catch {
-    notify(
-      t(
-        "사진을 읽지 못했어요. 직접 입력하거나 이미지 지원 모델을 확인하세요.",
-        "Could not read the image. Enter details or check the vision model.",
-      ),
-    );
+    if (receiptScan.pending === request) receiptScan.error = failure;
+  } finally {
+    clearTimeout(timeout);
+    if (receiptScan.pending === request) {
+      receiptScan.pending = null;
+      if (receiptScan.error) {
+        render();
+        announcePhoto(document.querySelector(".ma-menu-feedback p")?.textContent || "");
+      }
+    }
   }
 }
+
+document.addEventListener("change", (event) => {
+  if (ui.page !== "scan" || ui.scan !== "receipt" || receiptScan.pending) return;
+  const { id, files } = event.target;
+  const photo = files?.[0];
+  if (!["receipt-camera", "receipt-file"].includes(id) || !photo) return;
+  clearReceiptScan();
+  if (photo.size > 32_000_000) {
+    receiptScan.error = "image";
+    render();
+    announcePhoto(document.querySelector(".ma-menu-feedback p")?.textContent || "");
+    return;
+  }
+  receiptScan.photo = URL.createObjectURL(photo);
+  readReceiptPhoto();
+});
+
+const docentScan = { photo: "", pending: null, result: null, error: "", utterance: null };
+const docentLanguage = () => languageCodes.includes(state.docentLanguage) ? state.docentLanguage : state.lang;
+
+function docentText(ko, en) {
+  return t(ko, en, docentLanguage());
+}
+
+function stopDocentAudio() {
+  if (!docentScan.utterance) return;
+  docentScan.utterance = null;
+  window.speechSynthesis?.cancel();
+}
+
+function clearDocentPhoto() {
+  if (docentScan.photo || docentScan.error) announcePhoto("");
+  stopPhotoRequest(docentScan);
+  if (docentScan.photo) URL.revokeObjectURL(docentScan.photo);
+  stopDocentAudio();
+  Object.assign(docentScan, { photo: "", pending: null, result: null, error: "" });
+}
+
+function docentFeedback() {
+  const status = docentScan.result?.status;
+  if (docentScan.pending) return docentText("설명판을 읽고 있어요.", "Reading the exhibit label…");
+  if (docentScan.error === "image") return docentText("사진을 열 수 없어요. 다시 촬영하거나 다른 사진을 골라주세요.", "This photo could not be opened. Retake it or choose another photo.");
+  if (docentScan.error === "provider") return docentText("분석 서비스가 바뀌었어요. 새로고침한 뒤 사진을 다시 골라주세요.", "The analysis service changed. Reload the page and select the photo again.");
+  if (docentScan.error === "cancelled") return docentText("설명판 분석을 취소했어요.", "Exhibit label analysis cancelled.");
+  if (docentScan.error === "model") return docentText("설명판을 분석하지 못했어요. 이미지 모델 연결을 확인하고 다시 시도해 주세요.", "Could not analyze the label. Check the vision model and try again.");
+  if (status === "unreadable") return docentText("읽을 수 있는 글이 부족해요. 반사를 피해 설명판을 가까이 찍어주세요.", "There was not enough readable text. Move closer and avoid glare.");
+  if (status === "partial") return docentText("설명판에서 읽을 수 있는 부분을 바탕으로 해설했어요.", "This guide uses the readable parts of the label.");
+  if (status === "translation_unavailable") return docentText("선택한 언어로 해설을 준비하지 못했어요. 원문을 확인하거나 다시 시도하세요.", "A guide in the selected language is unavailable. Read the original or try again.");
+  return "";
+}
+
+function docentScreen() {
+  const language = docentLanguage();
+  const feedback = docentFeedback();
+  const result = docentScan.result;
+  const onServer = !!docentProvider;
+  const hint = docentProvider === "claude"
+    ? docentText("선택한 사진은 설명판 분석을 위해 Claude로 전송돼요.", "The selected photo is sent to Claude for label analysis.")
+    : docentText("설명판 전체가 보이도록 반사를 피해 찍어주세요.", "Keep the full label in the frame and avoid glare.");
+  return panel(docentText("전시 설명판 읽기", "Read an exhibit label"), `
+    ${photoLanguageField("docent-language", language, docentText("해설 언어", "Guide language"))}
+    ${onServer ? `
+      <p class="ma-menu-note">${esc(hint)}</p>
+      ${photoPicker("docent", docentScan, docentText, docentText("설명판 촬영", "Take a label photo"))}`
+      : `<p>${esc(docentText("도슨트 분석이 가능한 마중 서버에서 이 화면을 열어주세요.", "Open this screen on a Majung server with exhibit analysis enabled."))}</p>`}
+    ${photoFeedback("docent", docentText, feedback, { pending: docentScan.pending,
+      retry: ["model", "cancelled"].includes(docentScan.error) || result?.status === "translation_unavailable" })}
+    ${result?.explanation ? `<section class="ma-docent-result" aria-labelledby="docent-result-title" lang="${result.language}">
+      <h3 id="docent-result-title" dir="auto">${esc(result.title || docentText("쉬운 해설", "Easy guide"))}</h3>
+      <p class="ma-docent-explanation" dir="auto">${esc(result.explanation)}</p>
+      <div class="actions ma-menu-actions">
+        ${button("docent-listen", docentScan.utterance ? docentText("재생 중지", "Stop audio") : docentText("해설 듣기", "Listen to guide"), "primary", "sound")}
+      </div>
+      <details>
+        <summary>${esc(docentText("설명판 원문 일부", "Original label excerpt"))}</summary>
+        <blockquote dir="auto" lang="${esc(result.sourceLanguage || "")}">${esc(result.sourceText)}</blockquote>
+      </details>
+    </section>` : result?.sourceText ? `<section class="ma-docent-result">
+      <h3>${esc(docentText("설명판 원문", "Original label"))}</h3>
+      <blockquote dir="auto" lang="${esc(result.sourceLanguage || "")}">${esc(result.sourceText)}</blockquote>
+    </section>` : ""}
+    ${docentScan.photo && docentScan.error !== "image" ? `<details class="ma-menu-input"><summary>${esc(docentText("선택한 사진", "Selected image"))}</summary>
+      <img class="preview" alt="${esc(docentText("선택한 설명판 사진", "Selected exhibit label photo"))}" src="${esc(docentScan.photo)}"></details>` : ""}`);
+}
+
+function redrawDocent() {
+  const keepLanguageFocus = document.activeElement?.id === "docent-language";
+  render();
+  if (keepLanguageFocus) document.getElementById("docent-language")?.focus({ preventScroll: true });
+}
+
+async function readDocentPhoto() {
+  if (!docentProvider || !docentScan.photo || docentScan.pending) return;
+  const request = new AbortController();
+  const language = docentLanguage();
+  const provider = docentProvider;
+  stopDocentAudio();
+  Object.assign(docentScan, { pending: request, result: null, error: "" });
+  redrawDocent();
+  announcePhoto(docentFeedback());
+  const timeout = setTimeout(() => request.abort(), 175000);
+  let failure = "image";
+  try {
+    const image = await photoJpeg(docentScan.photo, provider === "claude" ? 2048 : 1280);
+    failure = "model";
+    const response = await fetch("/api/docent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image, lang: language, provider }),
+      signal: request.signal,
+    });
+    if (!response.ok) {
+      if (response.status === 409) failure = "provider";
+      throw new Error("Exhibit guide unavailable");
+    }
+    const result = await response.json();
+    if (docentScan.pending === request) {
+      docentScan.result = result.language === language || !result.explanation
+        ? result : { ...result, explanation: "", status: "translation_unavailable" };
+    }
+  } catch {
+    if (docentScan.pending === request) docentScan.error = failure;
+  } finally {
+    clearTimeout(timeout);
+    if (docentScan.pending === request) {
+      docentScan.pending = null;
+      if (docentLanguage() !== language && docentScan.error !== "image" && docentScan.error !== "provider") {
+        readDocentPhoto();
+      } else {
+        redrawDocent();
+        announcePhoto(docentFeedback() || docentText("해설이 준비됐어요.", "The exhibit guide is ready."));
+      }
+    }
+  }
+}
+
+function playDocentAudio() {
+  const result = docentScan.result;
+  if (!result?.explanation) return;
+  if (docentScan.utterance) {
+    stopDocentAudio();
+    redrawDocent();
+    return;
+  }
+  const speech = window.speechSynthesis;
+  const unavailable = () => notify(docentText("이 기기에서 선택한 언어의 음성을 재생할 수 없어요.", "This device could not play a voice in the selected language."));
+  if (!speech || !window.SpeechSynthesisUtterance) return unavailable();
+  const base = (tag) => ({ nb: "no", nn: "no", fil: "tl", iw: "he" })[tag.split(/[-_]/)[0]] || tag.split(/[-_]/)[0];
+  const preferred = { ko: "ko-KR", en: "en-US", zh: "zh-CN", ja: "ja-JP", tl: "fil-PH", no: "nb-NO" }[result.language] || result.language;
+  const voices = speech.getVoices();
+  const voice = voices.find((voice) => voice.lang.toLowerCase() === preferred.toLowerCase())
+    || voices.find((voice) => base(voice.lang.toLowerCase()) === result.language);
+  if (voices.length && !voice) return unavailable();
+  if (voiceSession.phase !== "off") voiceStop();
+  speech.cancel();
+  const utterance = new SpeechSynthesisUtterance([result.title, result.explanation].filter(Boolean).join(". "));
+  utterance.lang = voice?.lang || preferred;
+  if (voice) utterance.voice = voice;
+  utterance.rate = 0.93;
+  const finished = (failed) => {
+    if (docentScan.utterance !== utterance) return;
+    docentScan.utterance = null;
+    redrawDocent();
+    if (failed) unavailable();
+  };
+  utterance.onend = () => finished(false);
+  utterance.onerror = () => finished(true);
+  docentScan.utterance = utterance;
+  try {
+    speech.speak(utterance);
+    redrawDocent();
+  } catch {
+    finished(true);
+  }
+}
+
+document.addEventListener("change", (event) => {
+  if (ui.page !== "docent") return;
+  const { id, value, files } = event.target;
+  if (id === "docent-language" && languageCodes.includes(value)) {
+    state.docentLanguage = value;
+    persist();
+    stopDocentAudio();
+    if (docentScan.photo && !docentScan.pending && docentScan.error !== "image") readDocentPhoto();
+    else redrawDocent();
+    loadLanguage(value).then(() => {
+      if (ui.page === "docent" && docentLanguage() === value && value !== "ko" && value !== "en") redrawDocent();
+    }).catch(() => {});
+    return;
+  }
+  const photo = files?.[0];
+  if (!["docent-camera", "docent-file"].includes(id) || !photo || docentScan.pending) return;
+  clearDocentPhoto();
+  if (photo.size > 32_000_000) {
+    docentScan.error = "image";
+    redrawDocent();
+    announcePhoto(docentFeedback());
+    return;
+  }
+  docentScan.photo = URL.createObjectURL(photo);
+  readDocentPhoto();
+});

@@ -5,14 +5,15 @@ function wallet() {
     panel(
       t("지출 내역", "Expense history"),
       button("new/expense", t("지출 추가", "Add expense"), "primary", "plus") +
-        linkPage("scan", "text") +
+        button("scan/receipt", t("영수증 읽기", "Read a receipt"), "text", "scan") +
         (state.expenses.length
           ? state.expenses
               .map(
                 (e) =>
-                  '<div class="line"><b>' +
+                  '<div class="line"><div><b>' +
                   esc(e.name) +
-                  "</b><span>" +
+                  "</b>" + (e.receipt?.date ? "<small>" + esc(e.receipt.date) + "</small>" : "") +
+                  "</div><span>" +
                   money(e.cost) +
                   "</span>" +
                   button("expense/" + e.id, t("수정", "Edit"), "chip") +
@@ -47,27 +48,234 @@ function wallet() {
     "</aside></div>"
   );
 }
+let receiptPreview = "";
+const receiptDraftKey = "majung.receipt-drafts.v1";
+const receiptDrafts = Object.create(null);
+try {
+  Object.assign(receiptDrafts, JSON.parse(sessionStorage.getItem(receiptDraftKey)));
+} catch {}
+
+const receiptDraftId = (id = "") => id ? `expense:${id}` : "new";
+const getReceiptDraft = (id) => receiptDrafts[receiptDraftId(id)];
+
+function setReceiptDraft(draft, id) {
+  const key = receiptDraftId(id);
+  if (draft) receiptDrafts[key] = draft;
+  else delete receiptDrafts[key];
+  try {
+    sessionStorage.setItem(receiptDraftKey, JSON.stringify(receiptDrafts));
+  } catch {}
+}
+
+function clearReceiptPreview() {
+  if (receiptPreview) {
+    URL.revokeObjectURL(receiptPreview);
+    announcePhoto("");
+  }
+  receiptPreview = "";
+}
+
+function startReceiptReview(result = {}, photo = "") {
+  clearReceiptPreview();
+  receiptPreview = photo;
+  setReceiptDraft({
+    name: result.merchant || "", cost: result.total ?? "", item: "", original: "",
+    receipt: {
+      date: result.date || "",
+      items: result.items || [],
+      adjustments: result.adjustments || [],
+      orders: structuredClone(state.orderItems),
+      needsReview: result.needsReview === true,
+    },
+  });
+  route("expense", { source: "receipt" });
+}
+
+const receiptGroups = {
+  items: { name: ["품목", "Line item"], fields: ["name", "quantity", "unitPrice", "amount"] },
+  adjustments: { name: ["할인·추가 요금", "Discount or fee"], fields: ["name", "amount"] },
+  orders: { name: ["주문 품목", "Ordered item"], fields: ["name", "quantity", "unitPrice"] },
+};
+const receiptKey = (name) => name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const knownSum = (rows, key) => rows.every((row) => Number.isInteger(row[key]))
+  ? rows.reduce((sum, row) => sum + row[key], 0) : null;
+const hasReceiptItem = (row) => row.name || [row.quantity, row.unitPrice, row.amount].some(Number.isInteger);
+
+function readReceiptDraft(formElement) {
+  const fields = Object.fromEntries(new FormData(formElement));
+  const number = (value) => value !== "" && value != null && Number.isInteger(Number(value)) ? Number(value) : null;
+  const receipt = { ...ui.receipt.receipt, date: fields["receipt-date"] || "" };
+  for (const [group, definition] of Object.entries(receiptGroups)) {
+    receipt[group] = receipt[group].map((row, index) => {
+      const prefix = `receipt-${group}-${index}-`;
+      const result = { ...row };
+      for (const key of definition.fields) {
+        result[key] = key === "name" ? (fields[prefix + key] || "").trim() : number(fields[prefix + key]);
+      }
+      if (group === "items") result.orderId = fields[prefix + "orderId"] || "";
+      return result;
+    });
+  }
+  return { ...ui.receipt, name: (fields.name || "").trim(),
+    cost: number(fields.cost) ?? "", item: fields.item || "", receipt };
+}
+
+function reviewedExpense(formElement) {
+  const { name, cost, item, receipt } = readReceiptDraft(formElement);
+  receipt.items = receipt.items.filter(hasReceiptItem);
+  receipt.adjustments = receipt.adjustments.filter((row) => row.name || Number.isInteger(row.amount));
+  receipt.orders = receipt.orders.filter((row) => row.name);
+  receipt.needsReview = false;
+  return { name, cost, item, receipt };
+}
+
+function receiptComparison(draft) {
+  const { items, orders, adjustments } = draft.receipt;
+  const charges = items.filter(hasReceiptItem);
+  const matches = new Map(orders.map((row) => [row.id, []]));
+  const unmatched = [];
+  for (const line of charges) {
+    const key = receiptKey(line.name);
+    const exact = key ? orders.filter((row) => receiptKey(row.name) === key) : [];
+    const id = matches.has(line.orderId) ? line.orderId : exact.length === 1 ? exact[0].id : "";
+    if (id) matches.get(id).push(line);
+    else unmatched.push(line);
+  }
+  const rows = orders.filter((row) => row.name).map((order) => {
+    const lines = matches.get(order.id);
+    const expected = Number.isInteger(order.quantity) && Number.isInteger(order.unitPrice) ? order.quantity * order.unitPrice : null;
+    const quantity = lines.length ? knownSum(lines, "quantity") : null;
+    const billed = lines.length ? knownSum(lines, "amount") : null;
+    const unitDiffers = Number.isInteger(order.unitPrice) && lines.some((row) => Number.isInteger(row.unitPrice) && row.unitPrice !== order.unitPrice);
+    const status = !lines.length ? "missing"
+      : ((quantity !== null && Number.isInteger(order.quantity) && quantity !== order.quantity) || (expected !== null && billed !== null && expected !== billed) || unitDiffers) ? "different"
+      : quantity === null || !Number.isInteger(order.quantity) || expected === null || billed === null ? "unknown" : "matches";
+    return { name: order.name, expectedQuantity: order.quantity, quantity, expected, billed, status, unitDiffers };
+  });
+  const linesTotal = charges.length ? knownSum(charges, "amount") : null;
+  const adjustmentsTotal = knownSum(adjustments.filter((row) => row.name || Number.isInteger(row.amount)), "amount");
+  const calculated = linesTotal !== null && adjustmentsTotal !== null ? linesTotal + adjustmentsTotal : null;
+  const lineDifferences = charges.filter((row) => [row.quantity, row.unitPrice, row.amount].every(Number.isInteger) &&
+    row.quantity * row.unitPrice !== row.amount);
+  return { rows, unmatched, calculated, lineDifferences, total: Number.isInteger(draft.cost) ? draft.cost : null };
+}
+
+function receiptCheckContent(draft, open = false) {
+  const { rows, unmatched, calculated, lineDifferences, total } = receiptComparison(draft);
+  const shown = (value, currency = false) => value == null ? "–" : currency ? money(value) : String(value);
+  const check = {
+    missing: t("연결된 청구 품목 없음", "No linked charge"),
+    different: t("수량 또는 금액 차이", "Quantity or price differs"),
+    unknown: t("수량·가격 확인 필요", "Quantity or price needs checking"),
+    matches: t("일치", "Matches"),
+  };
+  const totalLabel = calculated === null || total === null
+    ? t("영수증 자체 합계 확인 필요", "Receipt total needs checking")
+    : calculated === total ? t("영수증 자체 합계 일치", "Receipt total matches")
+    : t("영수증 자체 합계 차이", "Receipt total differs");
+  const differences = rows.filter((row) => ["missing", "different"].includes(row.status)).length + (rows.length ? unmatched.length : 0);
+  const unknown = rows.filter((row) => row.status === "unknown").length;
+  const orderLabel = !rows.length ? t("비교할 주문 기록 없음", "No order to compare")
+    : differences ? t("주문 차이 {n}건", "{n} order differences").replace("{n}", new Intl.NumberFormat(state.lang).format(differences))
+    : unknown ? t("주문 확인 필요", "Order needs checking") : t("주문 내역 일치", "Order matches");
+  const lineName = (row) => row.name || t("이름 없는 품목", "Unnamed item");
+  return `<h3>${esc(t("주문·결제 확인", "Order and payment check"))}</h3>
+    <p class="ma-receipt-summary"><strong>${esc(orderLabel)}</strong>
+      <span>${esc(totalLabel)}${calculated === null || total === null ? "" : esc(` · ${money(calculated)} / ${money(total)}`)}</span></p>
+    <details${open ? " open" : ""}><summary>${esc(t("대조 상세 보기", "View comparison details"))}</summary>
+    ${lineDifferences.length ? `<p>${esc(t("수량에 단가를 곱한 값과 금액이 다른 품목", "Lines where quantity × unit price differs from the charged amount"))}</p>
+      <ul>${lineDifferences.map((row) => `<li>${esc(lineName(row))} · ${esc(money(row.quantity * row.unitPrice))} / ${esc(money(row.amount))}</li>`).join("")}</ul>` : ""}
+    ${rows.length ? `<ul>${rows.map((row) => `<li><b>${esc(row.name)}</b> · ${esc(check[row.status])}
+      <small>${esc(t("주문", "Ordered"))} ${esc(shown(row.expectedQuantity))} / ${esc(shown(row.expected, true))} ·
+      ${esc(t("영수증", "Receipt"))} ${esc(shown(row.quantity))} / ${esc(shown(row.billed, true))}
+      ${row.unitDiffers ? ` · ${esc(t("단가 차이", "Unit price differs"))}` : ""}</small></li>`).join("")}</ul>`
+    : `<p>${esc(t("주문 품목을 추가하면 영수증과 비교할 수 있어요.", "Add the dishes you ordered to compare them with the receipt."))}</p>`}
+    ${rows.length && unmatched.length ? `<p>${esc(t("주문에 연결되지 않은 청구 품목", "Charges without a linked order item"))}</p>
+      <ul>${unmatched.map((row) => `<li>${esc(lineName(row))} · ${esc(shown(row.amount, true))}</li>`).join("")}</ul>` : ""}
+    </details>`;
+}
+
+function receiptReviewFields(draft) {
+  const { receipt } = draft;
+  const labels = { name: t("이름", "Name"), quantity: t("수량", "Quantity"), unitPrice: t("단가 (원)", "Unit price (KRW)"), amount: t("금액 (원)", "Amount (KRW)") };
+  const groups = Object.entries(receiptGroups).map(([group, definition]) => `<fieldset class="ma-receipt-group">
+    <legend>${esc(pair(definition.name))}</legend>
+    ${receipt[group].map((row, index) => {
+      const prefix = `receipt-${group}-${index}-`;
+      return `<div class="ma-receipt-row">${definition.fields.map((key) => field(prefix + key, labels[key], key === "name" ? "text" : "number", row[key] ?? "",
+        key === "name" ? 'maxlength="120"' : `inputmode="${group === "adjustments" ? "text" : "numeric"}" step="1" min="${group === "adjustments" ? -99999999 : key === "quantity" ? 1 : 0}" max="${key === "quantity" ? 999 : 99999999}"`)).join("")}
+      ${group === "items" && receipt.orders.length ? opts(prefix + "orderId", t("주문 품목 연결", "Link to ordered item"),
+        [["", t("이름으로 자동 비교", "Match by name")], ...receipt.orders.map((order, i) => [order.id, order.name || `${t("주문 품목", "Ordered item")} ${i + 1}`])], row.orderId || "") : ""}
+      <button type="button" class="chip" data-action="receipt-remove/${group}/${index}" aria-label="${esc(t("삭제", "Remove") + " · " + pair(definition.name) + " " + (index + 1))}">${esc(t("삭제", "Remove"))}</button></div>`;
+    }).join("")}
+    ${button(`receipt-add/${group}`, t(definition.name[0] + " 추가", "Add " + definition.name[1].toLowerCase()), "chip", "plus")}
+  </fieldset>`).join("");
+  const photo = !ui.edit && receiptPreview ? `<details class="ma-receipt-photo"><summary>${esc(t("원본 영수증 보기", "View receipt photo"))}</summary>
+    <img src="${esc(receiptPreview)}" alt="${esc(t("촬영한 영수증", "Photographed receipt"))}"></details>` : "";
+  return field("receipt-date", t("결제 날짜", "Purchase date"), "date", receipt.date) + photo +
+    (receipt.needsReview ? note(t("읽기 어려운 부분이 있어요. 빠진 항목이나 금액을 확인해 주세요.", "Some details were unclear. Check for missing items or amounts.")) : "") +
+    groups;
+}
+
+function updateReceiptRows(action, group, index) {
+  const formElement = shell.querySelector('form[data-form="expense"]');
+  if (!formElement || !ui.receipt?.receipt || !Object.hasOwn(receiptGroups, group)) return;
+  ui.receipt = readReceiptDraft(formElement);
+  const rows = ui.receipt.receipt[group];
+  if (action === "receipt-add") {
+    rows.push({ id: newRecordId(), name: "", quantity: group === "orders" ? 1 : null, unitPrice: null, amount: null });
+    index = rows.length - 1;
+  } else if (Number.isInteger(index) && index >= 0 && index < rows.length) {
+    rows.splice(index, 1);
+  }
+  setReceiptDraft(ui.receipt, ui.edit);
+  ui.receiptDetails = !!formElement.querySelector("[data-receipt-check] details")?.open;
+  render();
+  if (action === "receipt-add") shell.querySelector(`[name="receipt-${group}-${index}-name"]`)?.focus();
+  else shell.querySelector(`[data-action="receipt-add/${group}"]`)?.focus();
+}
+
+document.addEventListener("input", (event) => {
+  const formElement = event.target.closest('form[data-form="expense"]');
+  const check = formElement?.querySelector("[data-receipt-check]");
+  if (!check || !ui.receipt?.receipt) return;
+  const previousOrders = ui.receipt.receipt.orders;
+  ui.receipt = readReceiptDraft(formElement);
+  setReceiptDraft(ui.receipt, ui.edit);
+  const changedName = ui.receipt.receipt.orders.some((row, index) => row.name !== previousOrders[index]?.name);
+  if (changedName) {
+    for (const select of formElement.querySelectorAll('select[name$="-orderId"]')) {
+      ui.receipt.receipt.orders.forEach((row, index) => {
+        const option = select.options[index + 1];
+        if (option) option.textContent = row.name || `${t("주문 품목", "Ordered item")} ${index + 1}`;
+      });
+    }
+  }
+  check.innerHTML = receiptCheckContent(ui.receipt, check.querySelector("details").open);
+});
+
 function expense() {
   const old = getItem(state.expenses, ui.edit),
-    d = old || ui.receipt || { name: "", cost: "", item: "" };
+    d = ui.receipt || (old?.receipt ? (ui.receipt = structuredClone(old)) : old) || { name: "", cost: "", item: "" };
   return panel(
-    t("원화 지출", "Expense in KRW"),
+    d.receipt ? t("영수증 확인", "Review receipt") : t("원화 지출", "Expense in KRW"),
     form(
       "expense",
+      (d.receipt ? `<section class="ma-receipt-check" data-receipt-check>${receiptCheckContent(d, ui.receiptDetails)}</section>` : "") +
       field(
         "name",
-        t("품목·상호", "Item or merchant"),
+        d.receipt ? t("가게명", "Merchant") : t("품목·상호", "Item or merchant"),
         "text",
         d.name,
         'required maxlength="100"',
       ) +
-        field(
+        (!d.receipt ? field(
           "original",
           t("영수증 원문 (선택)", "Original receipt item (optional)"),
           "text",
           d.original || "",
           'maxlength="120"',
-        ) +
+        ) : "") +
         field(
           "cost",
           t("합계 (원)", "Total (KRW)"),
@@ -75,6 +283,7 @@ function expense() {
           d.cost,
           'required min="0" max="99999999"',
         ) +
+        (d.receipt ? receiptReviewFields(d) : "") +
         opts(
           "item",
           t("예상 비용을 대체할 일정", "Replace estimate for"),
@@ -87,7 +296,7 @@ function expense() {
       t("지출 저장", "Save expense"),
     ) +
       (old
-        ? button(
+        ? (getReceiptDraft(old.id) ? button("receipt/discard", t("수정 초안 삭제", "Discard changes"), "chip") : "") + button(
             "delete/expense/" + old.id,
             t("지출 삭제", "Delete expense"),
             "danger",
@@ -95,78 +304,39 @@ function expense() {
         : ""),
   );
 }
+function imageTools() {
+  const tools = [
+    ["menu", "scan/menu", "cup", t("메뉴판", "Menu"), t("메뉴명을 번역하고 가격을 확인해 한국어로 주문해요.", "Translate dish names, check prices, and order in Korean.")],
+    ["receipt", "scan/receipt", "wallet", t("영수증", "Receipt"), t("품목과 총액을 읽고 주문과 비교한 뒤 지출에 기록해요.", "Read the items and total, check your order, and save the expense.")],
+    ["docent", "go/docent", "art", pair(pages.docent), t("전시 설명판을 읽고 내 언어로 쉬운 해설을 들어요.", "Read an exhibit label and hear a plain-language guide in your language.")],
+  ];
+  const cards = tools.map(([mode, action, symbol, name, description]) => `
+    <li><button type="button" class="ma-image-tool" data-action="${action}"
+      aria-labelledby="image-${mode}-title" aria-describedby="image-${mode}-description">
+      <span class="ma-image-tool-icon">${icon(symbol)}</span>
+      <span class="ma-image-tool-copy">
+        <strong id="image-${mode}-title">${esc(name)}</strong>
+        <span id="image-${mode}-description">${esc(description)}</span>
+      </span>
+    </button></li>`).join("");
+  return `<ul class="ma-image-tools">${cards}</ul>`;
+}
+
 function scan() {
   const menu = ui.scan === "menu";
-  return (
+  const language = menu ? menuScan.language || state.lang : state.lang;
+  const tabs =
     '<div class="choices">' +
-    button("scan/menu", t("메뉴판", "Menu"), menu ? "active" : "", "cup") +
+    button("scan/menu", t("메뉴판", "Menu", language), menu ? "active" : "", "cup") +
     button(
       "scan/receipt",
-      t("영수증", "Receipt"),
+      t("영수증", "Receipt", language),
       !menu ? "active" : "",
       "wallet",
     ) +
-    "</div>" +
-    panel(
-      t("사진에서 읽기", "Read a photo"),
-      '<label class="upload">' +
-        icon("scan") +
-        t("사진 선택 또는 촬영", "Choose or take a photo") +
-        '<input type="file" id="photo" accept="image/*"></label>' +
-        (ui.photo
-          ? '<img class="preview" alt="' +
-            t("선택한 사진", "Selected image") +
-            '" src="' +
-            esc(ui.photo) +
-            '">'
-          : "") +
-        (ui.photo && (modelReady || nativeOCR)
-          ? button(
-              "readimage",
-              t("사진 글자 읽기", "Read text from photo"),
-              "primary",
-              "scan",
-            )
-          : "") +
-        (menu
-          ? '<details class="ma-menu-input"' +
-            (ui.menuText || ui.photo ? " open" : "") +
-            "><summary>" +
-            t("직접 입력", "Enter manually") +
-            "</summary>" +
-            form(
-              "menu",
-              field(
-                "original",
-                t("메뉴 원문", "Original menu item"),
-                "text",
-                ui.menuText,
-                "required",
-              ) +
-                field(
-                  "translation",
-                  t("내 언어로 기록", "In my language"),
-                  "text",
-                  ui.menuTranslation,
-                ),
-              t("주문 카드 보기", "Show order card"),
-            ) +
-            "</details>" +
-            (!ui.photo && !ui.menuText
-              ? button("samplemenu", t("예시 사용", "Try example"), "chip")
-              : "")
-          : button(
-              "receipt/sample",
-              t(
-                "예시 영수증 확인 · 국수 2개 18,000원",
-                "Review sample receipt · 2 noodle bowls ₩18,000",
-              ),
-              "light",
-              "scan",
-            ) +
-            button("new/expense", t("직접 입력", "Enter manually"), "chip")),
-    )
-  );
+    "</div>";
+  if (menu) return tabs + menuScanner();
+  return tabs + receiptScanner();
 }
 function phrases() {
   return panel(
@@ -192,28 +362,32 @@ function phrases() {
 }
 function showcard() {
   const p = expressions[ui.phrase] || expressions[1];
+  const language = ui.menuOrder && ui.menuTranslationLang ? ui.menuTranslationLang : state.lang;
+  const text = (ko, en) => t(ko, en, language);
+  const label = ui.menuOrder ? text("한국어 주문 문장", "Korean order phrase") : pair(p);
   return panel(
-    t("상대방에게 보여주세요", "Show this to someone"),
-    '<div class="showcard"><small>' +
-      esc(pair(p)) +
-      '</small><h2 lang="ko">' +
+    text("상대방에게 보여주세요", "Show this to someone"),
+    '<div class="showcard' + (ui.menuOrder ? ' ma-menu-order' : '') + '"><small>' +
+      esc(label) +
+      '</small><h2 lang="ko" dir="ltr"' + (ui.menuOrder ? ' id="menu-order-phrase"' : "") + '>' +
       esc(ui.customPhrase || p[2]) +
-      "</h2><p>" +
+      '</h2><p dir="auto" lang="' + esc(ui.menuTranslationLang || state.lang) + '">' +
       esc(ui.customPhrase ? ui.menuTranslation : t(p[2], p[3])) +
       "</p>" +
       (!ui.customPhrase ? "<p>" + esc(p[4]) + "</p>" : "") +
-      '</div><div class="actions">' +
-      button("speak", t("한국어 듣기", "Play Korean"), "primary", "sound") +
+      '</div>' + (ui.menuOrder && ui.customPhrase ? orderQuantityField(text) : "") + '<div class="actions">' +
+      button("speak", text("한국어 듣기", "Play Korean"), "primary", "sound") +
+      (ui.menuOrder ? button("scan/menu", text("메뉴판으로 돌아가기", "Back to menu"), "light") : "") +
       (ui.customPhrase
         ? button(
             "scan/receipt",
-            t("영수증 읽기", "Read a receipt"),
+            text("영수증 읽기", "Read a receipt"),
             "chip",
             "scan",
           )
         : "") +
-      linkPage("phrases", "chip") +
-      "</div>",
+      (ui.menuOrder ? "" : linkPage("phrases", "chip")) +
+      "</div>" + (ui.menuOrder && ui.customPhrase ? orderCardActions(text) : ""),
   );
 }
 function tcard() {
@@ -578,6 +752,8 @@ const screens = {
   rescue,
   wallet,
   expense,
+  images: imageTools,
+  docent: () => docentScreen(),
   scan,
   phrases,
   showcard,

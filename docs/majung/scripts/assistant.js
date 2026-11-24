@@ -8,6 +8,8 @@ const aliases = {
   access: "무단차 무장애 wheelchair",
   rescue: "우천 소나기 replan",
   plan: "일정 schedule itinerary",
+  images: "사진 이미지 카메라 images photos camera",
+  docent: "도슨트 전시 작품 설명판 해설 exhibit museum artifact plaque guide",
   scan: "사진 영수증 메뉴 OCR receipt menu scan",
   transit: "이동 길찾기 택시 버스 지하철 기차 taxi subway train route",
   card: "티머니 티머니카드 tmoney t-money",
@@ -218,7 +220,7 @@ function executeOffer(o, values = {}) {
     return;
   }
   if (o.id === "choosePhoto") {
-    document.getElementById("photo")?.click();
+    dispatch(ui.scan === "menu" ? "menu-file" : "receipt-file");
     return;
   }
   if (o.id.startsWith("external/")) {
@@ -343,6 +345,9 @@ if (location.protocol !== "file:")
     .then((d) => {
       modelReady = !!d.ready;
       nativeOCR = !!d.ocr;
-      if (["scan", "settings"].includes(ui.page)) render();
+      menuProvider = ["claude", "openai", "codex"].includes(d.menuProvider) ? d.menuProvider : "ollama";
+      docentProvider = ["claude", "ollama"].includes(d.docentProvider) ? d.docentProvider : "";
+      receiptAvailable = d.receiptAvailable === true;
+      if (["scan", "docent", "settings"].includes(ui.page)) render();
     })
     .catch(() => {});

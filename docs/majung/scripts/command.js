@@ -3,6 +3,8 @@
 const commandPages = [
   "home",
   "explore",
+  "images",
+  "docent",
   "mytrip",
   "plan",
   "wallet",
@@ -255,41 +257,20 @@ function openCommand() {
 function openAttachments() {
   dialog(
     t("사진 첨부", "Photo"),
-    '<div class="ma-attach-options">' +
-      [
-        [
-          "menu",
-          "cup",
-          t("메뉴판 읽기", "Read a menu"),
-          t("메뉴 원문과 번역", "Original text and translation"),
-        ],
-        [
-          "receipt",
-          "scan",
-          t("영수증 읽기", "Read a receipt"),
-          t("가게 이름과 결제 금액", "Merchant and total"),
-        ],
-      ]
-        .map(
-          ([mode, glyph, label, detail]) =>
-            '<label class="ma-attach-option"><span class="ma-command-icon">' +
-            icon(glyph) +
-            '</span><span class="ma-command-option-copy"><b>' +
-            esc(label) +
-            "</b><small>" +
-            esc(detail) +
-            "</small></span>" +
-            icon("plus") +
-            '<input type="file" accept="image/*" data-chat-photo="' +
-            mode +
-            '" aria-label="' +
-            esc(label) +
-            '"' +
-            (studio.busy ? " disabled" : "") +
-            "></label>",
-        )
-        .join("") +
-      "</div>",
+    `<div class="ma-attach-options">
+      <button type="button" data-action="scan/menu" class="ma-attach-option">
+        <span class="ma-command-icon">${icon("cup")}</span>
+        <span class="ma-command-option-copy"><b>${esc(t("메뉴판 읽기", "Read a menu"))}</b>
+        <small>${esc(t("메뉴명과 가격을 보고 주문하기", "Read dishes and prices, then order"))}</small></span>
+        ${icon("arrow")}
+      </button>
+      <button type="button" data-action="scan/receipt" class="ma-attach-option">
+        <span class="ma-command-icon">${icon("scan")}</span>
+        <span class="ma-command-option-copy"><b>${esc(t("영수증 읽기", "Read a receipt"))}</b>
+        <small>${esc(t("영수증을 읽고 주문 내역 확인하기", "Read a receipt and check your order"))}</small></span>
+        ${icon("arrow")}
+      </button>
+    </div>`,
     "attachments",
   );
 }
@@ -344,7 +325,7 @@ function openTools() {
       ],
       [
         t("말하기와 결제", "Speaking & spending"),
-        ["phrases", "scan", "wallet"],
+        ["images", "phrases", "wallet"],
       ],
       [
         t("출국과 귀국 후", "Departure & after the trip"),

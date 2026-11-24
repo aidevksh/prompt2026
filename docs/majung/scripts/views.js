@@ -1,6 +1,6 @@
 "use strict";
-const t = (ko, en) =>
-  state.lang === "ko" ? ko : (localePacks[state.lang]?.[en] ?? en);
+const t = (ko, en, language = state.lang) =>
+  language === "ko" ? ko : (localePacks[language]?.[en] ?? en);
 const pair = (a) => t(a[0], a[1]);
 const esc = (value) =>
   String(value ?? "").replace(
