@@ -49,8 +49,8 @@ function plannerLanguageTrip(s) {
     const start = s.match(/(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*日\s*(?:から|〜|~|より)/);
     if (!start) return null;
     const rest = s.slice(start.index + start[0].length);
-    const nights = rest.match(/(\d{1,2})\s*泊\s*(\d{1,2})\s*日/);
-    const days = rest.match(/^\s*(\d{1,2})\s*日間/) || rest.match(/(\d{1,2})\s*日間/);
+    const nights = rest.match(/(\d{1,2})\s*泊\s*(\d{1,2})\s*日/) || s.slice(0, start.index).match(/(\d{1,2})\s*泊\s*(\d{1,2})\s*日/);
+    const days = rest.match(/^\s*(\d{1,2})\s*日間/) || rest.match(/(\d{1,2})\s*日間/) || s.slice(0, start.index).match(/(\d{1,2})\s*日間/);
     const until = rest.match(/^\s*(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*日\s*(?:まで)?/);
     if (nights) return plannerLanguagePeriod(start[1], start[2], nights[2]);
     if (days) return plannerLanguagePeriod(start[1], start[2], days[1]);
@@ -64,8 +64,9 @@ function plannerLanguageTrip(s) {
     if (!start) return null;
     const rest = s.slice(start.index + start[0].length);
     const until = rest.match(/^\s*(?:开始|開始|起)?\s*(?:到|至|-|~)\s*(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*(?:日|号|號)/);
-    const days = rest.match(/(\d{1,2})\s*(?:天|日游|日遊)/);
-    const nights = rest.match(/(\d{1,2})\s*晚/);
+    const before = s.slice(0, start.index);
+    const days = rest.match(/(\d{1,2})\s*(?:天|日游|日遊)/) || before.match(/(\d{1,2})\s*(?:天|日游|日遊)/);
+    const nights = rest.match(/(\d{1,2})\s*晚/) || before.match(/(\d{1,2})\s*晚/);
     if (until && !until[1] && Number(until[2]) >= Number(start[2]))
       return plannerLanguagePeriod(start[1], start[2], Number(until[2]) - Number(start[2]) + 1);
     if (days) return plannerLanguagePeriod(start[1], start[2], days[1]);
@@ -75,16 +76,33 @@ function plannerLanguageTrip(s) {
 
   if (asksEn) {
     const months = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
-    const start = s.match(/\b(?:from|starting(?: on)?|on|arriving(?: on)?)\s+(?:the\s+)?(?:([a-z]{3})[a-z]*\.?\s+)?(\d{1,2})(?:st|nd|rd|th)?\b/i);
+    const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+    const t = s.replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/gi, (w) => words[w.toLowerCase()]);
+    const month = (name) => /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)$/i.test(name || "")
+      ? months.indexOf(name.slice(0, 3).toLowerCase()) + 1 : 0;
+    // "Nov 27", "27 November", "the 27th", "from 27", "starting on the 27th".
+    const found = (re, pick) => {
+      for (const x of t.matchAll(new RegExp(re.source, "gi"))) {
+        const v = pick(x);
+        if (v) return { index: x.index, length: x[0].length, ...v };
+      }
+      return null;
+    };
+    const start =
+      found(/\b([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b/i, (x) => month(x[1]) && { month: month(x[1]), day: x[2] }) ||
+      found(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]{3,9})\b/i, (x) => month(x[2]) && { month: month(x[2]), day: x[1] }) ||
+      found(/\b(?:from|starting(?: on| from)?|beginning(?: on)?|arriving(?: on)?|on)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*(?:days?|nights?))|\bthe\s+(\d{1,2})(?:st|nd|rd|th)\b/i,
+        (x) => ({ month: 0, day: x[1] || x[2] }));
     if (!start) return null;
-    const month = start[1] ? months.indexOf(start[1].toLowerCase()) + 1 : 0;
-    if (start[1] && !month) return null;
-    const rest = s.slice(start.index + start[0].length);
-    const days = rest.match(/\b(?:for\s+)?(\d{1,2})\s+days?\b/i);
-    const until = rest.match(/^\s*(?:to|until|through|-|–)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b/i);
-    if (days) return plannerLanguagePeriod(month, start[2], days[1]);
-    if (until && Number(until[1]) >= Number(start[2]))
-      return plannerLanguagePeriod(month, start[2], Number(until[1]) - Number(start[2]) + 1);
+    const rest = t.slice(start.index + start.length);
+    const until = rest.match(/^\s*(?:to|until|till|through|thru|-|–|—)\s*(?:the\s+)?(?:[a-z]{3,9}\.?\s+)?(\d{1,2})(?:st|nd|rd|th)?\b/i);
+    const without = t.slice(0, start.index) + " " + rest;
+    const days = without.match(/\b(\d{1,2})[\s-]*days?\b/i);
+    const nights = without.match(/\b(\d{1,2})[\s-]*nights?\b/i);
+    if (until && Number(until[1]) >= Number(start.day))
+      return plannerLanguagePeriod(start.month, start.day, Number(until[1]) - Number(start.day) + 1);
+    if (days) return plannerLanguagePeriod(start.month, start.day, days[1]);
+    if (nights) return plannerLanguagePeriod(start.month, start.day, Number(nights[1]) + 1);
   }
   return null;
 }
@@ -134,6 +152,18 @@ function plannerLanguageJourney(s) {
   return airport + (clock ? "에 " + clock + " 도착, " : "에서 ") + destination + "로" + mode + " 가는 방법";
 }
 
+// "韓服の返却まであと90分、写真を撮れる所は？" / "还有一个半小时要还韩服，哪里能拍照" → the Korean hanbok question.
+function plannerLanguageHanbok(s) {
+  if (!/韓服|ハンボク|[韩韓]服|\bhanbok\b/i.test(s) || !/返却|返す|返し|[还還][^\d]{0,4}|[归歸][还還]|\breturn/i.test(s) ||
+      !/写真|撮|拍照|拍|\bphotos?\b|\bpictures?\b/i.test(s)) return null;
+  const half = s.match(/(\d{1,2})\s*(?:時間|个?小[时時]|個小[时時])\s*半|(\d{1,2})\s*个?半\s*小[时時]|(\d{1,2})\s*(?:and a half|½)\s*hours?/i);
+  const m = s.match(/(\d{1,3})\s*(?:分|分钟|分鐘|\s*min(?:ute)?s?\b)|(\d{1,2}(?:\.\d)?)\s*(?:時間|小时|小時|个小时|個小時|\s*hours?\b)|(?:一个?半|一個半)\s*小[时時]|一時間半|an hour and a half/i);
+  if (!half && !m) return null;
+  const minutes = half ? Number(half[1] || half[2] || half[3]) * 60 + 30 :
+    m[1] ? Number(m[1]) : m[2] ? Math.round(Number(m[2]) * 60) : 90;
+  return "한복 반납까지 " + minutes + "분 남았는데 사진 찍고 올 곳 있어?";
+}
+
 function plannerLanguageCanonical(q) {
   const s = plannerLanguageNormalize(q);
   if (!s || /[가-힣]/.test(s)) return null;
@@ -150,6 +180,8 @@ function plannerLanguageCanonical(q) {
   if (rain && afternoonOnly) return "비 와. 오후만 바꿔줘";
   if (rain && replan) return "오늘 비 와서 다시 짜줘";
 
+  const hanbok = plannerLanguageHanbok(s);
+  if (hanbok) return hanbok;
   const trip = plannerLanguageTrip(s);
   if (trip) return trip;
   // English transfer requests already reach the native handler with airport names intact.
