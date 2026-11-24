@@ -34,7 +34,7 @@ function itineraryToday(message) {
 }
 
 function flexibleAfternoon(stop, now) {
-  return stop.date === now.date && !stop.locked &&
+  return stop.date === now.date && !stop.locked && !state.expenses.some(expense => expense.item === stop.id) &&
     stop.time >= "12:00" && stop.time < "18:00" && stop.time >= now.time;
 }
 
@@ -53,8 +53,8 @@ function afternoonChange() {
   const target = rows.find((stop) => outdoorAfternoon(stop, now));
   if (!target && rows.some(stop => manualAfternoon(stop, now))) {
     const reply = itineraryToday(t(
-      "직접 등록한 장소는 실내인지 알 수 없어요. 바꿀 오후 일정을 골라 새 장소를 입력한 뒤 저장해 주세요.",
-      "I can’t tell whether your manually added stops are indoors. Choose an afternoon stop, enter your new place, and save it."
+      "바꾸고 싶은 일정의 실내 대안을 확인해 보세요. 일정 이름을 누르면 직접 수정할 수 있어요.",
+      "Preview an indoor alternative for the stop you choose, or tap its name to edit it yourself."
     ));
     return { ...reply, chooseManual: true };
   }
@@ -77,20 +77,71 @@ function afternoonChange() {
   };
 }
 
-function applyAfternoon(row) {
-  const current = afternoonChange();
-  if (row.saved || row.dismissed || current.kind !== row.kind || current.original !== row.original ||
-      current.target.id !== row.target.id || current.place !== row.place)
+function manualIndoorPreview(original, closedIds = []) {
+  const now = itineraryClock();
+  const rows = ordered().filter(stop => stop.date === now.date);
+  const target = rows.find(stop => stop.id === original?.id);
+  if (!target || !manualAfternoon(target, now) || JSON.stringify(target) !== JSON.stringify(original))
     return itineraryToday(t("일정이 달라졌어요. 현재 일정에서 다시 골라주세요.", "The itinerary has changed. Choose again from the current plan."));
-  const stop = getItem(state.itinerary, row.target.id);
-  const before = { ...stop };
+  const tripCity = plannerTripCity();
+  const city = plannerNamedCity(target.name) || tripCity;
+  if (city !== "seoul" || (tripCity && tripCity !== city))
+    return itineraryToday(t("이 실내 대안은 서울 일정에서만 확인할 수 있어요.", "These indoor alternatives are available for Seoul stops only."));
+  const day = plannerDay(now.date, { now, trip: state.trip, stepfree: state.stepfree,
+    anchors: rows.filter(stop => stop.id !== target.id) }, city);
+  if (day.reason) return itineraryToday(day.reason);
+  const start = plannerMinutes(target.time);
+  const endLimit = plannerMinutes(target.end) ?? 18 * 60;
+  for (const place of ["sema", "history", "national"]) {
+    if (closedIds.includes(place) || rows.some(stop => stop.place === place)) continue;
+    const hours = plannerHours(place, now.date);
+    if (hours.closed) continue;
+    const duration = plannerVisits[place].minutes;
+    const slot = plannerSlot(day, plannerLocation(place), { ...hours, end: Math.min(hours.end, endLimit, 18 * 60) },
+      duration, 0, start, []);
+    if (slot?.start !== start) continue;
+    return { kind: "itinerary-change", manual: true, text: t("오후에는 실내에서 보내는 건 어때요?", "How about an indoor afternoon?"),
+      date: now.date, target: { ...target }, place, duration, end: asClock(slot.end), travel: slot.travel,
+      anchor: rows.find(stop => stop.locked && stop.time >= target.time), closedIds,
+      original: plannerSaveSignature() };
+  }
+  return itineraryToday(t("오늘 일정 사이에 넣을 수 있는 실내 대안을 찾지 못했어요.", "No indoor alternative fits the available time."));
+}
+
+async function pickIndoorAlternative(card, stopId) {
+  const original = card?.chooseManual && card.rows.find(stop => stop.id === stopId);
+  if (!original) return;
+  const preview = manualIndoorPreview(original);
+  let closedIds = [];
+  if (preview.manual && !itineraryDemo && location.protocol !== "file:") {
+    const evidence = await plannerVenueEvidence(preview.date);
+    if (evidence?.notices.status === "closed") closedIds = evidence.closedIds;
+  }
+  const result = await withPlannerWriteLock(() => {
+    const conflict = plannerStorageConflict();
+    if (conflict) return { ok: false, message: conflict };
+    postChatReply(manualIndoorPreview(original, closedIds));
+    return { ok: true };
+  });
+  if (!result.ok) notify(result.message);
+}
+
+function applyAfternoon(row) {
+  const current = row.manual ? manualIndoorPreview(row.target, row.closedIds) : afternoonChange();
+  if (row.saved || row.dismissed || current.kind !== row.kind || current.original !== row.original ||
+      current.target.id !== row.target.id || current.place !== row.place || current.end !== row.end)
+    return itineraryToday(t("일정이 달라졌어요. 현재 일정에서 다시 골라주세요.", "The itinerary has changed. Choose again from the current plan."));
+  const index = state.itinerary.findIndex(stop => stop.id === row.target.id);
+  const before = state.itinerary[index];
+  const stop = { ...before, place: row.place, name: "", cost: places[row.place][3] };
   const previousChange = state.lastRoute;
   delete stop.sampleItinerary;
-  Object.assign(stop, { place: row.place, name: "", cost: places[row.place][3] });
+  if (row.manual) stop.end = current.end;
+  state.itinerary[index] = stop;
   state.lastRoute = { before, after: JSON.stringify(stop) };
   row.saved = true;
   if (!persist()) {
-    Object.assign(stop, before);
+    state.itinerary[index] = before;
     state.lastRoute = previousChange;
     row.saved = false;
     return { kind: "text", text: t("저장하지 못했어요. 기기 저장 공간을 확인해 주세요.", "Could not save the change. Check your device storage.") };
@@ -101,9 +152,9 @@ function applyAfternoon(row) {
 function itineraryRequest(q, pending) {
   const words = q.trim().replace(/[.!?。]+$/g, "");
   if (pending?.kind === "itinerary-change" && !pending.saved && !pending.dismissed) {
-    if (/^(그걸로\s*(해|할게|바꿔줘)|그대로\s*적용|적용|확인|저장해\s*줘|use it|apply|confirm|save it)$/i.test(words))
+    if (words === t("그걸로 해", "Use it") || /^(그걸로\s*(해|할게|바꿔줘)|그대로\s*적용|적용|확인|저장해\s*줘|use it|apply|confirm|save it)$/i.test(words))
       return applyAfternoon(pending);
-    if (/^(원래대로\s*둘래|취소|그냥\s*둘래|keep my plan|cancel)$/i.test(words)) {
+    if (words === t("원래대로 둘래", "Keep my plan") || /^(원래대로\s*둘래|취소|그냥\s*둘래|keep my plan|cancel)$/i.test(words)) {
       pending.dismissed = true;
       return itineraryToday(t("원래 일정을 유지했어요.", "I kept your original plan."));
     }
@@ -133,7 +184,9 @@ function itineraryCard(row) {
     const bookings = row.rows.filter(stop => stop.locked).map(stop =>
       '<p class="ma-day-anchor">' + icon("lock") + esc(stop.time + " · " + nameOf(stop)) + '</p>'
     ).join("");
-    return open + (choices.length ? agendaRows(choices) : "") + bookings + linkPage("plan", "ma-link") + "</div>";
+    const options = choices.map(stop => agendaRows([stop]) + button("chat/indoor/" + row.id + "/" + stop.id,
+      stop.time + " · " + nameOf(stop) + " · " + t("실내 대안 보기", "Preview indoor alternative"), "chip")).join("");
+    return open + options + bookings + linkPage("plan", "ma-link") + "</div>";
   }
   if (row.kind === "itinerary-day") {
     return open + (row.rows.length ? agendaRows(row.rows) : "") + '<div class="ma-day-actions">' +
@@ -147,6 +200,12 @@ function itineraryCard(row) {
     ? '<small>' + (row.saved ? t("적용한 변경", "Applied change") : t("취소한 제안", "Dismissed suggestion")) + '</small>'
     : button("chat/save-plan/" + row.id, t("이 일정으로 변경", "Apply change"), "primary", "check") +
       button("chat/keep-plan/" + row.id, t("원래대로 둘래", "Keep my plan"), "ma-link");
-  return open + diff + '<small>' + esc(t("이동·관람 예상", "Estimated visit with travel") + " · " + row.duration + t("분", " min")) +
-    '</small>' + anchor + '<div class="ma-day-actions">' + controls + '</div></div>';
+  const timing = row.manual ? row.target.time + "–" + row.end + " · " +
+    t("이동 예상", "Estimated travel") + " " + row.travel + t("분", " min") + " · " +
+    t("정규 관람시간 기준 · 당일 운영 미확인", "Based on regular hours · same-day opening unconfirmed")
+    : t("이동·관람 예상", "Estimated visit with travel") + " · " + row.duration + t("분", " min");
+  const source = row.manual && directory[row.place]?.source
+    ? external(row.place, directory[row.place].source, t("공식 홈페이지", "Official website")) : "";
+  return open + diff + '<small>' + esc(timing) +
+    '</small>' + anchor + '<div class="ma-day-actions">' + controls + source + '</div></div>';
 }

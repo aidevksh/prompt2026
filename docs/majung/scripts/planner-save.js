@@ -57,6 +57,22 @@ function plannerSaveContext(dates, now, replan, scenario) {
     anchors, replaceIds, signature: plannerSaveSignature() };
 }
 
+function plannerStorageConflict(signature = plannerSaveSignature()) {
+  // persist() replaces the whole trip, including bookings saved by another tab.
+  try {
+    if (typeof storageKey !== "undefined") {
+      const saved = JSON.parse(localStorage.getItem(storageKey));
+      if (saved?.version === 1 && Array.isArray(saved.itinerary) &&
+          plannerSaveSignature({ ...initial, ...saved }) !== signature)
+        return t("다른 탭에서 여행이 변경됐어요. 새로고침 후 다시 확인해 주세요.",
+          "Your trip changed in another tab. Reload to see the latest itinerary.");
+    }
+  } catch {
+    // restore() also tolerates unreadable storage; persist() reports write failures below.
+  }
+  return "";
+}
+
 function plannerSaveDraft(preview, ctx) {
   const changed = () => ({ ok: false, message: t("일정이 달라졌어요. 코스를 다시 확인해 주세요.",
     "Your plans have changed. Refresh the preview.") });
@@ -67,18 +83,8 @@ function plannerSaveDraft(preview, ctx) {
 
   const signature = plannerSaveSignature();
   const draft = JSON.stringify(preview.days);
-  // persist() replaces the whole trip, including bookings saved by another tab.
-  try {
-    if (typeof storageKey !== "undefined") {
-      const saved = JSON.parse(localStorage.getItem(storageKey));
-      if (saved?.version === 1 && Array.isArray(saved.itinerary) &&
-          plannerSaveSignature({ ...initial, ...saved }) !== signature)
-        return { ok: false, message: t("다른 탭에서 여행이 변경됐어요. 새로고침 후 다시 확인해 주세요.",
-          "Your trip changed in another tab. Reload to see the latest itinerary.") };
-    }
-  } catch {
-    // restore() also tolerates unreadable storage; persist() reports write failures below.
-  }
+  const conflict = plannerStorageConflict(signature);
+  if (conflict) return { ok: false, message: conflict };
   if (ctx.savedSignature === signature && ctx.savedDraft === draft) return already();
   if (ctx.signature !== signature) return changed();
 
@@ -141,15 +147,19 @@ function plannerSaveDraft(preview, ctx) {
   return { ok: true, message: t("내 여행에 일정을 저장했어요.", "Itinerary saved to your trip.") };
 }
 
-async function plannerCommitDraft(preview, ctx) {
-  if (location.protocol === "file:" || !navigator.locks) return plannerSaveDraft(preview, ctx);
+async function withPlannerWriteLock(write) {
+  if (location.protocol === "file:" || !navigator.locks) return write();
   // Don't queue an old preview behind another tab's save. Its storage event can arrive later.
   try {
     return await navigator.locks.request(storageKey, { ifAvailable: true }, (lock) => lock
-      ? plannerSaveDraft(preview, ctx)
+      ? write()
       : { ok: false, message: t("다른 탭에서 저장 중이에요. 잠시 뒤 다시 확인해 주세요.",
         "Another tab is saving. Check again in a moment.") });
   } catch {
     return { ok: false, message: t("일정을 저장하지 못했어요. 다시 시도해 주세요.", "Could not save. Try again.") };
   }
+}
+
+function plannerCommitDraft(preview, ctx) {
+  return withPlannerWriteLock(() => plannerSaveDraft(preview, ctx));
 }

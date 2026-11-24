@@ -1101,6 +1101,25 @@ function reviseProposal(q, pending, ctx) {
     : null;
 }
 
+function answerItinerary(q, pending) {
+  if (pending?.manual) {
+    const conflict = plannerStorageConflict();
+    if (conflict) return { ok: false, message: conflict };
+  }
+  const reply = itineraryRequest(q, pending);
+  if (!reply) return null;
+  if (reply.chooseManual) {
+    const conflict = plannerStorageConflict();
+    if (conflict) return { ok: false, message: conflict };
+  }
+  turn("user", "text", { text: q });
+  studio.draft = "";
+  studio.follow = true;
+  if (ui.page !== "home") historyToHome();
+  postChatReply(reply);
+  return { ok: true };
+}
+
 async function sendTravelRequest(q, starter, proposal) {
   if (!starter) {
     const arrival = plannerArrivalVisit(q);
@@ -1145,14 +1164,14 @@ async function sendTravelRequest(q, starter, proposal) {
     ctx.fields = Object.fromEntries(new FormData(activeForm));
   }
   const pending = proposal || activeProposal();
-  const itineraryReply = !starter && itineraryRequest(q, pending);
-  if (itineraryReply) {
-    turn("user", "text", { text: q });
-    studio.draft = "";
-    studio.follow = true;
-    if (ui.page !== "home") historyToHome();
-    postChatReply(itineraryReply);
-    return;
+  if (!starter) {
+    const reply = pending?.manual
+      ? await withPlannerWriteLock(() => answerItinerary(q, pending))
+      : answerItinerary(q, pending);
+    if (reply) {
+      if (!reply.ok) notify(reply.message);
+      return;
+    }
   }
   if (!starter && (await respondToProposal(q, pending))) return;
   const choices = starter ? [] : catalog(),
@@ -1316,6 +1335,7 @@ document.addEventListener("click", (e) => {
   const id = e.target.closest("[data-action]")?.dataset.action;
   if (!id?.startsWith("chat/")) return;
   const [, action, key, place] = id.split("/");
+  if (action === "indoor") return pickIndoorAlternative(findTurn(key), place);
   if (action === "rain-plan") sendTurn(t("비 와. 오후만 바꿔줘", "It's raining. Change my afternoon plan."));
   if (action === "keep-plan" || action === "save-plan") {
     const row = findTurn(key);

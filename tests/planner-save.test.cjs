@@ -133,3 +133,101 @@ test("다른 탭에 새로 저장한 예약은 이전 미리보기로 덮어쓰�
   assert.equal(first.browser.plannerSaveDraft({ days: [day(today)] }, ctx).ok, false);
   assert.deepEqual(JSON.parse(first.storage.get("trip")).itinerary, [dinner]);
 });
+
+function afternoonTab() {
+  const { browser, state } = tab();
+  Object.assign(browser, { URLSearchParams, systemLanguage: () => "ko", screens: {}, document: { addEventListener() {} } });
+  for (const file of ["catalog", "routes", "discovery", "planner-ui", "itinerary", "dialogue"]) {
+    vm.runInContext(readFileSync(path.join(__dirname, "../docs/majung/scripts", file + ".js"), "utf8"), browser, { filename: file });
+  }
+  browser.koreaClock = () => ({ date: today, time: "13:00" });
+  state.lang = "ko";
+  state.trip = { hotel: "명동역 호텔" };
+  const walk = { id: "a", name: "서울숲 산책", date: today, time: "14:00", locked: false, cost: 4000 };
+  const dinner = { id: "b", name: "성수 저녁 약속", date: today, time: "18:00", locked: true, cost: 123400 };
+  state.itinerary.push(walk, dinner);
+  return { browser, state, walk, dinner };
+}
+
+test("직접 고른 오후 행만 바꾸고 취소와 저장 실패 때에는 원래 행을 유지한다", () => {
+  const { browser, state, walk, dinner } = afternoonTab();
+  const original = structuredClone(state.itinerary);
+  const preview = browser.manualIndoorPreview(walk);
+  assert.deepEqual([preview.target.id, preview.place, preview.end, preview.anchor.id], ["a", "sema", "15:00", "b"]);
+  assert.deepEqual(state.itinerary, original);
+  browser.itineraryRequest("원래대로 둘래", preview);
+  browser.applyAfternoon(preview);
+  assert.deepEqual(state.itinerary, original);
+
+  const second = browser.manualIndoorPreview(walk);
+  const persist = browser.persist;
+  browser.persist = () => false;
+  browser.applyAfternoon(second);
+  assert.deepEqual(state.itinerary, original);
+  browser.persist = persist;
+  browser.applyAfternoon(second);
+  browser.applyAfternoon(second);
+  assert.deepEqual(state.itinerary.map(s => [s.id, s.time, s.end, s.place]), [
+    ["a", "14:00", "15:00", "sema"], ["b", "18:00", undefined, undefined],
+  ]);
+  assert.deepEqual(dinner, original[1]);
+});
+
+test("잠금·경과·연결 지출·이동 시간이 부족한 제안은 적용하지 않는다", () => {
+  for (const change of [
+    app => { app.walk.locked = true; },
+    app => { app.browser.koreaClock = () => ({ date: today, time: "14:01" }); },
+    app => { app.state.expenses.push({ item: "a", cost: 2000 }); },
+    app => { app.dinner.time = "15:10"; },
+    app => { app.state.stepfree = true; },
+    app => { app.state.itinerary.push({ ...app.walk, id: "same-name" }); },
+  ]) {
+    const app = afternoonTab();
+    const preview = app.browser.manualIndoorPreview(app.walk);
+    change(app);
+    const expected = structuredClone(app.state.itinerary);
+    assert.equal(app.browser.applyAfternoon(preview).kind, "itinerary-day");
+    assert.deepEqual(app.state.itinerary, expected);
+    assert.equal(preview.saved, undefined);
+  }
+});
+
+test("서울 밖에는 서울 대안을 내지 않고 당일 휴관 후보도 제외한다", async () => {
+  const { browser, state, walk } = afternoonTab();
+  assert.equal(browser.manualIndoorPreview(walk, ["sema", "history"]).place, "national");
+  walk.name = "해운대 산책";
+  state.trip.hotel = "해운대 호텔";
+  let checked = 0, reply;
+  browser.plannerVenueEvidence = async () => { checked++; };
+  browser.postChatReply = value => { reply = value; };
+  await browser.pickIndoorAlternative({ chooseManual: true, rows: [walk] }, walk.id);
+  assert.equal(checked, 0);
+  assert.equal(reply.kind, "itinerary-day");
+  assert.match(reply.text, /서울 일정/);
+  walk.name = "서울숲 산책";
+  assert.equal(browser.manualIndoorPreview(walk).kind, "itinerary-day");
+});
+
+test("일본어로 표시한 취소와 적용 버튼도 고른 행에만 동작한다", () => {
+  const { browser, state, walk } = afternoonTab();
+  state.lang = "ja";
+  const labels = browser.localePacks.ja;
+  const preview = browser.manualIndoorPreview(walk);
+  browser.itineraryRequest(labels["Keep my plan"], preview);
+  assert.equal(preview.dismissed, true);
+  assert.equal(walk.place, undefined);
+  browser.itineraryRequest(labels["Use it"], browser.manualIndoorPreview(walk));
+  assert.equal(state.itinerary[0].place, "sema");
+  assert.equal(state.itinerary[1].locked, true);
+});
+
+test("다른 탭에서 18시 약속을 수정하면 채팅의 예전 변경안도 저장을 멈춘다", () => {
+  const { browser, state, walk } = afternoonTab();
+  const preview = browser.manualIndoorPreview(walk);
+  const modified = structuredClone(state);
+  modified.itinerary[1].time = "17:30";
+  browser.localStorage.getItem = () => JSON.stringify(modified);
+  browser.persist = () => assert.fail("이전 탭에서 저장을 시도했어요");
+  assert.equal(browser.answerItinerary("그걸로 해", preview).ok, false);
+  assert.equal(walk.place, undefined);
+});
