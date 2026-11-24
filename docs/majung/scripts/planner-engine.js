@@ -156,8 +156,8 @@ function plannerDay(date, input, city) {
   if (city !== "seoul") {
     notes.push(localArrival === null ? t("지역 시연 예시 · 해당 도시 출발 가정 · 당일 운영 미확인",
       "Regional demo · assumes a local start · same-day hours unverified") :
-      t("지역 시연 예시 · 공항 도착 " + asClock(localArrival) + " 기준 · 당일 운영 미확인",
-        "Regional demo · saved airport arrival " + asClock(localArrival) + " · same-day hours unverified"));
+      t("지역 시연 예시 · 공항 도착 ", "Regional demo · saved airport arrival ") + asClock(localArrival) +
+      t(" 기준 · 당일 운영 미확인", " · same-day hours unverified"));
   }
   if (arrival) {
     day.start = arrival.clock === null ? 780 : Math.max(day.start, arrival.clock + 120);
@@ -177,9 +177,10 @@ function plannerDay(date, input, city) {
       return day;
     }
     if (flight.clock === null) notes.push(t("출발 시각 미정 · 오전 가정", "Departure time unknown · morning assumed"));
-    if (overnight) notes.push(t(
-      "다음 날 " + asClock(flight.clock) + " 비행기라 오늘 " + asClock(day.airportCutoff) + "부터 공항 이동·수속 시간을 비워요.",
-      "For tomorrow’s " + asClock(flight.clock) + " flight, allow time for the airport from " + asClock(day.airportCutoff) + " tonight."));
+    if (overnight) notes.push(
+      t("다음 날 ", "For tomorrow’s ") + asClock(flight.clock) +
+      t(" 비행기라 오늘 ", " flight, allow time for the airport from ") + asClock(day.airportCutoff) +
+      t("부터 공항 이동·수속 시간을 비워요.", " tonight."));
   }
   const clock = plannerMinutes(now.time);
   if (today) day.start = Math.max(day.start, clock);
