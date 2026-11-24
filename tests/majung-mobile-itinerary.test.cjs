@@ -99,7 +99,7 @@ test('비 변경안은 제보한 도시의 그날 오후만 바꾸고, 자정 �
   await ask('25일부터 3일간 서울 여행 일정 짜줘');
   await save.tap();
   await page.locator('#planner-result [role=status]').waitFor();
-  for (const [name, time, place] of [['아침 관람', '09:00', 'history'], ['서울역 열차', '18:00', ''], ['저녁 예약', '19:30', '']]) {
+  for (const [name, time, place] of [['아침 관람', '09:00', 'palace'], ['서울역 열차', '18:00', ''], ['저녁 예약', '19:30', '']]) {
     await page.goto(app + '#entry?place=' + place);
     const form = page.locator('form[data-form=item]');
     for (const [key, value] of Object.entries({ name, time, date: '2026-11-25' })) {
@@ -133,6 +133,12 @@ test('비 변경안은 제보한 도시의 그날 오후만 바꾸고, 자정 �
   const changed = await saved();
   assert.deepEqual(changed.filter(protectedRow), unaffected);
   assert.notDeepEqual(changed, original);
+  const laterPlaces = new Set(original.filter(row => row.date > '2026-11-25' && row.date <= '2026-11-27')
+    .map(row => row.place).filter(Boolean));
+  assert.ok(laterPlaces.size > 0);
+  const newAfternoon = changed.filter(row => !protectedRow(row));
+  assert.ok(newAfternoon.length > 0);
+  for (const row of newAfternoon) assert.ok(!laterPlaces.has(row.place), row.place);
   await page.goto(rainLink);
   await settled();
   await at('2026-11-26T00:01:00');
@@ -142,4 +148,33 @@ test('비 변경안은 제보한 도시의 그날 오후만 바꾸고, 자정 �
   await page.reload();
   assert.deepEqual(await saved(), changed);
   assert.equal(await save.count(), 0);
+  await page.goto(app + '#home');
+  await page.locator('.ma-assistant-msg a[href*="report=rain"]').last().tap();
+  await settled();
+  assert.equal(await save.count(), 0);
+  assert.deepEqual(await saved(), changed);
+});
+
+test('일반 프로필에서 지난 날짜의 낮 시연을 눌러도 내 일정은 그대로예요', async t => {
+  const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  page.setDefaultTimeout(5000);
+  await page.route('**/api/**', route => route.fulfill({ status: 503, body: '{}' }));
+  await page.route('https://api.open-meteo.com/**', route => route.fulfill({ status: 503, body: '{}' }));
+  await page.clock.setFixedTime(new Date('2026-11-29T18:30:00+09:00'));
+  await page.goto(app + '#home');
+  const saved = () => page.evaluate(() => state.itinerary);
+  const original = await saved();
+  await page.locator('#askForm textarea').fill('오늘 뭐 할까?');
+  await page.locator('#askForm [type=submit]').tap();
+  await page.locator('.planner-settings > summary').tap();
+  await page.locator('.planner-details > summary').tap();
+  await page.locator('.planner-details [data-planner=demo]').tap();
+  await page.waitForFunction(() => plannerSession?.demo && plannerSession.pending === false);
+  assert.match(await page.locator('.planner-range').innerText(), /2026-11-28/);
+  await page.locator('.planner-save').tap();
+  assert.match(await page.locator('#planner-result [role=status]').innerText(), /이미 지난 날짜/);
+  await page.reload();
+  assert.deepEqual(await saved(), original);
 });
