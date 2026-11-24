@@ -246,7 +246,8 @@ function planPreview(input) {
     Object.entries(plannerRegional).filter(([, place]) => place.city === city);
   const dates = [...new Set(input.dates)].sort();
   const days = dates.map((date) => plannerDay(date, input, city));
-  const used = new Set(input.anchors.filter((row) => dates.includes(row.date)).map((row) => row.place));
+  const itineraryDates = input.itineraryDates || dates;
+  const used = new Set(input.anchors.filter((row) => itineraryDates.includes(row.date)).map((row) => row.place));
   const order = [...new Set(input.order || [])].filter((id) => visits.some(([known]) => known === id));
   const localRain = conditions.city ? conditions.city === city :
     city === "seoul" || conditions.sample || conditions.rainSource === "reported";

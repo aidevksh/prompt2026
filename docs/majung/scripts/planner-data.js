@@ -4,7 +4,7 @@ async function plannerConditions(now, sampleScenario = "", city) {
   city ??= typeof plannerPreferences === "undefined" ? "seoul" : plannerPreferences.city ?? "seoul";
   const seoul = city === "seoul" || city === "서울";
   const unverifiedClosure = "당일 임시휴무 미확인";
-  const result = { rain: null, closedIds: [], sample: false, rainSource: null, weatherDate: null, venueEvidence: null };
+  const result = { city: seoul ? "seoul" : city, rain: null, closedIds: [], sample: false, rainSource: null, weatherDate: null, venueEvidence: null };
 
   if (sampleScenario === "rain") {
     return {
