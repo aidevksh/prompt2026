@@ -102,7 +102,7 @@ function plannerSaveDraft(preview, ctx) {
   const signature = plannerSaveSignature();
   const draft = JSON.stringify(preview.days);
   const conflict = plannerStorageConflict(signature);
-  if (conflict) return { ok: false, message: conflict };
+  if (conflict) return { ok: false, message: conflict, reload: true };
   if (ctx.savedSignature === signature && ctx.savedDraft === draft) return already();
   if (ctx.signature !== signature) return changed();
 
