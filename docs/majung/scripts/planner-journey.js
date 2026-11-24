@@ -115,6 +115,24 @@ const plannerJourney = (() => {
     for (const [key, words] of Object.entries(areas[cityId])) options[key] = t(words[0], words[1]);
     return options;
   }
+  function previewOrigin(cityId, departure) {
+    const session = typeof plannerSession !== "undefined" && plannerSession;
+    const days = session?.preview?.days;
+    if (session?.input?.city !== cityId || !days?.some(day => day.date === departure)) return null;
+    const day = days.findLast(day => day.date <= departure && day.stops.length);
+    if (!day) return null;
+    const id = day.stops.at(-1).id;
+    const name = visitName(id, cityId);
+    return name ? { key: "visit-" + id, name, date: day.date } : null;
+  }
+  function visitName(id, cityId) {
+    const names = cityId === "seoul" ? directory[id]?.names :
+      plannerRegional[id]?.city === cityId && plannerRegional[id].names;
+    return names ? t(...names) : "";
+  }
+  function originSignature(preview, savedStop) {
+    return JSON.stringify([preview?.key, preview?.date, savedStop]);
+  }
   function choices(label, key, options, selected) {
     return '<fieldset class="planner-group"><legend>' + esc(label) + '</legend><div class="choices">' +
       Object.entries(options).map(([id, name]) => '<button class="chip' + (id === selected ? ' active' : '') + '" type="button" data-journey="' +
@@ -127,8 +145,14 @@ const plannerJourney = (() => {
     const registered = mentionedAirports(trip[leg + "Airport"]);
     const airport = selection.airport ?? (registered.length === 1 && localAirports[cityId].includes(registered[0]) ? registered[0] : "");
     const options = placesFor(leg, cityId);
+    const preview = !arrival && previewOrigin(cityId, trip.departure);
+    if (preview) options[preview.key] = preview.name;
+    if (!arrival && selection.place?.startsWith("visit-")) {
+      const chosen = visitName(selection.place.slice(6), cityId);
+      if (chosen) options[selection.place] = chosen;
+    }
     const endpoint = Object.hasOwn(options, selection.place) ? selection.place :
-      options.hotel ? "hotel" : options.stop ? "stop" : "";
+      options.hotel ? "hotel" : options.stop ? "stop" : preview && preview.date === trip.departure ? preview.key : "";
     const place = options[endpoint];
     const airportName = airport && airports[airport] ? t(...airports[airport].slice(0, 2)) : "";
     const mode = selection.mode || (cityId === "seoul" ? "rail" : "taxi");
@@ -143,6 +167,8 @@ const plannerJourney = (() => {
     const placeOptions = { ...options };
     if (options.hotel) placeOptions.hotel = t("숙소", "Hotel") + " · " + options.hotel;
     if (options.stop) placeOptions.stop = t("마지막 일정", "Last stop") + " · " + options.stop;
+    const previewTitle = t("마지막 추천 장소", "Last suggested stop");
+    if (preview) placeOptions[preview.key] = [previewTitle, preview.date, preview.name].join(" · ");
     const day = trip[leg], clock = selection.clock || trip[leg + "Time"];
     const flight = trip[leg + "Flight"] || trip.flight;
     const metadata = [day, clock ? t("한국 시각", "Korea time") + " " + clock : "",
@@ -183,10 +209,13 @@ const plannerJourney = (() => {
     const late = arrival && clock && (clock >= "22:00" || clock < "05:00");
     const advice = arrival ? (late ? t("늦은 도착이에요. 입국·수하물 수령 후에도 탈 수 있는 막차인지 확인하세요.", "Late arrival. Check the last service after immigration and baggage claim.") : "") :
       t("탑승권의 터미널과 수속 마감을 기준으로 출발 시각을 정하세요.", "Plan your departure around the terminal and check-in deadline on your ticket.");
-    return '<section class="panel planner-journey" id="planner-journey"><h2>' +
+    const previewTag = originSignature(preview, options.stop);
+    return '<section class="panel planner-journey" id="planner-journey" data-preview-origin="' + esc(previewTag) + '"><h2>' +
       esc(t("공항 이동 계획", "Airport transfer plan")) + '</h2>' + choices(t("이동 방향", "Direction"), "leg", directions, leg) +
       '<div aria-live="polite"><h3>' + esc(routeSteps.join(" → ")) + '</h3><p>' +
-      esc(metadata.join(" · ")) + '</p><p>' + esc(detail) + '</p>' +
+      esc(metadata.join(" · ")) + '</p>' +
+      (preview && endpoint === preview.key ? '<small>' + esc(previewTitle + " · " + preview.date) + '</small>' : "") +
+      '<p>' + esc(detail) + '</p>' +
       (advice ? '<p>' + esc(advice) + '</p>' : "") + '<small>' +
       esc(t("소요시간·시간표·요금 미확인", "Travel time, timetable and fare unverified")) +
       '</small></div>' + firstChoice + '<details><summary>' +
@@ -245,8 +274,36 @@ const plannerJourney = (() => {
       nextPanel.querySelector(":scope > fieldset:not(:first-of-type) button, summary") : selected;
     focus?.focus({ preventScroll: true });
   });
-  return { panelHtml, handle };
+  function refreshPreview() {
+    const node = document.getElementById("planner-journey");
+    if (!node || direction() !== "departure") return;
+    const preview = previewOrigin(city(), state.trip.departure);
+    if (node.dataset.previewOrigin === originSignature(preview, placesFor("departure", city()).stop)) return;
+    const open = node.querySelector("details").open;
+    const active = node.contains(document.activeElement) ? document.activeElement : null;
+    node.outerHTML = panelHtml();
+    const updated = document.getElementById("planner-journey");
+    updated.querySelector("details").open = open;
+    if (active) {
+      const button = [...updated.querySelectorAll("button")].find(b => b.dataset.journey === active.dataset.journey &&
+        b.dataset.choice === active.dataset.choice);
+      (button || updated.querySelector("summary")).focus({ preventScroll: true });
+    }
+  }
+  // The result section is replaced on navigation and updated in place as conditions arrive.
+  const observed = new WeakSet();
+  function watchResult() {
+    const host = document.getElementById("planner-result");
+    if (!host || observed.has(host)) return;
+    new MutationObserver(refreshPreview).observe(host, { childList: true });
+    observed.add(host);
+    refreshPreview();
+  }
+  return { panelHtml, handle, watchResult };
 })();
 
-function plannerJourneyPanel() { return plannerJourney.panelHtml(); }
+function plannerJourneyPanel() {
+  if (typeof MutationObserver !== "undefined") queueMicrotask(plannerJourney.watchResult);
+  return plannerJourney.panelHtml();
+}
 function handlePlannerJourneyRequest(q) { return plannerJourney.handle(q); }
