@@ -232,17 +232,9 @@ function refreshJourneyClock() {
 window.setInterval(refreshJourneyClock, 60000);
 document.addEventListener("visibilitychange", refreshJourneyClock);
 function inspectorHeading(label, action) {
-  return (
-    '<div class="ma-section-heading"><h3>' +
-    esc(label) +
-    "</h3>" +
-    glyphButton(
-      action,
-      label + " · " + t("자세히 보기", "View details"),
-      "chevron",
-    ) +
-    "</div>"
-  );
+  return '<h3 class="ma-section-heading"><button type="button" data-action="' + esc(action) +
+    '" aria-label="' + esc(label + " · " + t("자세히 보기", "View details")) + '"><span>' +
+    esc(label) + '</span>' + icon("chevron") + '</button></h3>';
 }
 function agendaRows(rows) {
   if (!rows.length)

@@ -110,3 +110,8 @@
   .planner-options [data-planner=indoors] { grid-column: 1 / -1 }
   .planner-options [data-planner=replan]:first-child { grid-column: 1 / -1 }
 }
+@media (max-width: 600px) and (max-height: 680px) {
+  .planner > .planner-journey:first-child .planner-group { margin-block: .25rem }
+  .planner > .planner-journey:first-child .planner-group legend { padding-block: 0 }
+  .planner > .planner-journey:first-child :is(h2, h3, p) { margin-block: .2rem }
+}

@@ -558,7 +558,7 @@
 .ma-trip-finances {
   padding: 5px 12px 10px;
 }
-.ma-section-heading,
+.ma-section-heading button,
 .ma-budget > div,
 .ma-facts div {
   display: flex;
@@ -566,12 +566,20 @@
   align-items: center;
   gap: 7px;
 }
-.ma-section-heading h3 {
+.ma-section-heading {
+  margin: 0;
   font-size: 0.92rem;
   letter-spacing: -0.02em;
 }
-.ma-section-heading .glyph-btn {
-  margin-inline-end: -7px;
+.ma-section-heading button {
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
 }
 .ma-section-heading svg,
 .ma-saved > svg:last-child {

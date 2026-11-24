@@ -101,6 +101,7 @@ function plannerChatRequest(q) {
   if (!params) return null;
   if (params.report === "rain" && /오후|afternoon|午後|下午/i.test(q)) params.window = "afternoon";
   const currentDate = itineraryClock().date;
+  if (params.report === "rain") params.reportDate = currentDate;
   const inTrip = currentDate >= state.trip.arrival && currentDate <= state.trip.departure;
   const activeCity = ui.page === "planner" && plannerSession?.cityChosen && !plannerSession.journey
     ? plannerPreferences.city : "";
@@ -158,6 +159,12 @@ function enterPlanner(params) {
   const city = params.get("city");
   const chosen = Object.hasOwn(plannerCities, city);
   plannerPreferences.city = chosen ? city : plannerTripCity() || "seoul";
+  const report = params.get("report") === "rain";
+  if (report && (!plannerValidDate(params.get("reportDate")) || !chosen)) {
+    if (!plannerValidDate(params.get("reportDate"))) params.set("reportDate", itineraryClock().date);
+    params.set("city", plannerPreferences.city);
+    history.replaceState(history.state, "", "#planner?" + params);
+  }
   const start = params.get("start"), end = params.get("end");
   const requested = params.get("scope") === "request" && plannerValidDate(start) &&
     plannerValidDate(end) && end >= start && end <= plannerDayOffset(start, 98);
@@ -166,7 +173,8 @@ function enterPlanner(params) {
     requested: requested ? { start, end, basis: params.get("basis"), fromArrival: params.get("fromArrival") === "1",
       lateArrival: params.get("lateArrival") === "1", afternoonReturn: params.get("afternoonReturn") === "1",
       stay: ["홍대", "명동", "해운대", "서귀포"].includes(params.get("stay")) ? params.get("stay") : "" } : null,
-    report: params.get("report") === "rain", replan: params.get("replan") === "1" || params.get("report") === "rain",
+    report, reportDate: params.get("reportDate"), reportCity: plannerPreferences.city,
+    replan: params.get("replan") === "1" || report,
     demo: false, scenario: "", details: false, options: false, sources: false,
     journey: ["arrival", "departure"].includes(params.get("journey")),
     afternoon: params.get("window") === "afternoon", cityChosen: chosen, stepfree: !!state.stepfree, revision: 0,
@@ -196,7 +204,8 @@ function plannerDrawResult() {
 }
 
 function plannerVisitPreview(input, session) {
-  if (session.afternoon && session.scope === "today") {
+  if (!input.dates.length) return { mode: "rules", days: [] };
+  if (session.afternoon && (session.scope === "today" || input.conditions.rainSource === "reported")) {
     const now = { ...input.now, time: input.now.time < "12:00" ? "12:00" : input.now.time };
     const preview = planPreview({ ...input, now });
     for (const day of preview.days) {
@@ -211,9 +220,9 @@ function plannerVisitPreview(input, session) {
   if (!period || (!period.lateArrival && !period.afternoonReturn)) return planPreview(input);
   const dates = input.dates.filter(date => !period.lateArrival || date !== period.start);
   const preview = planPreview({ ...input, dates });
-  if (period.lateArrival) preview.days.unshift({ date: period.start, stops: [],
+  if (period.lateArrival && input.dates.includes(period.start)) preview.days.unshift({ date: period.start, stops: [],
     reason: t("저녁 도착 · 이날은 공항에서 숙소로 이동해요.", "Evening arrival · this day is for the trip from the airport to your stay.") });
-  if (period.afternoonReturn) {
+  if (period.afternoonReturn && input.dates.includes(period.end)) {
     const last = preview.days.at(-1);
     const flightNote = t("오후 귀국 · 오전 코스는 항공편 시각을 확인한 뒤 결정하세요.",
       "Afternoon return · check your flight time before committing to a morning visit.");
@@ -224,29 +233,43 @@ function plannerVisitPreview(input, session) {
   return preview;
 }
 
+function plannerPreviewExpired(session) {
+  if (session.demo || itineraryDemo) return false;
+  const now = itineraryClock();
+  if (now.date !== session.input.now.date) return true;
+  if (now.time === session.input.now.time) return false;
+  const started = row => row.date === now.date && row.time < now.time;
+  return session.replacing.some(started) || session.preview.days.some(day =>
+    day.date === now.date && day.stops.some(stop => stop.time < now.time));
+}
+
 async function generatePlanner(previous) {
   const session = plannerSession;
   const revision = ++session.revision;
   const current = () => session === plannerSession && revision === session.revision;
   const now = session.demo ? { date: plannerDemoDay, time: "13:30" } : itineraryClock();
-  const scenario = session.scenario || (session.report ? "reported-rain" : "");
-  const reported = scenario === "reported-rain";
+  const city = plannerPreferences.city;
+  const scopedRain = session.report && !session.scenario && !session.demo;
+  const reported = scopedRain && session.reportDate === now.date && session.reportCity === city;
+  const scenario = session.scenario || (reported ? "reported-rain" : "");
+  session.displayDates = plannerDates(session, now);
+  const dates = scopedRain ? session.displayDates.filter(date => reported && date === session.reportDate) : session.displayDates;
   const unknown = { rain: reported ? true : null, closedIds: [], sample: false,
     weatherDate: reported ? now.date : null, rainSource: reported ? "reported" : undefined };
-  const city = plannerPreferences.city;
-  const key = [city, now.date, now.time, scenario].join("/");
+  const key = [city, now.date, now.time, scenario, !!dates.length].join("/");
   if (key !== session.conditionsKey) {
     session.conditionsKey = key;
     session.conditions = unknown;
-    session.pendingConditions = plannerConditions(now, scenario, city).catch(() => unknown);
+    session.pendingConditions = dates.length ? plannerConditions(now, scenario, city).catch(() => unknown) : Promise.resolve(unknown);
   }
-  const dates = plannerDates(session, now);
   const period = session.scope === "request" && session.requested;
   session.context = plannerSaveContext(dates, now, session.replan, scenario,
     session.demo || itineraryDemo ? null : period);
-  if (session.afternoon && session.scope === "today") {
+  if (session.replan) {
     const outside = state.itinerary.filter(row => session.context.replaceIds.includes(row.id) &&
-      (row.time < "12:00" || row.time >= "18:00" || row.end > "18:00"));
+      (plannerLocation(row.place, nameOf(row), city)?.city !== city ||
+       (session.afternoon && (session.scope === "today" || scopedRain) &&
+        (row.time < "12:00" || row.time >= "18:00" || row.end > "18:00"))));
     const protectedIds = new Set(outside.map(row => row.id));
     session.context.replaceIds = session.context.replaceIds.filter(id => !protectedIds.has(id));
     session.context.anchors.push(...outside.map(row => ({ ...row })));
@@ -280,7 +303,7 @@ async function generatePlanner(previous) {
   session.preview = plannerVisitPreview(input, session);
   plannerDrawResult();
   try {
-    const order = await plannerOrder(input);
+    const order = input.dates.length ? await plannerOrder(input) : null;
     if (current() && order?.length) session.preview = plannerVisitPreview({ ...input, order }, session);
   } catch {
     // The regular-hours preview remains usable when model ordering is unavailable.
@@ -421,8 +444,8 @@ function plannerActions(session) {
     saveText = t("여행 날짜와 일정 저장", "Save trip dates and itinerary") + " · " + dateLabel(start) + " – " + dateLabel(end);
   }
   return '<div class="planner-options' + (session.context.saveTripDates ? ' planner-dates' : '') + '">' +
-    (hasStops && !session.saveResult?.ok ? '<button type="button" class="planner-save" data-planner="save"' +
-      (session.awaitingConditions ? ' disabled' : '') + '>' + esc(saveText) + '</button>' : '') +
+    (hasStops ? '<button type="button" class="planner-save" data-planner="save"' +
+      (session.awaitingConditions || session.saveResult?.ok ? ' disabled' : '') + '>' + esc(saveText) + '</button>' : '') +
     '<button type="button" data-planner="replan">' + esc(t("계획 다시 짜기", "Replan my itinerary")) + '</button>' +
     '<button type="button" data-planner="indoors">' + esc(t("남은 시간 실내 위주 · 비 시연", "Spend the rest of today indoors · rain demo")) + '</button></div>' +
     (session.saveResult ? '<p role="status">' + esc(session.saveResult.message) + ' · <a href="#plan">' +
@@ -463,7 +486,11 @@ function plannerEarlierDays(session, days) {
 
 function plannerResult(session) {
   const { input, preview, scope, requested } = session;
-  const { now, dates } = input;
+  const { now } = input;
+  const dates = session.displayDates;
+  const byDate = new Map(preview.days.map(day => [day.date, day]));
+  const days = dates.map(date => byDate.get(date) || { date, stops: [],
+    reason: t("이번 비 제보 범위 밖이라 저장한 일정을 유지해요.", "Your saved stops are kept outside this rain report.") });
   const range = dates.length ? [dates[0], dates.length > 1 ? dates.at(-1) : ""].filter(Boolean).join(" – ") : "";
   let period = t("오늘 남은 시간", "Rest of today");
   if (scope === "trip") period = state.trip.sampleDates ? t("예시 여행 기간", "Sample trip dates") : t("저장된 여행 기간", "Saved trip dates");
@@ -474,8 +501,8 @@ function plannerResult(session) {
   }
   const basis = scope === "request" && plannerValidDate(requested.basis) ? requested.basis : now.date;
   const change = plannerChange(session.previous, preview.days);
-  const emptyToday = scope === "today" && !preview.days.some(d => d.stops.length);
-  const firstVisitDay = Math.max(0, preview.days.findIndex(day => day.stops.length));
+  const emptyToday = scope === "today" && input.dates.length > 0 && !preview.days.some(d => d.stops.length);
+  const firstVisitDay = Math.max(0, days.findIndex(day => day.stops.length));
   const firstShown = scope === "request" && requested.lateArrival ? 0 : firstVisitDay;
   const mode = preview.mode === "llm" ? t("모델이 제안한 순서", "Model-assisted order") :
     t("규칙 기반 초안", "Rule-based draft");
@@ -489,13 +516,16 @@ function plannerResult(session) {
     '<p class="planner-source">' + esc(mode) + (session.pending ? ' · ' + t("추천 갱신 중…", "Updating…") : '') +
       '<br>' + esc(source) + (session.conditions.sample || session.conditions.rainSource === "reported" ?
       '<br>' + plannerEvidence(session) : '') + '</p>' +
+    (session.report && !session.demo && !session.scenario ? '<p>' +
+      esc([t("비 제보", "Rain report"), session.reportDate, pair(plannerCities[session.reportCity]),
+        session.afternoon ? "12:00–18:00" : ""].filter(Boolean).join(" · ")) + '</p>' : '') +
     (change ? '<p class="planner-change planner-result-change">' + esc(change) + '</p>' : '') +
     (!dates.length ? '<p>' + esc(t("저장된 여행 기간을 확인해 주세요.", "Check the saved trip dates.")) + '</p>' : '') +
-    preview.days.slice(firstShown).map((day,index) => plannerDayResult(session,day) + (index + firstShown === firstVisitDay ?
+    days.slice(firstShown).map((day,index) => plannerDayResult(session,day) + (index + firstShown === firstVisitDay ?
       (emptyToday ? '<div class="planner-options">' + plannerChoice("scope", "trip", t("전체 여행 보기", "See the whole trip"), false) +
         (!session.demo ? plannerChoice("demo", "clock", t("낮 시간으로 시연", "Try a daytime demo"), false) : '') + '</div>' : '') +
       plannerActions(session) : '')).join("") +
-    plannerEarlierDays(session, preview.days.slice(0, firstShown)) + plannerSources(session);
+    plannerEarlierDays(session, days.slice(0, firstShown)) + plannerSources(session);
 }
 
 function plannerControlPanel(session) {
@@ -531,6 +561,13 @@ document.addEventListener("click", async (e) => {
   }
   if (group === "save") {
     if (session.awaitingConditions || session.saveResult?.ok) return;
+    if (plannerPreviewExpired(session)) {
+      generatePlanner();
+      session.saveResult = { ok: false, message: t("시간이 지나 변경안을 새로 확인해 주세요.",
+        "Time has passed. Review the updated preview.") };
+      plannerDrawResult();
+      return;
+    }
     session.revision++;
     session.pending = false;
     btn.disabled = true;
@@ -566,6 +603,12 @@ document.addEventListener("click", async (e) => {
   if (group === "replan" || group === "indoors") {
     session.replan = true;
     session.conditionsKey = null;
+    if (group === "replan" && session.report && !session.input.dates.length) {
+      const params = new URLSearchParams(location.hash.split("?")[1]);
+      for (const key of ["report", "reportDate", "window"]) params.delete(key);
+      route("planner", { ...Object.fromEntries(params), scope: session.scope, city: plannerPreferences.city, replan: "1" });
+      return;
+    }
     if (group === "indoors") {
       session.scope = "today";
       session.scenario = "rain";
