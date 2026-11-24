@@ -638,6 +638,7 @@ localePacks["zh"] = {
   "Target arrival": "目标抵达机场时间",
   "Taxi": "出租车",
   "Tell me a little more about the stop or place you have in mind.": "请再具体说说是哪个行程或地点。",
+  "Tell me when you want to reach the airport and how many minutes the trip takes so I can calculate when to leave.": "告诉我你想几点到机场、路上需要多少分钟，我就能帮你算出几点出发。",
   "Tell me the missing information.": "请告诉我缺少的信息。",
   "Tell me the option number or place name to use.": "请告诉我要换成哪个方案的编号或地点名称。",
   "Tell me which record by name.": "请说出是哪条记录的名称。",

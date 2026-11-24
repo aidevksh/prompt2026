@@ -671,6 +671,7 @@ test('내일 새벽 두 시 비행기면 숙소에서 출발하고 귀국일 아
   const panel = page.locator('#planner-journey');
   await panel.getByText(/2026-11-25.*02:00/).waitFor();
   assert.equal(await panel.locator('h3').innerText(), 'Hotel → Select airport');
+  await panel.getByText('Tell me when you want to reach the airport and how many minutes the trip takes so I can calculate when to leave.', { exact: true }).waitFor();
   await page.locator('.planner-day').first().waitFor();
   assert.equal(await page.locator('.planner-day li time').count(), 0);
   await panel.locator('[data-choice=gmp]').tap();
