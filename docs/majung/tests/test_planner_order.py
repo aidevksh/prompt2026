@@ -21,6 +21,7 @@ class FakeOllama(BaseHTTPRequestHandler):
     capabilities = ["completion", "thinking"]
     delay = 0.0
     chats = []
+    reply = "ok"
 
     def log_message(self, *args):
         pass
@@ -42,10 +43,38 @@ class FakeOllama(BaseHTTPRequestHandler):
         time.sleep(FakeOllama.delay)
         if payload["format"] == "json":
             # The chat concierge (/api/intent) asks for free-form JSON.
-            return self.send({"message": {"content": json.dumps({"action": None, "message": "ok"})}})
+            return self.send({"message": {"content": json.dumps({"action": None, "message": FakeOllama.reply})}})
         ids = payload["format"]["properties"]["order"]["items"]["enum"]
         # A model that also tries an unknown place and repeats an approved one.
         self.send({"message": {"content": json.dumps({"order": ["lotteWorld", *reversed(ids), ids[0]]})}})
+
+
+class KoreanQuestionParagraph(unittest.TestCase):
+    """A Hangul question for staff must be its own paragraph so the page can mark it lang=ko."""
+
+    def test_trailing_question_moves_to_its_own_paragraph(self):
+        cases = [
+            ("en", "Accessibility is unverified. Please ask staff on site. 휠체어로 들어갈 수 있는 입구가 있나요?",
+             "Accessibility is unverified. Please ask staff on site.\n\n휠체어로 들어갈 수 있는 입구가 있나요?"),
+            ("zh", "信息未经验证。例如：유모차로 안까지 다닐 수 있나요?",
+             "信息未经验证。例如：\n\n유모차로 안까지 다닐 수 있나요?"),
+            ("en", "Please ask staff. You can show them: \"기저귀 교환대가 있나요?\"",
+             "Please ask staff. You can show them:\n\n기저귀 교환대가 있나요?"),
+            ("ko", "덕수궁의 휠체어 접근성은 미확인이에요. 현장 직원에게 물어보세요. 휠체어로 들어갈 수 있는 입구가 있나요?",
+             "덕수궁의 휠체어 접근성은 미확인이에요. 현장 직원에게 물어보세요.\n\n휠체어로 들어갈 수 있는 입구가 있나요?"),
+        ]
+        for lang, message, expected in cases:
+            self.assertEqual(serve.korean_question_paragraph(message, lang), expected, message)
+            self.assertEqual(serve.korean_question_paragraph(expected, lang), expected, "must be idempotent")
+
+    def test_other_messages_stay_as_they_are(self):
+        for lang, message in [
+            ("en", "Please ask staff. Baby changing table이 있나요?"),  # Mixed script: not a Hangul-only question
+            ("ko", "내일은 비가 와요. 실내로 바꿀까요?"),  # Ordinary Korean reply without accessibility words
+            ("en", "Your itinerary for December 4-7 is ready."),
+            ("ko", "휠체어로 들어갈 수 있는 입구가 있나요?"),  # Nothing before the question
+        ]:
+            self.assertEqual(serve.korean_question_paragraph(message, lang), message)
 
 
 class QuietApp(serve.App):
@@ -78,6 +107,7 @@ class PlannerOrderApi(unittest.TestCase):
         FakeOllama.capabilities = ["completion", "thinking"]
         FakeOllama.delay = 0.0
         FakeOllama.chats = []
+        FakeOllama.reply = "ok"
 
     def post(self, body):
         request = Request(self.base + "/api/planner-order", data=json.dumps(body).encode(), headers={
@@ -130,8 +160,17 @@ class PlannerOrderApi(unittest.TestCase):
         # Accessibility answers must stay unverified and come with a Korean question to ask on site.
         system = FakeOllama.chats[0]["messages"][0]["content"]
         for words in ("wheelchairs, strollers, baby-changing tables", "never say you checked",
-                      "written only in Hangul", "유모차로 안까지 다닐 수 있나요?"):
-            self.assertIn(words.replace("never say you checked", "never say"), system)
+                      "written only in Hangul", "유모차로 안까지 다닐 수 있나요?", "own last paragraph"):
+            self.assertIn(words, system)
+
+    def test_chat_reply_keeps_the_korean_question_in_its_own_paragraph(self):
+        FakeOllama.reply = "Please ask staff on site about wheelchair access. 휠체어로 들어갈 수 있는 입구가 있나요?"
+        request = Request(self.base + "/api/intent", data=json.dumps({
+            "query": "Is Gwangjang Market okay with a wheelchair?", "lang": "en", "history": [], "context": {},
+            "catalog": []}).encode(), headers={"Content-Type": "application/json", "Origin": self.base})
+        with urlopen(request, timeout=20) as response:
+            message = json.load(response)["message"]
+        self.assertEqual(message.split("\n\n")[-1], "휠체어로 들어갈 수 있는 입구가 있나요?")
 
     def test_rapid_requests_only_run_the_latest_waiting_one(self):
         FakeOllama.delay = 0.4
