@@ -184,7 +184,7 @@ function plannerDay(date, input, city) {
 }
 
 // Try every free interval, including the return leg to its next appointment.
-function plannerSlot(day, point, hours, duration, rest, earliest) {
+function plannerSlot(day, point, hours, duration, rest, earliest, wetHours) {
   let cursor = day.start;
   let origin = day.hotel;
   let lastEnd = -1;
@@ -194,7 +194,11 @@ function plannerSlot(day, point, hours, duration, rest, earliest) {
   for (const block of blocks) {
     const travel = plannerTravel(origin, point);
     const onward = block.boundary ? 0 : plannerTravel(point, block.point);
-    const start = Math.ceil(Math.max(cursor + travel, hours.start, earliest) / 5) * 5;
+    let start = Math.ceil(Math.max(cursor + travel, hours.start, earliest) / 5) * 5;
+    for (const hour of wetHours) {
+      if (start + duration <= hour) break;
+      if (start < hour + 60) start = hour + 60;
+    }
     const end = start + duration;
     if (start <= hours.last && end <= hours.end && end <= cutoff &&
         end + onward + block.buffer <= block.start) {
@@ -221,6 +225,9 @@ function planPreview(input) {
   const order = [...new Set(input.order || [])].filter((id) => visits.some(([known]) => known === id));
   const localRain = conditions.city ? conditions.city === city :
     city === "seoul" || conditions.sample || conditions.rainSource === "reported";
+  const hourly = conditions.rainSource === "forecast" && conditions.rainByHour;
+  const wetHours = hourly ? Object.keys(hourly).filter(key => hourly[key] === true)
+    .map(plannerMinutes).filter(Number.isInteger).sort((a, b) => a - b) : [];
   const rest = (input.pace === "full" ? 10 : 25) + (["parents", "kids"].includes(companion) ? 10 : 0);
   let mode = "rules";
 
@@ -234,7 +241,8 @@ function planPreview(input) {
         if (used.has(id) || (city === "seoul" && !place?.source)) continue;
         if (day.date === (conditions.closureDate ?? now.date) && conditions.closedIds.includes(id)) continue;
         const outdoors = visit.outdoor ?? (place?.type === "palaces");
-        if (localRain && day.date === (conditions.weatherDate ?? now.date) && conditions.rain && outdoors) continue;
+        const checkRain = outdoors && localRain && day.date === (conditions.weatherDate ?? now.date);
+        if (checkRain && !hourly && conditions.rain) continue;
         const hours = plannerHours(id, day.date);
         if (hours.closed || !Number.isFinite(hours.last)) continue;
         const point = plannerLocation(id);
@@ -242,7 +250,8 @@ function planPreview(input) {
         if (interests.length === 1 && interests[0] === "shopping" && !visit.tags.includes("shopping")) continue;
         const nightView = ["deok", "busanBeach"].includes(id) && interests.includes("view");
         const duration = companion === "kids" ? Math.min(visit.minutes, 45) : visit.minutes;
-        const slot = plannerSlot(day, point, hours, duration, rest, nightView ? 19 * 60 + 30 : 0);
+        const slot = plannerSlot(day, point, hours, duration, rest, nightView ? 19 * 60 + 30 : 0,
+          checkRain ? wetHours : []);
         if (!slot) continue;
         const matches = visit.tags.filter((tag) => interests.includes(tag)).length;
         const rank = order.indexOf(id);
