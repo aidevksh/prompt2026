@@ -277,6 +277,7 @@ localePacks["ja"] = {
   "How much of my budget is left?": "予算はあとどれくらい？",
   "I applied the change you confirmed.": "確認いただいた内容を適用しました。",
   "I can help with trip details, places, directions, schedule changes, receipts and spending, ordering in Korean, and airport departure times. Try ‘How do I get from Seoul Station to Gyeongbokgung Palace?’": "宿の登録、場所のおすすめ、経路検索、予定の変更、レシートと支出、韓国語での注文、空港への出発時刻の計算をお手伝いします。たとえば「ソウル駅から景福宮への行き方」と話してみてください。",
+  "I can’t verify a photo stop within your return deadline without the rental shop location and round-trip walking time. You can ask the shop: “반납 전에 걸어서 다녀올 만한 촬영 장소가 있나요?” (Is there a nearby photo spot I can walk to and back before my return time?)": "返却場所と往復の徒歩時間がわからないため、返却時間までに写真を撮って戻れる場所かは確認できません。レンタル店で「반납 전에 걸어서 다녀올 만한 촬영 장소가 있나요?」（返却前に歩いて行って戻れる撮影スポットはありますか？）と聞いてみてください。",
   "I cancelled the request.": "リクエストをキャンセルしました。",
   "I could not check the latest forecast for Seoul.": "現在のソウルの予報を確認できませんでした。",
   "I could not find that record.": "該当する記録が見つかりませんでした。",
