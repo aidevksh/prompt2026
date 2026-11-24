@@ -206,6 +206,11 @@ def completion(model, instruction, content, image=None):
     payload = {"model": model, "stream": False, "format": "json",
                "messages": [{"role": "system", "content": instruction}, message],
                "options": {"temperature": 0}}
+    # Thinking made one chat turn hold the shared local model for 30-40 s, so
+    # planner rankings queued behind it timed out. The answer is short JSON.
+    if any(m["name"] == model and "thinking" in (m.get("capabilities") or ())
+           for m in model_api("/api/tags")["models"]):
+        payload["think"] = False
     return json.loads(model_api("/api/chat", payload, timeout=40)["message"]["content"])
 
 

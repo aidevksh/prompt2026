@@ -40,6 +40,9 @@ class FakeOllama(BaseHTTPRequestHandler):
         payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         FakeOllama.chats.append(payload)
         time.sleep(FakeOllama.delay)
+        if payload["format"] == "json":
+            # The chat concierge (/api/intent) asks for free-form JSON.
+            return self.send({"message": {"content": json.dumps({"action": None, "message": "ok"})}})
         ids = payload["format"]["properties"]["order"]["items"]["enum"]
         # A model that also tries an unknown place and repeats an approved one.
         self.send({"message": {"content": json.dumps({"order": ["lotteWorld", *reversed(ids), ids[0]]})}})
@@ -110,6 +113,18 @@ class PlannerOrderApi(unittest.TestCase):
         self.post({"candidates": [{"id": "sema"}]})
         FakeOllama.capabilities = ["completion"]
         self.post({"candidates": [{"id": "history"}]})
+        self.assertIs(FakeOllama.chats[0].get("think"), False)
+        self.assertNotIn("think", FakeOllama.chats[1])
+
+    def test_chat_turns_thinking_off_so_it_does_not_hold_the_shared_model(self):
+        request = Request(self.base + "/api/intent", data=json.dumps({
+            "query": "My parents get tired easily", "lang": "en", "history": [], "context": {}, "catalog": []}).encode(),
+            headers={"Content-Type": "application/json", "Origin": self.base})
+        with urlopen(request, timeout=20) as response:
+            self.assertEqual(response.status, 200)
+        FakeOllama.capabilities = ["completion"]
+        with urlopen(request, timeout=20) as response:
+            self.assertEqual(response.status, 200)
         self.assertIs(FakeOllama.chats[0].get("think"), False)
         self.assertNotIn("think", FakeOllama.chats[1])
 
