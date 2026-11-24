@@ -585,3 +585,46 @@ test('내일 새벽 두 시 비행기면 숙소에서 출발하고 귀국일 아
   assert.equal(map.searchParams.get('origin'), 'Seoul Station Hotel');
   assert.equal(map.searchParams.get('destination'), 'Gimpo International Airport');
 });
+
+test('예전 공항 카드와 대화가 다른 탭에서 고친 귀국편을 덮어쓰지 않아요', async t => {
+  const page = await openApp(t, { mobile: true, mobileViewport: { width: 375, height: 667 } });
+  async function editTrip(tab, departure, clock, hotel) {
+    await tab.locator('.ma-nav [data-action="go/mytrip"]').tap();
+    await tab.locator('.ma-trip-cover [data-action="go/trip"]').tap();
+    const form = tab.locator('[data-form=trip]');
+    for (const [field, value] of Object.entries({ arrival: '2026-11-25', departure, departureTime: clock, hotel })) {
+      await form.locator('[name=' + field + ']').fill(value);
+    }
+    await form.locator('[type=submit]').tap();
+    await tab.waitForFunction(expected => JSON.parse(localStorage.getItem('majung.travel.v1')).trip.departureTime === expected, clock);
+  }
+  const home = page.locator('[data-action="go/home"]:visible').first();
+  const panel = page.locator('#planner-journey');
+  const stored = () => page.evaluate(() => localStorage.getItem('majung.travel.v1'));
+  await editTrip(page, '2026-11-29', '19:50', '서울역 호텔');
+  await home.tap();
+  await ask(page, '숙소에서 공항으로 귀국하러 가', true);
+  await panel.locator('[data-choice=gmp]').waitFor();
+
+  const second = await page.context().newPage();
+  await second.goto(url);
+  await editTrip(second, '2026-11-30', '07:20', '홍대 호텔');
+  const latest = await stored();
+  await panel.locator('[data-choice=gmp]').tap();
+  const conflict = page.locator('dialog[data-kind="journey-conflict"]');
+  await conflict.getByText(/다른 탭에서 여행이 변경/).waitFor();
+  assert.equal(await stored(), latest);
+  await conflict.locator('[data-action=close]').tap();
+  await home.tap();
+  await ask(page, 'I landed at Incheon Airport. Take me to my hotel, Toyoko Inn Seoul Dongdaemun 2. Then I want to explore Seoul today.', true);
+  await conflict.waitFor();
+  assert.equal(await stored(), latest);
+  await conflict.locator('[data-journey-reload]').tap();
+  await ask(page, '숙소에서 공항으로 귀국하러 가', true);
+  await panel.locator('[data-choice=gmp]').tap();
+  await panel.getByText(/2026-11-30.*07:20/).waitFor();
+  assert.equal(await panel.locator('h3').innerText(), '홍대 호텔 → 김포국제공항');
+  const saved = JSON.parse(await stored()).trip;
+  assert.deepEqual([saved.departure, saved.departureTime, saved.hotel, saved.journeyChoices.seoul.departure.airport],
+    ['2026-11-30', '07:20', '홍대 호텔', 'gmp']);
+});

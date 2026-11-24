@@ -7,14 +7,14 @@ const vm = require("node:vm");
 const languageText = readFileSync(path.join(__dirname, "../docs/majung/scripts/planner-languages.js"), "utf8");
 const moduleText = readFileSync(path.join(__dirname, "../docs/majung/scripts/planner-journey.js"), "utf8");
 
-function transfer(trip, city = "seoul", { itinerary = [], days = [], stepfree = false, conversation = [], demo = false } = {}) {
+function transfer(trip, city = "seoul", { itinerary = [], days = [], stepfree = false, conversation = [], demo = false, persist = () => true } = {}) {
   const location = { hash: "#planner?scope=trip&journey=arrival" };
   const messages = [], studio = { draft: "", follow: false };
   const ctx = {
     location, URLSearchParams, itineraryDemo: demo, state: { trip, itinerary, stepfree, conversation }, plannerPreferences: { city },
     plannerSession: { input: { city }, preview: { days } }, directory: { national: { names: ["국립중앙박물관", "National Museum of Korea"] } },
     plannerRegional: {}, nameOf: row => row.name,
-    document: { addEventListener() {} }, persist() {}, t: ko => ko, esc: String, external: (id, url) => '<a data-external="' + id + '" href="' + url + '"></a>',
+    document: { addEventListener() {} }, plannerStorageConflict: () => "", persist, t: ko => ko, esc: String, external: (id, url) => '<a data-external="' + id + '" href="' + url + '"></a>',
     itineraryClock: () => ({ date: "2026-11-24", time: "13:30" }), studio,
     plannerDayOffset: (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10),
     turn(role, kind, data) {
@@ -327,5 +327,16 @@ test("탑승권 시각을 말하면 호텔 출발 시각과 구분해 그날 귀
     }
     assert.equal(trip.departure, "2026-12-02");
     assert.equal(trip.departureTime, "19:50");
+  }
+});
+
+test("공항 선택이 저장되지 않으면 이전 편과 대화를 유지해요", () => {
+  const trip = { departure: "2026-11-24", journeyChoices: { seoul: { departure: { airport: "icn" } } } };
+  const journey = transfer(trip, "seoul", { persist: () => false });
+  const before = structuredClone(trip);
+  for (const day of ["오늘", "내일"]) {
+    assert.ok(journey.submit(day + " 서울역에서 김포공항으로 귀국하러 가"));
+    assert.deepEqual(trip, before);
+    assert.equal(journey.messages.length, 0);
   }
 });

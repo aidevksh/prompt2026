@@ -1136,7 +1136,8 @@ async function sendTravelRequest(q, starter, proposal) {
       reply = { kind: "text", text: t("영업시간", "Opening hours") + " · " + t("미확인", "Unverified") +
         "\n\n" + t("직원에게 물어보기", "Ask staff") + "\n\n매표소가 지금 열려 있나요? 오늘은 몇 시까지 표를 살 수 있나요?" };
     } else if (arrival?.kind === "arrival-visit") {
-      const transfer = plannerJourney.prepareArrival?.(q, arrival.city) || { scope: "trip", journey: "arrival" };
+      const transfer = plannerJourney.prepareArrival(q, arrival.city);
+      if (!transfer) return;
       const firstDay = /첫\s*날|첫째\s*날|\b(?:first day|day one)\b|初日|[一1１]日目|第[一1１]天/i.test(q);
       if (firstDay && transfer.scope === "trip" && !transfer.pickDay) {
         const basis = itineraryClock().date;
