@@ -165,3 +165,16 @@ test('reported palace closure with a hanbok deadline does not offer the closed p
   assert.match(response, /왕복/);
   assert.equal(await page.getByRole('button', { name: '일정에 추가', exact: true }).count(), 0);
 });
+
+test('restaurant phrases ask about the ingredients the traveler named', async t => {
+  const page = await openApp(t);
+  await ask(page, '난 고기를 안 먹고 멸치 육수도 못 먹어. 내일 광장시장에 가는데 뭘 먹어볼 수 있을까? 주문할 때 가게 분께 보여드릴 한국어 문장도 알려줘.');
+  const reply = page.locator('.ma-assistant-msg').last();
+  assert.match(await reply.innerText(), /멸치.*[?？]/);
+  assert.match(await reply.innerText(), /고기/);
+  await ask(page, '아내랑 전주에서 비빔밥을 꼭 먹어보고 싶어. 우리는 채식을 하고 달걀은 먹지만 고기랑 고기 육수는 먹지 않아. 한옥마을 근처에서 우리 둘이 먹을 만한 곳이 있을까? 주문 전에 육수랑 고명을 확인할 한국어 문장도 써줄래?');
+  await page.locator('.ma-assistant-msg').nth(1).waitFor();
+  assert.match(await reply.innerText(), /달걀은 먹/);
+  assert.match(await reply.innerText(), /고기 육수.*[?？]/);
+  assert.doesNotMatch(await reply.innerText(), /멸치/);
+});
