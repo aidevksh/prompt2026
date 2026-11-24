@@ -35,6 +35,13 @@ function plannerLanguagePeriod(month, day, count) {
   return (month ? month + "월 " : "") + day + "일부터 " + count + "일간 여행 일정 짜줘";
 }
 
+// Length without a start date ("3日間の旅行プラン", "帮我安排三天行程") goes to the screen's
+// "plan a N-day trip" rule, which starts from the saved arrival date.
+function plannerLanguageLength(count) {
+  count = Number(count);
+  return count >= 1 && count <= 30 ? "Plan a " + count + "-day trip" : null;
+}
+
 // "27日から3日間", "27日から29日まで", "2泊3日" / "27号开始玩三天", "27号到29号".
 function plannerLanguageTrip(s) {
   const ja = /[ぁ-んァ-ン]/.test(s);
@@ -47,7 +54,10 @@ function plannerLanguageTrip(s) {
 
   if (ja && asksJa) {
     const start = s.match(/(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*日\s*(?:から|〜|~|より)/);
-    if (!start) return null;
+    if (!start) {
+      const length = s.match(/(\d{1,2})\s*泊\s*(\d{1,2})\s*日/)?.[2] || s.match(/(\d{1,2})\s*日間/)?.[1];
+      return plannerLanguageLength(length);
+    }
     const rest = s.slice(start.index + start[0].length);
     const nights = rest.match(/(\d{1,2})\s*泊\s*(\d{1,2})\s*日/) || s.slice(0, start.index).match(/(\d{1,2})\s*泊\s*(\d{1,2})\s*日/);
     const days = rest.match(/^\s*(\d{1,2})\s*日間/) || rest.match(/(\d{1,2})\s*日間/) || s.slice(0, start.index).match(/(\d{1,2})\s*日間/);
@@ -61,7 +71,10 @@ function plannerLanguageTrip(s) {
 
   if (!ja && asksZh) {
     const start = s.match(/(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*(?:日|号|號)/);
-    if (!start) return null;
+    if (!start) {
+      const nights = s.match(/(\d{1,2})\s*晚/);
+      return plannerLanguageLength(s.match(/(\d{1,2})\s*(?:天|日游|日遊)/)?.[1] || (nights && Number(nights[1]) + 1));
+    }
     const rest = s.slice(start.index + start[0].length);
     const until = rest.match(/^\s*(?:开始|開始|起)?\s*(?:到|至|-|~)\s*(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*(?:日|号|號)/);
     const before = s.slice(0, start.index);
@@ -93,7 +106,10 @@ function plannerLanguageTrip(s) {
       found(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]{3,9})\b/i, (x) => month(x[2]) && { month: month(x[2]), day: x[1] }) ||
       found(/\b(?:from|starting(?: on| from)?|beginning(?: on)?|arriving(?: on)?|on)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*(?:days?|nights?))|\bthe\s+(\d{1,2})(?:st|nd|rd|th)\b/i,
         (x) => ({ month: 0, day: x[1] || x[2] }));
-    if (!start) return null;
+    if (!start) {
+      const nights = t.match(/\b(\d{1,2})[\s-]*nights?\b/i);
+      return plannerLanguageLength(t.match(/\b(\d{1,2})[\s-]*days?\b/i)?.[1] || (nights && Number(nights[1]) + 1));
+    }
     const rest = t.slice(start.index + start.length);
     const until = rest.match(/^\s*(?:to|until|till|through|thru|-|–|—)\s*(?:the\s+)?(?:[a-z]{3,9}\.?\s+)?(\d{1,2})(?:st|nd|rd|th)?\b/i);
     const without = t.slice(0, start.index) + " " + rest;
