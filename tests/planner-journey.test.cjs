@@ -24,6 +24,11 @@ function transfer(trip, city = "seoul", { itinerary = [], days = [] } = {}) {
     ask(q) { assert.equal(ctx.handlePlannerJourneyRequest(q), true); },
     routeLabel() { return ctx.plannerJourneyPanel().match(/<h3>([^<]+)<\/h3>/)[1]; },
     html() { return ctx.plannerJourneyPanel(); },
+    prepareArrival(q, cityHint) {
+      return vm.runInContext("plannerJourney.prepareArrival", ctx)(q, cityHint);
+    },
+    open(params) { ctx.route("planner", params); },
+    hash() { return location.hash; },
     submit(q) { studio.draft = q; return ctx.submitPlannerJourney(q); },
     previewTrip() { return vm.runInContext("plannerJourney.tripForPreview(state.trip, plannerPreferences.city)", ctx); },
     messages, studio,
@@ -149,4 +154,28 @@ test("숙소 이름 속 역명과 마침표를 살리고 이름이 없으면 직
   assert.doesNotMatch(journey.html(), /data-external="journey-map"/);
   journey.ask("From Incheon Airport to our hotel, St. James & Hongdae Inn.");
   assert.equal(journey.routeLabel(), "인천국제공항 → St. James & Hongdae Inn");
+});
+
+test("첫날 관광도 함께 물으면 두 번째 문장을 빼고 입국 목적지를 기억해요", () => {
+  for (const verb of ["arrived", "landed"]) {
+    const trip = { arrival: "2026-12-05", arrivalAirport: "GMP", hotel: "등록 숙소" };
+    const journey = transfer(trip);
+    const initial = journey.hash();
+    const q = "I " + verb + " at Incheon Airport. Take me to my hotel, Toyoko Inn Seoul Dongdaemun 2. Then I want to explore Seoul today.";
+    const params = journey.prepareArrival(q, "seoul");
+    assert.equal(journey.hash(), initial);
+    assert.equal(params.start, "2026-11-24");
+    assert.equal(params.journey, "arrival");
+    journey.open(params);
+    assert.equal(journey.routeLabel(), "인천국제공항 → Toyoko Inn Seoul Dongdaemun 2");
+    assert.match(journey.html(), /data-external="journey-map"/);
+    assert.equal(trip.arrivalAirport, "GMP");
+    assert.equal(trip.hotel, "등록 숙소");
+  }
+});
+
+test("입국 뒤 구경할 곳을 숙소 이동의 도착지로 넣지 않아요", () => {
+  const journey = transfer({});
+  journey.open(journey.prepareArrival("I arrived at Incheon Airport. I want to explore Hongdae today.", "seoul"));
+  assert.equal(journey.routeLabel(), "인천국제공항 → 도착지 선택");
 });
