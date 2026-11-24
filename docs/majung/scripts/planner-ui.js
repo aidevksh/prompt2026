@@ -58,7 +58,7 @@ function plannerNextDate(baseDate, month, day) {
 }
 
 function plannerArrivalVisit(q) {
-  if (!/(?:공항|airport)/i.test(q) || !/(?:도착|입국|arriv|landing)/i.test(q) ||
+  if (!/(?:공항|airport)/i.test(q) || !/(?:도착|입국|arriv|\bland(?:ed|ing|s)?\b)/i.test(q) ||
       !/(?:관광|둘러보|구경|sightsee|explore)/i.test(q)) return null;
   const dates = [...q.matchAll(/(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일/g)];
   const legs = dates.map((match, index) => {
