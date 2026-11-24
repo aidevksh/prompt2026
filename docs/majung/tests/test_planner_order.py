@@ -77,6 +77,32 @@ class KoreanQuestionParagraph(unittest.TestCase):
             self.assertEqual(serve.korean_question_paragraph(message, lang), message)
 
 
+class MissingKoreanQuestion(unittest.TestCase):
+    """An accessibility answer without a Korean question gets one for the topic that was asked."""
+
+    def test_topic_question_is_added_when_the_model_left_it_out(self):
+        cases = [
+            ("en", "Is Gwangjang Market okay with a wheelchair?",
+             "Accessibility is unverified in this app. Please ask staff on site.", "휠체어로 들어갈 수 있는 입구가 있나요?"),
+            ("ja", "ベビーカーで広蔵市場の中を回れますか", "ベビーカー対応状況は未確認です。", "유모차로 안까지 다닐 수 있나요?"),
+            ("zh", "德寿宫有尿布台吗？", "相关设施信息未经验证。", "기저귀 교환대가 있나요?"),
+            ("en", "Are there stairs at the museum entrance?", "This is unverified.", "계단 없이 들어갈 수 있는 입구가 있나요?"),
+            ("ko", "덕수궁에 엘리베이터 있어?", "엘리베이터 정보는 미확인이에요. 현장 직원에게 물어보세요.", "엘리베이터가 있나요?"),
+        ]
+        for lang, query, message, question in cases:
+            self.assertEqual(serve.korean_question_reply(message, query, lang), message + "\n\n" + question, query)
+
+    def test_replies_that_already_have_a_question_or_are_not_about_access_stay(self):
+        for lang, query, message in [
+            ("en", "Is Gwangjang Market okay with a wheelchair?",
+             "Unverified. Please ask staff.\n\n휠체어로 들어갈 수 있는 입구가 있나요?"),
+            ("ko", "휠체어로 덕수궁 들어갈 수 있어?", "미확인이에요. '휠체어 이용 가능한가요?'라고 물어보세요."),
+            ("en", "What should I eat near Anguk?", "Try the market stalls."),
+            ("ja", "明日は雨ですか", "明日の予報は未確認です。"),
+        ]:
+            self.assertEqual(serve.korean_question_reply(message, query, lang), message, query)
+
+
 class QuietApp(serve.App):
     def log_message(self, *args):
         pass

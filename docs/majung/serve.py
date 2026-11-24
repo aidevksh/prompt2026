@@ -216,6 +216,29 @@ def korean_question_paragraph(message, lang):
     return before + "\n\n" + match.group(1).strip()
 
 
+# Accessibility topics in the traveler's own question, in the order that picks the fallback question.
+ACCESS_TOPICS = [
+    (re.compile(r"휠체어|wheel ?chair|車椅子|车椅子|轮椅|輪椅", re.I), "휠체어로 들어갈 수 있는 입구가 있나요?"),
+    (re.compile(r"유모차|stroller|pram|buggy|pushchair|ベビーカー|婴儿车|嬰兒車", re.I), "유모차로 안까지 다닐 수 있나요?"),
+    (re.compile(r"기저귀|baby[- ]?chang|diaper|nappy|おむつ|オムツ|尿布", re.I), "기저귀 교환대가 있나요?"),
+    (re.compile(r"장애인\s*화장실|accessible (?:toilet|restroom|bathroom)|多目的トイレ|バリアフリートイレ|"
+                r"无障碍(?:厕所|卫生间)|無障礙(?:廁所|洗手間)", re.I), "장애인 화장실이 있나요?"),
+    (re.compile(r"엘리베이터|elevator|\blift\b|エレベーター|电梯|電梯", re.I), "엘리베이터가 있나요?"),
+    (re.compile(r"계단|경사로|\bstairs?\b|step-free|\bramps?\b|段差|階段|スロープ|台阶|臺階|楼梯|樓梯|坡道", re.I),
+     "계단 없이 들어갈 수 있는 입구가 있나요?"),
+]
+
+
+def korean_question_reply(message, query, lang):
+    """Keep the Korean question for staff in its own paragraph, and add one when an
+    accessibility answer came back without it."""
+    message = korean_question_paragraph(message, lang)
+    question = next((q for words, q in ACCESS_TOPICS if words.search(query or "")), None)
+    if not question or not message.strip() or re.search(r"[가-힣][가-힣0-9 ,·]*[?？]", message):
+        return message
+    return message.rstrip() + "\n\n" + question
+
+
 def completion(model, instruction, content, image=None):
     message = {"role": "user", "content": json.dumps(content, ensure_ascii=False)}
     if image:
@@ -361,8 +384,8 @@ class App(SimpleHTTPRequestHandler):
             values = {k: v for k, v in (result.get("values") or {}).items()
                       if k in keys and isinstance(v, (int, float, str))}
             self.reply(200, {"action": action if action in actions else None, "values": values,
-                             "message": korean_question_paragraph(str(result.get("message", ""))[:1200],
-                                                                  data.get("lang"))})
+                             "message": korean_question_reply(str(result.get("message", ""))[:1200],
+                                                              data.get("query"), data.get("lang"))})
         except (URLError, TimeoutError, ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError):
             self.reply(503, {"error": "model_or_input_unavailable"})
 
