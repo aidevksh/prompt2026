@@ -304,6 +304,6 @@ if (typeof document !== "undefined") {
   if (document.readyState === "complete") plannerLanguageInstall();
   else {
     document.addEventListener("DOMContentLoaded", plannerLanguageInstall, { once: true });
-    addEventListener("load", plannerLanguageInstall, { once: true });
+    globalThis.addEventListener?.("load", plannerLanguageInstall, { once: true });
   }
 }
