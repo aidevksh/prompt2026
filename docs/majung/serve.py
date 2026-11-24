@@ -591,7 +591,8 @@ class App(SimpleHTTPRequestHandler):
                     minutes = stated["minutes"]
                     buffer = int(saved[0]) if from_setting and saved else stated.get("buffer", 0)
                     action = "form/depart"
-                    values = {**({"target": target} if target else {}), "minutes": minutes, "buffer": buffer}
+                    # An unknown target is sent empty; a missing one would show the saved 08:30 in the form.
+                    values = {"target": target or "", "minutes": minutes, "buffer": buffer}
                     if leave_question and target:
                         message = depart_sentence(lang, target, minutes, buffer, from_setting)
                     elif leave_question:

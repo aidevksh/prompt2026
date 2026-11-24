@@ -348,7 +348,8 @@ class PlannerOrderApi(unittest.TestCase):
         FakeOllama.reply = {"action": None, "values": {}, "message": "下午5点从酒店出发。"}
         body = ask("我的航班是晚上6点，去机场要60分钟。我几点从酒店出发？", "zh")
         self.assertEqual((body["action"], body["values"], body["message"]),
-                         ("form/depart", {"minutes": 60, "buffer": 30}, serve.ASK_ARRIVAL["zh"]))
+                         ("form/depart", {"target": "", "minutes": 60, "buffer": 30}, serve.ASK_ARRIVAL["zh"]))
+        # The empty target keeps the form from showing the saved 08:30 as if it were theirs.
 
     def test_chat_reply_keeps_the_korean_question_in_its_own_paragraph(self):
         FakeOllama.reply = "Please ask staff on site about wheelchair access. 휠체어로 들어갈 수 있는 입구가 있나요?"
