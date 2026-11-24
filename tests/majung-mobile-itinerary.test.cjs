@@ -6,6 +6,34 @@ const { chromium } = require('playwright');
 
 const app = process.env.MAJUNG_URL || pathToFileURL(path.resolve(__dirname, '../docs/majung/index.html')).href;
 
+test('날짜 없는 비 링크는 오늘 비가 온다고 누른 뒤에만 변경안을 열어요', async t => {
+  const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
+  const hash = '#planner?scope=today&report=rain&replan=1&city=seoul';
+  const confirm = page.getByRole('button', { name: '서울 · 오늘 비가 와요' });
+  await page.clock.setFixedTime(new Date('2026-11-29T09:00:00+09:00'));
+  await page.goto(app + hash);
+  await confirm.waitFor();
+  assert.equal(new URL(page.url()).hash, hash);
+  assert.equal(await page.locator('.planner-save').count(), 0);
+  assert.notEqual(await page.evaluate(() => plannerSession.conditions.rainSource), 'reported');
+  const before = await page.evaluate(() => state.itinerary);
+  await page.reload();
+  await confirm.tap();
+  await page.waitForURL(url => url.hash.includes('reportDate=2026-11-29'));
+  await page.waitForFunction(() => plannerSession?.conditions.rainSource === 'reported');
+  assert.deepEqual(await page.evaluate(() => state.itinerary), before);
+  await page.clock.setFixedTime(new Date('2026-11-30T09:00:00+09:00'));
+  await page.reload();
+  await page.locator('#planner-result').waitFor();
+  assert.equal(await page.locator('.planner-save').count(), 0);
+  assert.notEqual(await page.evaluate(() => plannerSession.conditions.rainSource), 'reported');
+  await page.goto(app + '?demo=itinerary' + hash);
+  await page.waitForFunction(() => plannerSession?.conditions.rainSource === 'reported');
+  assert.equal(await page.evaluate(() => plannerSession.reportDate), '2026-11-28');
+});
+
 test('짧은 화면에서도 공항 버튼 아래쪽을 바로 눌러요', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
