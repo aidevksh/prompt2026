@@ -38,6 +38,14 @@ function plannerPlaceNames(id) {
 
 function plannerHours(id, date) {
   if (plannerRegional[id]) {
+    // Regular hours; holiday substitutions and same-day notices still need a venue check.
+    // museum.busan.go.kr/busan/bsview · busan.go.kr/mmch/mdview · jeju.museum.go.kr/html/kr/sub01/sub01_010201.html
+    if (["busanMuseum", "busanHistory", "jejuMuseum"].includes(id)) {
+      const monday = new Date(date + "T12:00:00Z").getUTCDay() === 1;
+      const closed = monday || date.endsWith("-01-01") ||
+        (id === "jejuMuseum" && ["2026-02-17", "2026-09-25"].includes(date));
+      return { start: 540, end: 1080, last: id === "jejuMuseum" ? 1050 : 1020, closed };
+    }
     const end = id === "busanBeach" ? 1260 : 1020;
     return { start: 600, end, last: end - 60, closed: false };
   }
@@ -54,29 +62,64 @@ function plannerMinutes(clock) {
   return hour * 60 + minute;
 }
 
-// Neighborhood centers also work for a saved hotel or a named appointment.
-function plannerPoint(id, label = "") {
-  if (plannerRegional[id]?.point) return plannerRegional[id].point;
-  if (Object.hasOwn(directory, id)) return directory[id].coords.split(",").map(Number);
-  if (/명동|myeong-?dong/i.test(label)) return [37.561, 126.986];
-  if (/성수|서울숲|seongsu|seoul forest/i.test(label + " " + (id || ""))) return [37.545, 127.048];
-  if (/시청|city hall/i.test(label)) return [37.565, 126.977];
+// Station exits and neighborhood centers used by saved activities and the airport card.
+const plannerAreas = [
+  { city: "seoul", id: "ichon", match: /^(?:이촌역(?:\s*2번\s*출구)?|ichon station(?: exit 2)?)$/i, point: [37.522, 126.974] },
+  { city: "seoul", match: /명동|myeong-?dong/i, point: [37.561, 126.986] },
+  { city: "seoul", match: /성수|서울숲|seongsu|seoul forest/i, point: [37.545, 127.048] },
+  { city: "seoul", match: /서울역|seoul station/i, point: [37.555, 126.971] },
+  { city: "seoul", match: /홍대|hongdae|hongik/i, point: [37.557, 126.924] },
+  { city: "busan", id: "daeyeon", match: /^(?:대연역(?:\s*3번\s*출구)?|daeyeon station(?: exit 3)?)$/i, point: [35.135, 129.092] },
+  { city: "busan", match: /부산역|busan station/i, point: [35.115, 129.042] },
+  { city: "busan", match: /해운대|haeundae/i, point: [35.163, 129.159] },
+  { city: "jeju", id: "seogwipo", match: /서귀포|seogwipo/i, point: [33.254, 126.509] },
+];
+const plannerCityHalls = {
+  seoul: { city: "seoul", point: [37.565, 126.977] },
+  busan: { city: "busan", point: [35.180, 129.076] },
+  jeju: { city: "jeju", point: [33.499, 126.532] },
+};
+
+function plannerLocation(id, label = "", city = "seoul") {
+  if (Object.hasOwn(plannerRegional, id)) return { ...plannerRegional[id], id };
+  if (Object.hasOwn(directory, id)) return { id, city: "seoul", point: directory[id].coords.split(",").map(Number) };
+  const area = plannerAreas.find(area => area.match.test(label) || (id && area.match.test(id)));
+  if (area) return area;
+  if (/시청|city hall/i.test(label)) {
+    if (/부산|busan/i.test(label)) return plannerCityHalls.busan;
+    if (/제주|jeju/i.test(label)) return plannerCityHalls.jeju;
+    if (/서울|seoul/i.test(label)) return plannerCityHalls.seoul;
+    if (/^시청(?:역|\s|$)|^city hall\b/i.test(label)) return plannerCityHalls[city];
+  }
   return null;
 }
 
 function plannerTravel(from, to) {
   if (!from || !to) return 40;
-  const km = Math.hypot((from[0] - to[0]) * 111, (from[1] - to[1]) * 88);
+  // Official walking directions: museum.go.kr/MUSEUM/contents/M0105000000.do and museum.busan.go.kr/busan/bsmap.
+  const pair = [from.id, to.id].sort().join("/");
+  if (pair === "ichon/national" || pair === "busanMuseum/daeyeon") return 10;
+  const km = Math.hypot((from.point[0] - to.point[0]) * 111, (from.point[1] - to.point[1]) * 88);
+  // Bus 281's 14:30 departure reaches Jeju City Hall at 16:01, before the local connection.
+  // https://bus.jeju.go.kr/mobile/schedule/detailSchedule?scheduleId=2508
+  if ((from.id === "seogwipo" || to.id === "seogwipo") && km > 25) return 115;
   if (km < 0.8) return 15;
   if (km < 2) return 25;
   return 30 + Math.ceil(km / 3) * 5;
 }
 
+function plannerAirportCity(airport = "") {
+  if (/\b(?:ICN|GMP|incheon|gimpo)\b|인천|김포/i.test(airport)) return "seoul";
+  if (/\b(?:PUS|gimhae)\b|김해/i.test(airport)) return "busan";
+  if (/\b(?:CJU|jeju)\b|제주/i.test(airport)) return "jeju";
+  return null;
+}
+
 function plannerDay(date, input, city) {
   const { trip, now } = input;
   const today = date === now.date;
-  const hotel = city === "seoul" ? plannerPoint(null, trip.hotel) : null;
-  const day = { date, stops: [], busy: [], start: 540, end: 1260, hotel };
+  const hotel = plannerLocation(null, trip.hotel, city);
+  const day = { date, stops: [], busy: [], start: 540, end: 1260, hotel: hotel?.city === city ? hotel : null };
   if (date < now.date) {
     day.reason = t("이미 지난 날짜예요.", "This day has passed.");
     return day;
@@ -87,24 +130,38 @@ function plannerDay(date, input, city) {
   }
   // Without flight times, show provisional afternoon/morning windows.
   const notes = [];
+  const journey = trip.journeyChoices?.[city];
+  for (const leg of ["arrival", "departure"]) {
+    const airportCity = plannerAirportCity(journey?.[leg]?.airport || trip[leg + "Airport"]);
+    if (trip[leg] === date && airportCity && airportCity !== city) {
+      day.reason = t("이날 공항과 방문할 도시가 달라요. 도시 간 이동 시간을 먼저 확인해 주세요.",
+        "The airport and the visit are in different cities. Check the transfer time first.");
+      return day;
+    }
+  }
   if (city !== "seoul") notes.push(t("지역 시연 예시 · 해당 도시 출발 가정 · 당일 운영 미확인",
     "Regional demo · assumes a local start · same-day hours unverified"));
   if (date === trip.arrival) {
-    const arrival = plannerMinutes(trip.arrivalTime);
+    const arrival = plannerMinutes(journey?.arrival?.clock) ?? plannerMinutes(trip.arrivalTime);
     day.start = arrival === null ? 780 : Math.max(day.start, arrival + 120);
     if (arrival === null) notes.push(t("도착 시각 미정 · 오후 가정", "Arrival time unknown · afternoon assumed"));
   }
   if (date === trip.departure) {
-    const departure = plannerMinutes(trip.departureTime);
+    const departure = plannerMinutes(journey?.departure?.clock) ?? plannerMinutes(trip.departureTime);
     day.end = departure === null ? 720 : Math.min(day.end, departure - 240);
+    day.returnToHotel = journey?.departure?.place === "hotel" && !!trip.hotel;
+    if (day.returnToHotel && hotel && hotel.city !== city) {
+      day.reason = t("귀국 전에 들를 숙소가 다른 도시에 있어요. 이동 시간을 먼저 확인해 주세요.",
+        "The hotel stop before your flight is in another city. Check the transfer time first.");
+      return day;
+    }
     if (departure === null) notes.push(t("출발 시각 미정 · 오전 가정", "Departure time unknown · morning assumed"));
   }
   if (today) day.start = Math.max(day.start, plannerMinutes(now.time));
   day.note = notes.join(" · ");
   for (const anchor of input.anchors.filter((row) => row.date === date)) {
-    const point = plannerPoint(anchor.place, anchor.name);
-    const anchorCity = plannerRegional[anchor.place]?.city || (point ? "seoul" : null);
-    if (anchorCity && anchorCity !== city) {
+    const point = plannerLocation(anchor.place, anchor.name, city);
+    if (point && point.city !== city) {
       day.reason = t("다른 지역에 저장된 일정이 있어 도시 간 이동 시간 확인이 필요해요.",
         "A saved activity is in another city. Check travel time between the cities.");
       return day;
@@ -129,20 +186,23 @@ function plannerDay(date, input, city) {
 function plannerSlot(day, point, hours, duration, rest, earliest) {
   let cursor = day.start;
   let origin = day.hotel;
+  let lastEnd = -1;
+  const cutoff = day.end - (day.returnToHotel ? plannerTravel(point, day.hotel) : 0);
   const blocks = [...day.busy].sort((a, b) => a.start - b.start);
-  blocks.push({ start: day.end, point: null, buffer: 0, boundary: true });
+  blocks.push({ start: cutoff, buffer: 0, boundary: true });
   for (const block of blocks) {
     const travel = plannerTravel(origin, point);
     const onward = block.boundary ? 0 : plannerTravel(point, block.point);
     const start = Math.ceil(Math.max(cursor + travel, hours.start, earliest) / 5) * 5;
     const end = start + duration;
-    if (start <= hours.last && end <= hours.end && end <= day.end &&
+    if (start <= hours.last && end <= hours.end && end <= cutoff &&
         end + onward + block.buffer <= block.start) {
       return { start, end, travel: travel + onward };
     }
     if (block.boundary) break;
-    if (block.end + rest >= cursor) {
-      cursor = block.end + rest;
+    if (block.end >= lastEnd) {
+      lastEnd = block.end;
+      cursor = Math.max(cursor, block.end + rest);
       origin = block.point;
     }
   }
@@ -176,7 +236,7 @@ function planPreview(input) {
         if (localRain && day.date === (conditions.weatherDate ?? now.date) && conditions.rain && outdoors) continue;
         const hours = plannerHours(id, day.date);
         if (hours.closed || !Number.isFinite(hours.last)) continue;
-        const point = plannerPoint(id);
+        const point = plannerLocation(id);
         // The catalog has no verified shop-specific hours. Keep a shopping-only request honest.
         if (interests.length === 1 && interests[0] === "shopping" && !visit.tags.includes("shopping")) continue;
         const nightView = ["deok", "busanBeach"].includes(id) && interests.includes("view");

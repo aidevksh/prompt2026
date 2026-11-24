@@ -338,7 +338,7 @@ screens.planner = () => '<div class="planner">' + (plannerSession.journey ? plan
 const plannerHomeScreen = screens.home;
 screens.home = () => '<div class="planner-home">' + plannerEntry("today") + '</div>' + plannerHomeScreen();
 
-document.addEventListener("click", (e) => {
+document.addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-planner]");
   if (!btn || !plannerSession) return;
   const session = plannerSession;
@@ -355,8 +355,13 @@ document.addEventListener("click", (e) => {
     if (session.awaitingConditions || session.saveResult?.ok) return;
     session.revision++;
     session.pending = false;
-    session.saveResult = plannerSaveDraft(session.preview, session.context);
-    plannerDrawResult();
+    btn.disabled = true;
+    const context = session.context;
+    const result = await plannerCommitDraft(session.preview, context);
+    if (plannerSession === session && session.context === context) {
+      session.saveResult = result;
+      plannerDrawResult();
+    }
     return;
   }
   session.options = !!shell.querySelector(".planner-settings[open]");

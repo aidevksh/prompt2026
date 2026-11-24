@@ -628,7 +628,7 @@ function submitForm(f) {
     upsert("itinerary", {
       ...d,
       place: old?.place || ui.place,
-      name: d.name.trim(),
+      ...plannerEditedName(old, d.name),
       locked: d.locked === "yes",
       cost: Number(d.cost),
     });

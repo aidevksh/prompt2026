@@ -56,3 +56,16 @@ test("다른 도시의 등록 공항으로 택시 경로를 만들지 않아요"
   journey.ask("제주시청에서 인천공항으로 가야 해");
   assert.equal(journey.routeLabel(), "제주시청 → 인천국제공항");
 });
+
+test("숙소 출발 시각을 귀국편 비행 시각에 덮어쓰지 않아요", () => {
+  const trip = { hotel: "서울역 호텔", departureTime: "22:00" };
+  const journey = transfer(trip);
+  journey.ask("서울역에서 김포공항으로 가려고 해. 오후 4시에 출발할 거야");
+  assert.equal(trip.journeyChoices.seoul.departure.clock, undefined);
+  journey.ask("서울역에서 오후 4시에 출발해서 김포공항으로 가. 비행기는 저녁 8시야");
+  assert.equal(trip.journeyChoices.seoul.departure.clock, "20:00");
+  journey.ask("내일 오후 5시에 출발해서 숙소에서 김포공항으로 가려고 해");
+  assert.equal(trip.journeyChoices.seoul.departure.clock, "20:00");
+  journey.ask("인천공항에 밤 11시에 도착해. 숙소까지 갈 수 있을까?");
+  assert.equal(trip.journeyChoices.seoul.arrival.clock, "23:00");
+});
