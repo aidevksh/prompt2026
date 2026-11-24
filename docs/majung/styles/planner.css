@@ -18,6 +18,15 @@
   text-decoration: none;
 }
 .planner-entry span { flex: 1 }
+.planner-entry small { display: block; font-weight: 400; color: var(--muted) }
+.planner-home .planner-entry + .planner-entry {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  padding: .45rem .85rem;
+  background: var(--paper);
+  font-weight: 500;
+}
 .planner { display: grid; gap: .75rem; min-width: 0; color: var(--ink); overflow-wrap: anywhere }
 .planner-controls, #planner-result, .planner-journey {
   min-width: 0;

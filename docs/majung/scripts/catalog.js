@@ -192,6 +192,7 @@ const initial = {
   stepfree: false,
   trip: {
     name: "",
+    sampleDates: true,
     arrival: "2026-12-04",
     departure: "2026-12-07",
     hotel: "",
@@ -202,6 +203,7 @@ const initial = {
   itinerary: [
     {
       id: "s1",
+      sampleItinerary: true,
       place: "palace",
       name: "",
       date: "2026-12-05",
@@ -211,6 +213,7 @@ const initial = {
     },
     {
       id: "s2",
+      sampleItinerary: true,
       place: "market",
       name: "",
       date: "2026-12-05",
@@ -220,6 +223,7 @@ const initial = {
     },
     {
       id: "s3",
+      sampleItinerary: true,
       place: "show",
       name: "",
       date: "2026-12-05",

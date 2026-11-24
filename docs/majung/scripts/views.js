@@ -97,6 +97,10 @@ const costTotal = () =>
     state.itinerary.filter((i) => !state.expenses.some((e) => e.item === i.id)),
   ) + sum(state.expenses);
 const getItem = (rows, id) => rows.find((row) => row.id === id);
+function sampleStopLabel(item) {
+  if (!item.sampleItinerary) return "";
+  return item.locked ? t("예시 예약", "Sample booking") : t("예시 방문", "Sample stop");
+}
 const ordered = () =>
   [...state.itinerary].sort((a, b) =>
     (a.date + a.time).localeCompare(b.date + b.time),
@@ -116,7 +120,8 @@ function timeline(rows) {
               "</b><small>" +
               esc(i.date) +
               " · " +
-              (i.locked ? t("예약 고정", "Locked booking") : i.costKnown === false ? t("비용 미확인", "Cost unverified") : money(i.cost)) +
+              (i.locked ? sampleStopLabel(i) || t("예약 고정", "Locked booking") :
+                [sampleStopLabel(i), i.costKnown === false ? t("비용 미확인", "Cost unverified") : money(i.cost)].filter(Boolean).join(" · ")) +
               "</small></span>" +
               icon(i.locked ? "lock" : "pen") +
               "</button>",

@@ -29,13 +29,16 @@ function plannerValidDate(date) {
     Number.isFinite(Date.parse(date)) && plannerDayOffset(date, 0) === date;
 }
 
-function plannerNamedCity(text) {
+function plannerNamedCity(text, exact = false) {
   const names = {
     seoul: /서울|명동|성수|홍대|seoul|myeong-?dong|seongsu|ソウル|首尔|首爾/i,
     busan: /부산|광안리|해운대|busan|gwangalli|haeundae|釜山|広安里|广安里/i,
-    jeju: /제주|서귀포|jeju|seogwipo|済州|济州|濟州/i,
+    jeju: /제주도?|서귀포|jeju|seogwipo|済州|济州|濟州/i,
   };
-  const matches = Object.keys(names).filter(city => names[city].test(text || ""));
+  const matches = Object.keys(names).filter(city => {
+    const match = (text || "").match(names[city]);
+    return match && (!exact || match[0] === text);
+  });
   return matches.length === 1 ? matches[0] : "";
 }
 
@@ -76,9 +79,13 @@ function plannerArrivalVisit(q) {
 function plannerChatRequest(q) {
   const named = plannerNamedCity(q);
   const last = turns().at(-1);
-  if (named && ui.page === "home" && last?.kind === "planner-city" &&
-      /^(?:지금\s*)?(?:서울|부산|제주(?:도)?|seoul|busan|jeju|ソウル|首尔|釜山|済州|济州)(?:이야|야|예요|이에요|에\s*있어(?:요)?)?[.!?。？！]*$/i.test(q.trim()))
-    return { ...last.params, city: named };
+  if (ui.page === "home" && last?.kind === "planner-city") {
+    const location = q.trim().replace(/[.!?。？！]+$/, "")
+      .replace(/^(?:지금\s*|(?:i['’]m|i am)\s+in\s+|今は\s*|我在\s*)/i, "")
+      .replace(/(?:이야|야|예요|이에요|입니다|에\s*있어(?:요)?|です)$/, "").trim();
+    const city = plannerNamedCity(location, true);
+    if (city) return { ...last.params, city };
+  }
   const rainyAfternoon = named && /오후|afternoon|午後|下午/i.test(q) &&
     /비\s*(?:가|와|오|내)|\brain(?:ing|y)?\b|雨/i.test(q) && !/내일|어제|tomorrow|明天|明日/i.test(q);
   const localCourse = named && /(?:당일|여행|관광|하루|오늘).{0,12}(?:코스|추천)|코스.{0,8}(?:짜|추천)|(?:에서|인데)\s*뭐\s*(?:할까|하지)|what (?:can|should) (?:i|we) do in/i.test(q);
@@ -97,8 +104,10 @@ function plannerChatRequest(q) {
 
 function plannerRequest(q) {
   const words = q.trim().replace(/[.!?。？！]+$/g, "");
-  const duration = words.match(/(?:plan|build|create)\s+(?:me\s+)?(?:a|my|our)\s+(\d{1,2})[ -]days?\b.*(?:trip|itinerary)/i);
-  if (duration && !/\b(?:from|starting|on the)\b/i.test(words) && Number(duration[1]) > 0) {
+  const duration = words.match(/(?:plan|build|create)\s+(?:me\s+)?(?:a|my|our)\s+(\d{1,2})[ -]days?\b.*(?:trip|itinerary)/i) ||
+    words.match(/(?:^|[^\d])(\d{1,2})\s*일\s*(?:간|동안|짜리)?\s*(?:(?:서울|부산|제주도?|한국)\s*)?(?:여행\s*)?(?:일정|계획|코스)(?:을|를)?\s*(?:짜|세워|만들|추천)/);
+  const hasStart = /\b(?:from|starting|on the)\b|부터|오늘|내일|모레|어제|요일|이번\s*주|다음\s*주|\d\s*월|\d{4}-\d{2}-\d{2}/i.test(words);
+  if (duration && !hasStart && Number(duration[1]) > 0) {
     const start = state.trip.arrival, basis = itineraryClock().date;
     if (plannerValidDate(start) && start >= basis)
       return { scope: "request", start, end: plannerDayOffset(start, Number(duration[1]) - 1), basis, fromArrival: "1" };
@@ -130,11 +139,12 @@ function plannerRequest(q) {
   return start ? { scope: "request", start, end: plannerDayOffset(start, count - 1), basis: today } : null;
 }
 
-function plannerEntry(scope) {
+function plannerEntry(scope, dates = "") {
   const today = scope === "today";
   return '<a class="planner-entry" href="#planner?scope=' + scope + '">' + icon("route") +
     '<span>' + esc(today ? t("오늘 뭐 할까?", "What should I do today?") :
-      t("여행 기간 전체 코스 짜기", "Plan my whole trip")) + '</span>' + icon("chevron") + '</a>';
+      t("여행 기간 전체 코스 짜기", "Plan my whole trip")) +
+    (dates ? '<small>' + esc(dates) + '</small>' : '') + '</span>' + icon("chevron") + '</a>';
 }
 
 function enterPlanner(params) {
@@ -400,7 +410,8 @@ function plannerDayResult(session, day) {
   const entries = day.stops.map(s => ({ time: s.time, text: plannerStopName(s.id), end: s.end }));
   const saved = session.input.anchors.filter(a => a.date === day.date);
   if (!day.stops.length) saved.push(...old);
-  for (const a of saved) entries.push({ time: a.time || "", text: nameOf(a), saved: true, locked: a.locked });
+  for (const a of saved) entries.push({ time: a.time || "", text: nameOf(a),
+    label: sampleStopLabel(a) || (a.locked ? t("고정 약속", "Fixed booking") : t("저장 일정", "Saved stop")) });
   entries.sort((a, b) => a.time.localeCompare(b.time));
   return '<section class="planner-day"><h3>' + esc(dateLabel(day.date, { month: "long", day: "numeric", weekday: "short" })) +
     '</h3>' + (day.reason ? '<p>' + esc(day.reason) + '</p>' : '') +
@@ -408,8 +419,7 @@ function plannerDayResult(session, day) {
       esc(old.map(a => a.time + ' ' + nameOf(a)).join(', ')) + ' → ' +
       esc(day.stops.map(s => s.time + ' ' + plannerStopName(s.id)).join(', ')) + '</p>' : '') +
     '<ol>' + entries.map(s => '<li><time>' + esc(s.time + (s.end ? '–' + s.end : '')) +
-      '</time><span>' + esc(s.text) + (s.saved ? ' <small>' +
-        esc(s.locked ? t("고정 약속", "Fixed booking") : t("저장 일정", "Saved stop")) + '</small>' : '') +
+      '</time><span>' + esc(s.text) + (s.label ? ' <small>' + esc(s.label) + '</small>' : '') +
       '</span></li>').join("") + '</ol></section>';
 }
 
@@ -420,7 +430,7 @@ function plannerEarlierDays(session, days) {
   const nextBooking = anchors.filter(a => a.locked && a.date >= start && a.date <= end &&
     (a.date > now.date || (a.date === now.date && a.time >= now.time)))
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
-  const booking = nextBooking ? '<small>' + esc(t("고정 약속", "Fixed booking") + ' · ' +
+  const booking = nextBooking ? '<small>' + esc((sampleStopLabel(nextBooking) || t("고정 약속", "Fixed booking")) + ' · ' +
     dateLabel(nextBooking.date) + ' ' + nextBooking.time + ' ' + nameOf(nextBooking)) + '</small>' : '';
   return '<details class="planner-earlier"' + (session.earlier ? ' open' : '') + '><summary>' +
     esc(t("앞선 날짜 보기", "View earlier dates")) + ' · ' + esc(start === end ? start : start + ' – ' + end) +
@@ -431,8 +441,13 @@ function plannerResult(session) {
   const { input, preview, scope, requested } = session;
   const { now, dates } = input;
   const range = dates.length ? [dates[0], dates.length > 1 ? dates.at(-1) : ""].filter(Boolean).join(" – ") : "";
-  const period = scope === "request" ? (requested.fromArrival ? t("저장된 도착일부터", "From your saved arrival date") : t("말한 기간", "Requested dates")) : scope === "trip" ?
-    t("저장된 여행 기간", "Saved trip dates") : t("오늘 남은 시간", "Rest of today");
+  let period = t("오늘 남은 시간", "Rest of today");
+  if (scope === "trip") period = state.trip.sampleDates ? t("예시 여행 기간", "Sample trip dates") : t("저장된 여행 기간", "Saved trip dates");
+  if (scope === "request") {
+    period = t("말한 기간", "Requested dates");
+    if (requested.fromArrival) period = state.trip.sampleDates ? t("예시 도착일부터", "From the sample arrival date") :
+      t("저장된 도착일부터", "From your saved arrival date");
+  }
   const basis = scope === "request" && plannerValidDate(requested.basis) ? requested.basis : now.date;
   const change = plannerChange(session.previous, preview.days);
   const emptyToday = scope === "today" && !preview.days.some(d => d.stops.length);
@@ -472,7 +487,12 @@ screens.planner = () => '<div class="planner">' + (plannerSession.journey ? plan
   '<section class="planner-controls">' + plannerControlPanel(plannerSession) + '</section><section id="planner-result" tabindex="-1" aria-live="polite">' +
   plannerResult(plannerSession) + '</section>' + (!plannerSession.journey ? plannerJourneyPanel() : '') + '</div>';
 const plannerHomeScreen = screens.home;
-screens.home = () => '<div class="planner-home">' + plannerEntry("today") + '</div>' + plannerHomeScreen();
+screens.home = () => {
+  const beforeArrival = state.stage === 0;
+  const dates = beforeArrival ? (state.trip.sampleDates ? t("예시 날짜", "Sample dates") + " · " : "") + tripDates() : "";
+  return '<div class="planner-home">' + (beforeArrival ? plannerEntry("trip", dates) : "") +
+    plannerEntry("today") + '</div>' + plannerHomeScreen();
+};
 
 document.addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-planner]");

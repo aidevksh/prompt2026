@@ -470,6 +470,7 @@ function dispatch(id, onComplete) {
         money(places[key][3]),
       () => {
         const before = { ...target };
+        delete target.sampleItinerary;
         Object.assign(target, { place: key, name: "", cost: places[key][3] });
         state.lastRoute = { before, after: JSON.stringify(target) };
         if (onComplete) onComplete();
@@ -576,6 +577,7 @@ function submitForm(f) {
       return;
     }
     Object.assign(state.trip, d, { limit: Number(d.limit) });
+    delete state.trip.sampleDates;
     finish("home");
     return;
   }
@@ -625,6 +627,7 @@ function submitForm(f) {
       );
       return;
     }
+    if (old) delete old.sampleItinerary;
     upsert("itinerary", {
       ...d,
       place: old?.place || ui.place,

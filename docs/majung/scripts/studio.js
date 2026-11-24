@@ -188,9 +188,9 @@ function journeyContext() {
     const upcoming = nextTripStop();
     label = upcoming
       ? [
-          upcoming.locked
+          sampleStopLabel(upcoming) || (upcoming.locked
             ? t("다음 고정 예약", "Next fixed booking")
-            : t("다음 일정", "Next stop"),
+            : t("다음 일정", "Next stop")),
           dateLabel(upcoming.date),
         ].join(" · ")
       : pair(pages.plan);
@@ -269,7 +269,7 @@ function agendaRows(rows) {
               weekday: "short",
               month: "short",
               day: "numeric",
-            }) + (i.locked ? " · " + t("고정 예약", "Locked booking") : ""),
+            }) + (i.sampleItinerary || i.locked ? " · " + (sampleStopLabel(i) || t("고정 예약", "Locked booking")) : ""),
           ) +
           "</small></span>" +
           (i.locked ? icon("lock") : "") +
