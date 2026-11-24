@@ -58,3 +58,17 @@ test("사용자 비 제보와 시연은 시간대별 예보로 표시하지 않�
   assert.equal(jeju.venueEvidence, null);
   assert.equal(requests.length, 0);
 });
+
+test("박물관 기본 정보 수집과 자정 뒤 공지 조회는 각각의 한국 날짜로 표시한다", () => {
+  const page = vm.createContext({ pages: {}, screens: {}, document: { addEventListener() {} },
+    state: { lang: "en" }, t: (ko, en) => en, esc: String });
+  vm.runInContext(readFileSync(path.join(__dirname, "../docs/majung/scripts/planner-ui.js"), "utf8"), page);
+  const venueEvidence = { base: { fetchedAt: "2026-11-24T14:03:43+00:00" },
+    notices: { status: "no_match", checkedAt: "2026-11-24T15:35:07Z" } };
+  const html = page.plannerSources({ conditions: { rainSource: "reported", venueEvidence }, input: { now } });
+  assert.match(html, /Catalog fetched · Nov 24, 2026, 23:03 KST/);
+  assert.match(html, /Notices checked · Nov 25, 2026, 00:35 KST/);
+  assert.match(html, /No matching closure in the notices checked/);
+  for (const stamp of [null, undefined, "2026-11-24T15:35", "badZ"])
+    assert.equal(page.plannerEvidenceTime(stamp), "Unverified");
+});

@@ -262,7 +262,12 @@ function dispatch(id, onComplete) {
       t("이전 일정으로 복원할까요?", "Restore the previous stop?"),
       nameOf(last.before),
       () => {
-        Object.assign(item, last.before);
+        const conflict = plannerStorageConflict();
+        if (conflict) return notify(conflict);
+        const index = state.itinerary.findIndex(row => row.id === last.before.id);
+        if (JSON.stringify(state.itinerary[index]) !== last.after || state.expenses.some(expense => expense.item === item.id))
+          return notify(t("일정이 달라졌어요. 현재 일정에서 다시 골라주세요.", "The itinerary has changed. Choose again from the current plan."));
+        state.itinerary[index] = { ...last.before };
         delete state.lastRoute;
         if (onComplete) onComplete();
         else success("plan");

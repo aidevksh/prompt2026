@@ -106,6 +106,7 @@
   .planner-day { margin-top: .45rem; padding-top: .35rem }
   .planner-day li { padding-block: .24rem }
   .planner-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .planner-options.planner-dates { grid-template-columns: minmax(0, 1fr) }
   .planner-options [data-planner=indoors] { grid-column: 1 / -1 }
   .planner-options [data-planner=replan]:first-child { grid-column: 1 / -1 }
 }
