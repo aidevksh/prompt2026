@@ -36,6 +36,26 @@ function plannerPlaceNames(id) {
   return plannerRegional[id]?.names || directory[id]?.names || ["", ""];
 }
 
+// Manual bookings keep their original text. These exact labels must also work
+// after reopening in another language, when the original locale pack is absent.
+const plannerBookingNames = {
+  palace: ["景福宮", "景福宫"],
+  chang: ["昌徳宮", "昌德宫"],
+  deok: ["徳寿宮", "德寿宫"],
+  sema: ["ソウル市立美術館 西小門本館", "首尔市立美术馆西小门本馆"],
+  history: ["ソウル歴史博物館", "首尔历史博物馆"],
+  national: ["国立中央博物館 常設展示室", "国立中央博物馆常设展厅"],
+  market: ["広蔵市場", "广藏市场"],
+  busanMuseum: ["釜山博物館", "釜山博物馆"],
+  busanHistory: ["釜山近現代歴史館 本館", "釜山近现代历史馆本馆"],
+  busanBeach: ["広安里海水浴場の散歩", "广安里海水浴场散步"],
+  busanPark: ["釜山市民公園", "釜山市民公园"],
+  jejuMuseum: ["国立済州博物館", "国立济州博物馆"],
+  jejuFolklore: ["済州民俗自然史博物館", "济州民俗自然史博物馆"],
+  jejuCoast: ["龍頭岩の展望エリア", "龙头岩观景区"],
+  jejuMok: ["済州牧官衙", "济州牧官衙"],
+};
+
 function plannerHours(id, date) {
   if (plannerRegional[id]) {
     // Regular hours; holiday substitutions and same-day notices still need a venue check.
@@ -256,7 +276,8 @@ function planPreview(input) {
     .map(row => row.name.trim().toLowerCase()));
   for (const [id] of visits) {
     const names = plannerPlaceNames(id);
-    if ([...names, pair(names)].some(name => typedNames.has(name.toLowerCase()))) used.add(id);
+    const labels = [...names, pair(names), ...(plannerBookingNames[id] || [])];
+    if (labels.some(name => typedNames.has(name.toLowerCase()))) used.add(id);
   }
   const order = [...new Set(input.order || [])].filter((id) => visits.some(([known]) => known === id));
   const localRain = conditions.city ? conditions.city === city :
