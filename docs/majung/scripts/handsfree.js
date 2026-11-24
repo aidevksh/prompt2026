@@ -396,6 +396,15 @@ function spokenVisit(q, day) {
 }
 
 function spokenMenu(q, ctx) {
+  if (/한국어/.test(q) && /고기/.test(q) && /육수/.test(q) && /주문|식당|가게/.test(q)) {
+    const questions = ["이 메뉴에 고기나 고기 육수가 들어가나요?"];
+    if (/멸치/.test(q)) questions.push("국물에 멸치도 쓰시나요?");
+    if (/고명/.test(q)) questions.push("고명에도 고기가 있나요?");
+    if (/달걀은\s*먹지만/.test(q)) questions.unshift("달걀은 먹어요.");
+    const intro = t("가게마다 재료가 달라요. 주문 전에 이 문장을 보여주세요.",
+      "Ingredients vary from shop to shop. Show this before ordering.");
+    return { kind: "text", text: intro + "\n\n" + questions.join(" ") };
+  }
   const order = /주문\s*카드|직원에게\s*보여|order card|show .*order/i.test(q);
   if (!order && !/번역|뜻|translate|meaning/i.test(q)) return null;
   if (!order && ctx?.page !== "scan" && !/메뉴|\bmenu\b/i.test(q)) return null;
