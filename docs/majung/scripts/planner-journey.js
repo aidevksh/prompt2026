@@ -56,7 +56,7 @@ const plannerJourney = (() => {
         .sort((a, b) => String(b.time).localeCompare(String(a.time)))[0];
       if (last) {
         const known = typeof plannerRegional !== "undefined" && plannerRegional[last.place];
-        const stopName = last.name || (known ? t(...known.names) : nameOf(last));
+        const stopName = known && !last.name ? pair(known.names) : nameOf(last);
         const stopCity = known?.city || (typeof directory !== "undefined" && directory[last.place] ? "seoul" : region(stopName));
         if (!stopCity || stopCity === cityId) options.stop = stopName;
       }

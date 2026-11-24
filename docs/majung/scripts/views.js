@@ -89,7 +89,7 @@ const localDate = () => {
     : d.toISOString().slice(0, 10);
 };
 const nameOf = (item) =>
-  item.name ||
+  plannerDefaultLabel(item) || item.name ||
   (places[item.place] ? pair(places[item.place][0]) : t("새 일정", "New stop"));
 const sum = (rows) => rows.reduce((total, row) => total + Number(row.cost), 0);
 const costTotal = () =>

@@ -10,6 +10,30 @@ function plannerSavedFields(row) {
   return JSON.stringify([row.place, row.date, row.time, row.end, row.name, row.cost]);
 }
 
+// Older drafts saved the translated label in both name and plannerOriginal.
+// Compare just the place and name here: changing a time does not rename a stop.
+function plannerDefaultLabel(row) {
+  if (row.source !== "majung-planner" || row.plannerCustomName) return "";
+  try {
+    const original = JSON.parse(row.plannerOriginal);
+    if (Array.isArray(original) && original.length === 6 &&
+        original[0] === row.place && original[4] === row.name) {
+      const names = plannerPlaceNames(row.place);
+      if (names[0]) return pair(names);
+    }
+  } catch {
+    // Without an original label, the saved name may have been entered by the traveler.
+  }
+  return "";
+}
+
+function plannerEditedName(row, input) {
+  const name = input.trim();
+  if (row?.source !== "majung-planner") return { name };
+  if (name === nameOf(row)) return { name: row.name };
+  return { name, plannerCustomName: true };
+}
+
 function plannerSaveContext(dates, now, replan, scenario) {
   const range = [...new Set(dates)];
   const linked = new Set((state.expenses || []).map((expense) => expense.item));
@@ -17,7 +41,8 @@ function plannerSaveContext(dates, now, replan, scenario) {
   const anchors = [], replaceIds = [];
   for (const row of state.itinerary) {
     const upcoming = row.date > now.date || (row.date === now.date && row.time >= now.time);
-    const generated = row.source === "majung-planner" && row.plannerOriginal === plannerSavedFields(row);
+    const generated = row.source === "majung-planner" && !row.plannerCustomName &&
+      row.plannerOriginal === plannerSavedFields(row);
     const demoWalk = rain && row.date === now.date && row.id === "forest-walk" &&
       row.place === "seoulForestWalk" && !row.name && !row.source;
     if (replan && range.includes(row.date) && upcoming && !row.locked && !linked.has(row.id) &&
@@ -89,7 +114,7 @@ function plannerSaveDraft(preview, ctx) {
       const previous = existing.find((row) => row.place === stop.id && replace.has(row.id) && !keptIds.has(row.id));
       const estimate = places[stop.id]?.[3];
       const row = { ...previous, ...stop, id: previous?.id ?? crypto.randomUUID(), place: stop.id,
-        name: pair(names), date: day.date, locked: false, source: "majung-planner",
+        name: previous?.name ?? names[0], date: day.date, locked: false, source: "majung-planner",
         cost: Number.isFinite(estimate) ? estimate : null, costKnown: Number.isFinite(estimate) };
       row.plannerOriginal = plannerSavedFields(row);
       keptIds.add(row.id);
@@ -114,4 +139,17 @@ function plannerSaveDraft(preview, ctx) {
   ctx.savedSignature = plannerSaveSignature();
   ctx.savedDraft = draft;
   return { ok: true, message: t("내 여행에 일정을 저장했어요.", "Itinerary saved to your trip.") };
+}
+
+async function plannerCommitDraft(preview, ctx) {
+  if (location.protocol === "file:" || !navigator.locks) return plannerSaveDraft(preview, ctx);
+  // Don't queue an old preview behind another tab's save. Its storage event can arrive later.
+  try {
+    return await navigator.locks.request(storageKey, { ifAvailable: true }, (lock) => lock
+      ? plannerSaveDraft(preview, ctx)
+      : { ok: false, message: t("다른 탭에서 저장 중이에요. 잠시 뒤 다시 확인해 주세요.",
+        "Another tab is saving. Check again in a moment.") });
+  } catch {
+    return { ok: false, message: t("일정을 저장하지 못했어요. 다시 시도해 주세요.", "Could not save. Try again.") };
+  }
 }
