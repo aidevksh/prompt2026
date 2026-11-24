@@ -705,6 +705,31 @@ for (const [locale, flight, target, previousDay] of [
   });
 }
 
+test('숙소에서 언제 나설지 물으면 항공권 시각을 쓰고 말하지 않은 공항은 직접 골라요', async t => {
+  for (const [locale, named] of [
+    ['ja-JP', '明日の午前2時の飛行機に乗ります。金浦空港に行くには何時にホテルを出ればいいですか？'],
+    ['zh-CN', '我的航班明天凌晨2点起飞。我应该几点从酒店出发去金浦机场？'],
+  ]) {
+    for (const hasAirport of [false, true]) {
+      await t.test(locale + (hasAirport ? ' · 김포 명시' : ' · 공항 미지정'), async t => {
+        const page = await openApp(t, { locale, mobile: true, mobileViewport: { width: 375, height: 667 } });
+        await ask(page, hasAirport ? named : named.replace('金浦', ''), true);
+        const panel = page.locator('#planner-journey');
+        await panel.getByText(/2026-11-25.*02:00/).waitFor();
+        assert.match(page.url(), /[?&]journey=departure(?:&|$)/);
+        const selected = panel.locator('[data-journey=airport][aria-pressed=true]');
+        if (!hasAirport) {
+          assert.equal(await selected.count(), 0);
+          assert.equal(await panel.locator('[data-external=journey-map]').count(), 0);
+          await panel.locator('[data-journey=airport][data-choice=icn]').tap();
+        }
+        assert.equal(await selected.getAttribute('data-choice'), hasAirport ? 'gmp' : 'icn');
+        await panel.getByText(/2026-11-25.*02:00/).waitFor();
+      });
+    }
+  }
+});
+
 test('내일 새벽 두 시 비행기면 숙소에서 출발하고 귀국일 아침 관광을 비워요', async t => {
   const page = await openApp(t, { locale: 'en-US', mobile: true, mobileViewport: { width: 375, height: 667 } });
   await ask(page, 'My flight leaves tomorrow at 2 am. What time should I leave my hotel for the airport?', true);

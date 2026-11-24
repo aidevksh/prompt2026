@@ -153,11 +153,12 @@ function plannerTicketClockUnclear(before, after) {
 
 // Keep ground transport and hotel times out of the flight field.
 function plannerLanguageFlightClock(s, outbound) {
-  const times = /(午前|午後|朝|夜|夕方|上午|早上|中午|下午|晚上|傍晚|夜里|夜裡)?\s*(?<![\d:])(\d{1,2})(?:\s*(?:時|时|点|點)\s*(?:(\d{1,2})\s*分|(半))?|:(\d{2})(?![\d:]))/g;
+  const times = /(午前|午後|朝|夜|夕方|凌晨|上午|早上|中午|下午|晚上|傍晚|夜里|夜裡)?\s*(?<![\d:])(\d{1,2})(?:\s*(?:時|时|点|點)\s*(?:(\d{1,2})\s*分|(半))?|:(\d{2})(?![\d:]))/g;
   for (const match of s.matchAll(times)) {
     const before = s.slice(0, match.index).trimEnd();
     const after = s.slice(match.index + match[0].length).trimStart();
-    const flight = /(?:飛行機|フライト|航空便|の便|航班|[飞飛][机機])(?:は|が|在|将于|將於|是|的?(?:起飞|起飛|到达|到達)时间是)?$/.test(before) ||
+    const datedTakeoff = /(?:航班|[飞飛][机機])(?:今天|明天)$/.test(before) && /^起[飞飛]/.test(after);
+    const flight = datedTakeoff || /(?:飛行機|フライト|航空便|の便|航班|[飞飛][机機])(?:は|が|在|将于|將於|是|的?(?:起飞|起飛|到达|到達)时间是)?$/.test(before) ||
       /^(?:の(?:便|飛行機|フライト)|的(?:航班|班机|班機))/.test(after);
     const landing = !outbound && (/(?:空港[にへ]|[机機][场場])$/.test(before) && /^(?:に)?(?:到着|着[くきい]|到[达達]|抵[达達]|落地)/.test(after) ||
       /^(?:に\s*[^、，。,.\d]{0,10}空港に(?:到着|着[くきい])|(?:到[达達]?|抵[达達])[^、，。,.\d]{0,8}[机機][场場])/.test(after));
@@ -226,7 +227,7 @@ function plannerLanguageJourney(s, { requireReturnFlight = false } = {}) {
   const placeAt = s.search(/ホテル|宿|[酒]店|住[处處]|民宿|旅[馆館]|hotel|accommodation|ソウル駅|首[尔爾]站|明洞|ミョンドン|弘大|ホンデ|釜山駅|釜山站|海[雲云]台|西[帰归歸]浦/i);
   const mode = /タクシー|出租|打[车車]|的士|taxi/i.test(s) ? " 택시로" :
     /電車|鉄道|AREX|[铁鐵]路|[机機][场場]快[线線]|地[铁鐵]|\btrain\b|\brail\b/i.test(s) ? " 철도로" : "";
-  const leaving = /帰国|出国|[回归歸]国|[回歸]國|出境|登[机機]|搭[机機]|flight home|\bto (?:the )?airport\b|\bleave for (?:the )?airport\b/i.test(s);
+  const leaving = /帰国|出国|空港[にへ](?:行く|向かう)|[回归歸]国|[回歸]國|出境|登[机機]|搭[机機]|flight home|\bto (?:the )?airport\b|\bleave for (?:the )?airport\b/i.test(s);
   const arriving = /到着|着いたら|着く|着いて|入国|落地|到[达達]|抵[达達]|入境|下[飞飛][机機]|\bfrom (?:the )?airport\b|\barriv/i.test(s);
   if (!leaving && !arriving && placeAt < 0) return null;
   const outbound = leaving && !arriving ? true : arriving && !leaving ? false : placeAt >= 0 && placeAt < airportAt;
