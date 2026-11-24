@@ -66,7 +66,8 @@ function plannerMinutes(clock) {
 const plannerAreas = [
   { city: "seoul", id: "ichon", match: /^(?:이촌역(?:\s*2번\s*출구)?|ichon station(?: exit 2)?)$/i, point: [37.522, 126.974] },
   { city: "seoul", match: /명동|myeong-?dong/i, point: [37.561, 126.986] },
-  { city: "seoul", match: /성수|서울숲|seongsu|seoul forest/i, point: [37.545, 127.048] },
+  { city: "seoul", places: ["seoulForestWalk", "seongsuExhibit", "seongsuDinner"],
+    match: /성수|서울숲|seongsu|seoul forest/i, point: [37.545, 127.048] },
   { city: "seoul", match: /서울역|seoul station/i, point: [37.555, 126.971] },
   { city: "seoul", match: /홍대|hongdae|hongik/i, point: [37.557, 126.924] },
   { city: "busan", id: "daeyeon", match: /^(?:대연역(?:\s*3번\s*출구)?|daeyeon station(?: exit 3)?)$/i, point: [35.135, 129.092] },
@@ -84,7 +85,8 @@ const plannerCityHalls = {
 function plannerLocation(id, label = "", city = "seoul") {
   if (Object.hasOwn(plannerRegional, id)) return { ...plannerRegional[id], id };
   if (Object.hasOwn(directory, id)) return { id, city: "seoul", point: directory[id].coords.split(",").map(Number) };
-  const area = plannerAreas.find(area => area.match.test(label) || (id && area.match.test(id)));
+  const area = plannerAreas.find(area => area.places?.includes(id)) ||
+    plannerAreas.find(area => area.match.test(label) || (id && area.match.test(id)));
   if (area) return area;
   if (/시청|city hall/i.test(label)) {
     if (/부산|busan/i.test(label)) return plannerCityHalls.busan;

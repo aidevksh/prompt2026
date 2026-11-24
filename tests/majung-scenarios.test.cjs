@@ -191,6 +191,41 @@ test('reported rain preserves a manually entered stop and the 18:00 booking afte
   assert.ok((await page.locator('.timeline .stop').count()) > 2);
 });
 
+for (const [lang, apply, view, forest, art, museum] of [
+  ['ja', '変更案を適用', '私の予定を見る', 'ソウルの森の散歩', 'ソウル市立美術館 西小門本館', 'ソウル歴史博物館'],
+  ['zh', '应用更改', '查看我的行程', '首尔林散步', '首尔市立美术馆西小门本馆', '首尔历史博物馆'],
+]) {
+  test(lang + ' rain preview replaces the forest walk and keeps the evening booking after reload', async t => {
+    const page = await openApp(t, { locale: lang, mobile: true, mobileViewport: { width: 360, height: 640 },
+      entry: '/?demo=itinerary#home' });
+    await page.locator('.ma-mobile-settings').tap();
+    await page.locator('#language-choice').selectOption(lang);
+    await page.locator('html[lang="' + lang + '"]').waitFor();
+
+    const scene = new URL(page.url());
+    scene.hash = 'plan';
+    await page.goto(scene.href);
+    const dinner = page.locator('.timeline [data-action="edit/dinner"]');
+    const before = await dinner.innerText();
+    const dinnerName = await dinner.locator('b').innerText();
+    assert.match(before, /18:00/);
+    scene.hash = 'planner?scope=today&report=rain&replan=1';
+    await page.goto(scene.href);
+    const day = page.locator('#planner-result .planner-day');
+    const change = await day.locator('.planner-change').innerText();
+    assert.equal(change, '14:00 ' + forest + ' → 13:55 ' + art + ', 15:35 ' + museum);
+    const booking = day.locator('li').filter({ hasText: dinnerName });
+    assert.equal(await booking.locator('time').innerText(), '18:00');
+
+    await page.getByRole('button', { name: apply, exact: true }).tap();
+    await page.getByRole('link', { name: view, exact: true }).tap();
+    await page.reload();
+    assert.equal(await dinner.innerText(), before);
+    assert.deepEqual(await page.locator('.timeline .stop b').allInnerTexts(), [art, museum, dinnerName]);
+    assert.equal(await page.locator('.timeline [data-action="edit/forest-walk"]').count(), 0);
+  });
+}
+
 test('unknown airport and origin require explicit choices before showing a route', async t => {
   const page = await openApp(t, { mobile: true });
   await ask(page, '나 이제 공항 가야 돼?', true);
