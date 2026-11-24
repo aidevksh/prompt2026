@@ -123,6 +123,61 @@ test('내일 자정 뒤 공항에 도착하고 싶다고 하면 전날 숙소 �
   }
 });
 
+test('공항 도착 목표가 두 개면 하나를 고른 뒤에 출발 시각을 보여줘요', async t => {
+  const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
+  t.after(() => browser.close());
+  const cases = [
+    ['ja-JP', '明日の00:20に空港に着きたいですが、00:50にするかまだ決めていません。ホテルからは50分かかります。',
+      '明日の00:20か00:50に空港に着きたいです。ホテルからは50分かかります。',
+      '明日の00:20に空港に着きたいです。電車は00:50か01:00でまだ決めていません。ホテルからは50分かかります。'],
+    ['zh-CN', '我想明天00:20到机场，但也在考虑00:50，还没决定。从酒店过去要50分钟。',
+      '我想明天00:20或00:50到机场。从酒店过去要50分钟。',
+      '我想明天00:20到机场。火车是00:50或01:00，还没决定。从酒店过去要50分钟。'],
+  ];
+  for (const [locale, separate, adjacent, train] of cases) {
+    const page = await browser.newPage({ locale, viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
+    await page.route('**/api/**', r => r.fulfill({ status: 503, body: '{}' }));
+    await page.clock.setFixedTime(new Date('2026-11-25T09:00:00+09:00'));
+    await page.goto(app + '#trip');
+    const trip = page.locator('form[data-form=trip]');
+    for (const [name, value] of Object.entries({ departure: '2026-12-07', departureTime: '19:50', hotel: 'Seoul Station Hotel' }))
+      await trip.locator('[name=' + name + ']').fill(value);
+    await trip.locator('[type=submit]').tap();
+    await page.goto(app + '#home');
+    const ask = async question => {
+      await page.locator('#askForm textarea').fill(question);
+      await page.locator('#askForm [type=submit]').tap();
+      await page.waitForFunction(q => state.conversation.some(row => row.text === q) &&
+        state.conversation.at(-1)?.role === 'assistant', question);
+      return page.locator('.ma-answer').last();
+    };
+    await ask('My flight leaves tomorrow at 4:15 am from Gimpo Airport. What time should I leave my hotel for the airport?');
+    await page.locator('#planner-journey').getByText(/2026-11-26.*04:15/).waitFor();
+    await page.goto(app + '#home');
+    const saved = () => page.evaluate(() => [state.trip, state.itinerary, state.expenses, state.departTarget]);
+    const before = await saved();
+    for (const [question, choice, expected] of [[separate, '00:50', '23:30'], [adjacent, '00:20', '23:00']]) {
+      const reply = await ask(question);
+      assert.doesNotMatch(await reply.innerText(), /23:00|23:30/);
+      assert.deepEqual(await reply.getByRole('link').allTextContents(), ['00:20', '00:50']);
+      const link = reply.getByRole('link', { name: choice, exact: true });
+      assert.ok((await link.boundingBox()).height >= 44);
+      await link.tap();
+      await page.locator('.task-body .number').filter({ hasText: expected }).waitFor();
+      await page.reload();
+      const form = page.locator('.task-body form[data-form=depart]');
+      assert.deepEqual(await form.evaluate(el => Object.fromEntries(new FormData(el))),
+        { target: choice, minutes: '50', buffer: '30' });
+      assert.deepEqual(await saved(), before);
+      await page.goto(app + '#home');
+    }
+    const confirmed = await ask(train);
+    assert.match(await confirmed.innerText(), /23:00/);
+    assert.equal(await confirmed.getByRole('link', { name: '00:50' }).count(), 0);
+    await page.close();
+  }
+});
+
 test('공항철도 매표소 영업을 물으면 현장에서 확인할 질문을 보여줘요', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());

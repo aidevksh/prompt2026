@@ -439,8 +439,13 @@ function airportDeparture({ target, minutes, buffer }) {
 }
 function depart() {
   const reply = ui.page === "depart" && ui.edit && findTurn(ui.edit);
-  const values = (reply?.action === "go/depart" && reply.calculation) ||
+  let values = (reply?.action === "go/depart" && reply.calculation) ||
     { target: state.departTarget, minutes: state.travelMinutes, buffer: state.extraMinutes };
+  if (reply?.kind === "airport-targets") {
+    const target = new URLSearchParams(location.hash.split("?")[1]).get("target");
+    if (!reply.targets.includes(target)) return panel(pair(pages.depart), renderReply(reply));
+    values = { target, minutes: reply.minutes, buffer: reply.buffer };
+  }
   const departure = airportDeparture(values);
   return panel(
     t("출발 시각 계산", "Calculate departure"),
