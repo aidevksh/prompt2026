@@ -1,0 +1,38 @@
+.ma-voice-control {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.ma-voice-button[aria-pressed="true"] {
+  background: var(--wash);
+  color: var(--accent);
+}
+
+.ma-voice-control[data-phase="listening"] .ma-voice-button {
+  background: var(--accent);
+  color: white;
+}
+
+.ma-voice-status {
+  position: absolute;
+  z-index: 3;
+  inset-inline-end: 0;
+  inset-block-end: calc(100% + 10px);
+  width: max-content;
+  max-width: 48vw;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--accent);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.ma-voice-status[hidden] {
+  display: none;
+}

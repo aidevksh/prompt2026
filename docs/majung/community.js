@@ -119,10 +119,12 @@ async function writeShared(row, remove) {
     persist();
     await refreshReviews();
     notify(t("저장했어요.", "Saved."));
+    return true;
   } catch {
     notify(
       t("저장할 수 없습니다. 다시 시도하세요.", "Could not save. Try again."),
     );
+    return false;
   }
 }
 screens.community = () => community() + sharedPane();

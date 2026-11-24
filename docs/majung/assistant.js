@@ -6,7 +6,7 @@ const aliases = {
   map: "지도 map",
   builder: "찜으로 만들기 saved route",
   access: "무단차 무장애 wheelchair",
-  rescue: "비 우천 소나기 rain replan 늦",
+  rescue: "우천 소나기 replan",
   plan: "일정 schedule itinerary",
   scan: "사진 영수증 메뉴 OCR receipt menu scan",
   transit: "이동 길찾기 택시 버스 지하철 기차 taxi subway train route",
@@ -35,6 +35,15 @@ const formPages = {
   search: "explore",
   menu: "scan",
 };
+const readForms = new Set([
+  "visitdate",
+  "transit",
+  "builder",
+  "delay",
+  "filter",
+  "search",
+  "menu",
+]);
 function controls(form) {
   return [...form.querySelectorAll("[name]")].map((el) => ({
     key: el.name,
@@ -55,7 +64,15 @@ function catalog() {
   shell.querySelectorAll("[data-action]").forEach((el) => {
     const id = el.dataset.action;
     if (
-      !["close", "all", "assistant", "back", "voice"].includes(id) &&
+      ![
+        "close",
+        "all",
+        "assistant",
+        "back",
+        "voice-session",
+        "ma-search",
+        "ma-attach",
+      ].includes(id) &&
       !id.startsWith("chat/")
     )
       add(id, el.getAttribute("aria-label") || el.textContent.trim());
@@ -126,7 +143,9 @@ function catalog() {
       });
   }
   for (const a of shell.querySelectorAll("a[data-external]"))
-    add("external/" + a.dataset.external, a.textContent);
+    add("external/" + a.dataset.external, a.textContent.trim(), {
+      href: a.href,
+    });
   if (ui.page === "scan") add("choosePhoto", t("사진 선택", "Choose photo"));
   return [...list.values()];
 }
@@ -178,6 +197,10 @@ function executeOffer(o, values = {}) {
       );
       return;
     }
+    if (readForms.has(id)) {
+      submitForm(f);
+      return;
+    }
     confirmChange(
       t("요청 내용을 확인하세요", "Review your request"),
       controls(f)
@@ -218,17 +241,60 @@ function executeOffer(o, values = {}) {
   dispatch(o.id);
 }
 function readAmount(query) {
+  const numericWon = query.match(/(-?[\d,]+(?:\.\d+)?)\s*원/);
+  if (numericWon && !/[만천백십]\s*$/.test(query.slice(0, numericWon.index)))
+    return {
+      text: numericWon[0],
+      value: Number(numericWon[1].replaceAll(",", "")),
+    };
+  const ko = [
+    ...query.matchAll(/(-?[\d,영공일이삼사오육칠팔구십백천만 ]+)\s*원/g),
+  ].find((hit) => hit[1].trim());
+  if (ko) {
+    const number = ko[1].replace(/[\s,]/g, "");
+    const digit = (token) =>
+      /[0-9]/.test(token)
+        ? Number(token)
+        : {
+            영: 0,
+            공: 0,
+            일: 1,
+            이: 2,
+            삼: 3,
+            사: 4,
+            오: 5,
+            육: 6,
+            칠: 7,
+            팔: 8,
+            구: 9,
+          }[token];
+    const block = (text) =>
+      [
+        ...text.matchAll(
+          /(\d+|[영공일이삼사오육칠팔구])?([십백천])|(\d+|[영공일이삼사오육칠팔구])/g,
+        ),
+      ].reduce(
+        (sum, [, prefix, unit, tail]) =>
+          sum +
+          (unit
+            ? (prefix ? digit(prefix) : 1) * { 십: 10, 백: 100, 천: 1000 }[unit]
+            : digit(tail)),
+        0,
+      );
+    const [high, rest] = number.replace(/^-/, "").split("만");
+    const value =
+      rest === undefined
+        ? block(high)
+        : (high ? block(high) : 1) * 10000 + block(rest);
+    return { text: ko[0], value: number.startsWith("-") ? -value : value };
+  }
   const amount =
-    query.match(/(?:₩|KRW)\s*([\d,]+(?:\.\d+)?)/i) ||
-    query.match(/([\d,]+(?:\.\d+)?)\s*(만|천)?\s*(?:원|won|krw)/i) ||
-    query.match(/([\d,]+(?:\.\d+)?)/);
-  if (!amount) return null;
-  return {
-    text: amount[0],
-    value:
-      Number(amount[1].replaceAll(",", "")) *
-      ({ 만: 10000, 천: 1000 }[amount[2]] || 1),
-  };
+    query.match(/(?:₩|KRW)\s*(-?[\d,]+(?:\.\d+)?)/i) ||
+    query.match(/(-?[\d,]+(?:\.\d+)?)\s*(?:won|krw)/i) ||
+    query.match(/(-?[\d,]+(?:\.\d+)?)/);
+  return amount
+    ? { text: amount[0], value: Number(amount[1].replaceAll(",", "")) }
+    : null;
 }
 function matchLocal(query) {
   const norm = (s) => s.toLowerCase().replace(/\s+/g, "");
@@ -238,11 +304,16 @@ function matchLocal(query) {
   const exact = offers.find((o) => norm(o.label) === q || o.id === query);
   if (exact) return { offer: exact, values };
   const num = readAmount(query);
-  if (num && /지출|기록|결제|expense|lunch|spent|paid|점심/i.test(query)) {
+  if (
+    num &&
+    (/지출|결제|썼어|expense|spent|paid/i.test(query) ||
+      (/기록|record/i.test(query) &&
+        /(?:₩|원|won|krw)|식비|아침|점심|저녁|커피/i.test(query)))
+  ) {
     const name = query
       .replace(num.text, " ")
       .replace(
-        /(지출|기록|추가|해\s*줘|했어|원|expense|record|add|spent|won|krw)/gi,
+        /(지출|기록|결제|썼어|추가|해\s*줘|했어|expense|record|add|spent|paid)/gi,
         " ",
       )
       .trim();
@@ -266,51 +337,6 @@ function matchLocal(query) {
       return { offer: find("go/" + key), values };
   return { offer: null, values };
 }
-document.addEventListener("click", (e) => {
-  const id = e.target.closest("[data-action]")?.dataset.action;
-  if (!id) return;
-  if (id === "voice") {
-    const Recognizer =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognizer) {
-      notify(
-        t(
-          "이 브라우저에서는 문자 입력을 사용하세요.",
-          "Use text input in this browser.",
-        ),
-      );
-      return;
-    }
-    if (speech) speech.abort();
-    const rec = new Recognizer();
-    speech = rec;
-    rec.lang = state.lang;
-    rec.onresult = (ev) => {
-      const el = shell.querySelector("[name=request]");
-      if (el) {
-        el.value = ev.results[0][0].transcript;
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-        el.focus();
-      }
-    };
-    rec.onerror = () =>
-      notify(
-        t(
-          "마이크를 확인하거나 입력해 주세요.",
-          "Check the microphone or type instead.",
-        ),
-      );
-    rec.onend = () => {
-      if (speech === rec) speech = null;
-    };
-    try {
-      rec.start();
-      notify(t("듣고 있어요.", "Listening…"));
-    } catch {
-      notify(t("문자로 입력하세요.", "Please type instead."));
-    }
-  }
-});
 if (location.protocol !== "file:")
   fetch("/api/status")
     .then((r) => (r.ok ? r.json() : {}))

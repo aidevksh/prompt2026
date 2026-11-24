@@ -1,7 +1,7 @@
 "use strict";
 
 function turn(role, kind, data = {}) {
-  const row = { id: crypto.randomUUID(), role, kind, ...data };
+  const row = { ...data, id: crypto.randomUUID(), role, kind };
   turns().push(row);
   return row;
 }
@@ -9,10 +9,16 @@ function findTurn(id) {
   return turns().find((row) => row.id === id);
 }
 function withFormContext(ctx, work) {
-  const original = { edit: ui.edit, place: ui.place, receipt: ui.receipt };
+  const original = {
+    edit: ui.edit,
+    place: ui.place,
+    entryDay: ui.entryDay,
+    receipt: ui.receipt,
+  };
   Object.assign(ui, {
     edit: ctx.edit || "",
     place: ctx.place || "",
+    entryDay: ctx.entryDay || "",
     receipt: ctx.receipt || null,
   });
   try {
@@ -101,6 +107,9 @@ function inlineForm(row) {
     "</h3>" +
     summary +
     f.outerHTML +
+    '<small class="ma-reply-hint">' +
+    esc(approvalHint()) +
+    "</small>" +
     button("chat/cancel/" + row.id, t("취소", "Cancel"), "ma-link") +
     "</div>"
   );
@@ -138,7 +147,10 @@ function submitTurn(f) {
     );
     return;
   }
-  withFormContext(row.ctx, () => submitForm(f));
+  const extra = captureDecision(() =>
+    withFormContext(row.ctx, () => submitForm(f)),
+  );
+  if (extra) postChatReply(extra);
 }
 document.addEventListener("input", (e) => {
   const id = e.target.form?.dataset.turn;
@@ -151,52 +163,52 @@ function placeAnswer(ids, day) {
   return { kind: "places", ids, day };
 }
 function placeCards(row) {
-  return (
-    '<div class="ma-results"><small>' +
-    esc(dateLabel(row.day)) +
-    " · " +
-    t("방문일", "Visit date") +
-    "</small>" +
-    row.ids
-      .filter((id) => directory[id])
-      .map((id) => {
-        const h = hoursFor(id, row.day);
-        return (
-          '<article class="ma-result"><button class="ma-place-main" data-action="place/' +
-          id +
-          '"><img src="photos/' +
-          id +
-          '.webp" alt=""><span><b>' +
-          esc(pair(places[id][0])) +
-          "</b><small>" +
-          esc(
-            h.closed
-              ? t("휴관", "Closed today")
-              : asClock(h.start) + "–" + asClock(h.end),
-          ) +
-          " · " +
-          esc(feeLabel(id)) +
-          '</small></span></button><button class="ma-save ' +
-          (state.saved.includes(id) ? "selected" : "") +
-          '" data-action="save/' +
-          id +
-          '" aria-pressed="' +
-          state.saved.includes(id) +
-          '" aria-label="' +
-          esc(
-            (state.saved.includes(id)
-              ? t("찜 해제 ", "Unsave ")
-              : t("찜하기 ", "Save ")) + pair(places[id][0]),
-          ) +
-          '">' +
-          icon("heart") +
-          "</button></article>"
-        );
-      })
-      .join("") +
-    linkPage("explore", "ma-link") +
-    "</div>"
-  );
+  const addLabel = t("일정에 추가", "Add to itinerary");
+  const cards = row.ids
+    .filter((id) => directory[id])
+    .map((id, index) => {
+      const hours = hoursFor(id, row.day);
+      const name = pair(places[id][0]);
+      const saved = state.saved.includes(id);
+      const layout = index === 0 ? "ma-result-lead" : "ma-result-compact";
+      const hoursLabel = hours.closed
+        ? t("휴관", "Closed")
+        : `${asClock(hours.start)}–${asClock(hours.end)}`;
+      return `
+        <article class="ma-result ${layout}">
+          <button type="button" class="ma-place-main" data-action="place/${esc(id)}">
+            <img class="ma-place-photo" src="photos/${esc(id)}.webp" alt="" decoding="async">
+            <span class="ma-place-copy">
+              <b class="ma-place-name">${esc(name)}</b>
+              <small class="ma-place-facts">
+                <bdi class="ma-place-hours${hours.closed ? " is-closed" : ""}">${esc(hoursLabel)}</bdi>
+                <span aria-hidden="true">·</span>
+                <bdi class="ma-place-fee">${esc(feeLabel(id))}</bdi>
+              </small>
+            </span>
+          </button>
+          <div class="ma-place-actions">
+            <button type="button" class="ma-place-add" data-action="fromplace/${esc(id)}/${esc(row.day)}"
+              aria-label="${esc(`${addLabel} · ${name}`)}">
+              ${icon("plus")}<span>${esc(addLabel)}</span>
+            </button>
+            <button type="button" class="ma-save${saved ? " selected" : ""}"
+              data-action="save/${esc(id)}" aria-pressed="${saved}"
+              aria-label="${esc(`${t("찜하기", "Save")} · ${name}`)}">
+              ${icon("heart")}
+            </button>
+          </div>
+        </article>`;
+    })
+    .join("");
+  return `
+    <div class="ma-results">
+      <small class="ma-result-date">
+        <time datetime="${esc(row.day)}">${esc(dateLabel(row.day))}</time> · ${esc(t("방문일", "Visit date"))}
+      </small>
+      ${cards}
+      ${linkPage("explore", "ma-link")}
+    </div>`;
 }
 function agendaReply() {
   const rows = ordered().map((i) => ({ ...i }));
@@ -244,6 +256,8 @@ function renderReply(row) {
     );
   const msg = row.text ? "<p>" + esc(row.text) + "</p>" : "";
   switch (row.kind) {
+    case "decision":
+      return renderDecision(row);
     case "builder":
       return (
         msg +
@@ -271,6 +285,9 @@ function renderReply(row) {
               "plus",
             )
           : "") +
+        '<small class="ma-reply-hint">' +
+        esc(approvalHint()) +
+        "</small>" +
         linkPage("builder", "ma-link") +
         "</div>"
       );
@@ -408,6 +425,14 @@ function renderReply(row) {
               "</div>",
           )
           .join("") +
+        '<small class="ma-reply-hint">' +
+        esc(
+          t(
+            "“첫 번째 대안으로 바꿔줘”처럼 말하거나 입력하세요.",
+            "Say or type “Choose the first option”.",
+          ),
+        ) +
+        "</small>" +
         linkPage("rescue", "ma-link") +
         "</div>"
       );
@@ -420,6 +445,15 @@ function renderReply(row) {
           "ma-inline-action",
           row.glyph || "arrow",
         )
+      );
+    case "external":
+      return (
+        msg +
+        (/^https?:\/\//i.test(row.href || "")
+          ? '<div class="actions">' +
+            external("handoff", row.href, row.label) +
+            "</div>"
+          : "")
       );
     case "help":
       return msg + prompts();
@@ -595,6 +629,18 @@ function savedRouteReply(
   return { kind: "builder", day, start, stops: buildCandidate(day, start) };
 }
 function localAnswer(q, ctx) {
+  if (
+    /^(?:뭘|무엇을)\s*할\s*수\s*있|가능한\s*(?:명령|기능)|what can you do|what can i say/i.test(
+      q,
+    )
+  )
+    return {
+      kind: "text",
+      text: t(
+        "숙소 등록, 장소 추천, 길찾기, 일정 변경, 영수증과 지출, 한국어 주문, 공항 출발 계산을 도와드려요. 예를 들어 ‘서울역에서 경복궁 가는 길’이라고 말해 보세요.",
+        "I can help with trip details, places, directions, schedule changes, receipts and spending, ordering in Korean, and airport departure times. Try ‘How do I get from Seoul Station to Gyeongbokgung Palace?’",
+      ),
+    };
   const starter = Object.keys(starterData).find((k) =>
     [starterLabel(k), ...starterData[k].slice(1)].includes(q),
   );
@@ -615,7 +661,10 @@ function localAnswer(q, ctx) {
   if (/식당.*(표현|말|주문)|how.*(order|say).*korean/i.test(q))
     return { kind: "phrase", index: 1 };
   const place = matchPlace(q);
-  const prior = [...turns()].reverse().find((r) => r.role === "assistant");
+  const prior = turns()
+    .slice(-12)
+    .reverse()
+    .find((r) => r.kind === "places");
   const which = /(?:첫\s*번째|첫\s*곳|first)/i.test(q)
     ? 0
     : /(?:두\s*번째|second)/i.test(q)
@@ -719,7 +768,7 @@ function localAnswer(q, ctx) {
   };
 }
 function replyForOffer(o, values, message, ctx) {
-  const [action, key] = o.id.split("/");
+  const [action, key, sub] = o.id.split("/");
   if (action === "draft") {
     const draft = findTurn(key);
     if (draft && !draft.done && !draft.cancelled) {
@@ -735,6 +784,28 @@ function replyForOffer(o, values, message, ctx) {
       o.current && ctx.formKind === key ? { ...ctx.fields, ...values } : values;
     return { ...formReply(key, fields, o.current ? ctx : {}), text: message };
   }
+  if (
+    action === "form" &&
+    key === "menu" &&
+    typeof values.original === "string" &&
+    typeof values.translation === "string"
+  ) {
+    return {
+      kind: "menu",
+      original: values.original.slice(0, 800),
+      translation: values.translation.slice(0, 800),
+      text: message,
+    };
+  }
+  if (action === "form" && readForms.has(key) && Object.keys(values).length)
+    return { ...actionReply(o.id, message, o.label), values, immediate: true };
+  if (action === "external" && /^https?:\/\//i.test(o.href || ""))
+    return {
+      kind: "external",
+      href: o.href,
+      label: o.label.replace(/\s*↗$/, ""),
+      text: message,
+    };
   if (action === "go") {
     const structured = {
       plan: agendaReply,
@@ -771,7 +842,10 @@ function replyForOffer(o, values, message, ctx) {
       ctx,
     };
   if (action === "fromplace")
-    return { ...formReply("item", values, { place: key }), text: message };
+    return {
+      ...formReply("item", values, { place: key, entryDay: sub }),
+      text: message,
+    };
   if (["edit", "review", "expense"].includes(action)) {
     return {
       ...formReply(action === "edit" ? "item" : action, values, { edit: key }),
@@ -784,37 +858,221 @@ function replyForOffer(o, values, message, ctx) {
     ctx,
   };
 }
-async function sendTurn(q, starter) {
+async function sendTurn(q, starter, proposal) {
   if (!q || studio.busy) return;
-  const ctx = { page: ui.page, edit: ui.edit, place: ui.place };
+  if (voiceStopRequested(q)) return;
+  voiceBeforeTurn();
+  try {
+    await sendTravelRequest(q, starter, proposal);
+  } finally {
+    voiceAfterTurn();
+  }
+}
+
+function postChatReply(reply) {
+  if (reply) turn("assistant", reply.kind, reply);
+  persist();
+  studio.follow = true;
+  if (ui.page === "home") render();
+  document.getElementById("chat-status").textContent =
+    reply?.text || t("마중의 답장이 도착했어요.", "Majung replied.");
+}
+
+function applyConversationReply(q, reply) {
+  const id = reply.action || "";
+  if (
+    /^(?:delete\/|apply\/|publish\/|unpublish\/|undoRoute$|commitplan$)/.test(
+      id,
+    )
+  ) {
+    postChatReply(
+      decisionForAction(id) || {
+        kind: "text",
+        text: t(
+          "변경할 항목이 있는지 다시 확인해 주세요.",
+          "Check which record should be changed and try again.",
+        ),
+      },
+    );
+    return;
+  }
+  if (id.startsWith("save/")) {
+    const place = id.split("/")[1];
+    const desired =
+      !/찜\s*해제|찜.*(?:취소|삭제)|unsave|remove.*bookmark/i.test(q);
+    if (places[place] && state.saved.includes(place) !== desired) dispatch(id);
+    postChatReply({
+      kind: "text",
+      text:
+        nameOf({ place }) +
+        " · " +
+        (desired
+          ? t("찜 목록에 있어요.", "Saved to your places.")
+          : t("찜 목록에서 뺐어요.", "Removed from your saved places.")),
+    });
+    return;
+  }
+  const openRequested = /열어|띄워|화면으로|보여\s*줘|open|show me|go to/i.test(
+    q,
+  );
+  if (reply.kind === "external") {
+    postChatReply(reply);
+    if (/열어|띄워|open|go to/i.test(q) && /^https?:\/\//i.test(reply.href))
+      window.location.assign(reply.href);
+    return;
+  }
+  const settingRequested =
+    /바꿔|전환|설정|켜\s*줘|꺼\s*줘|switch|set|change/i.test(q);
+  if (
+    reply.immediate ||
+    (openRequested && /^(go|place)\//.test(id)) ||
+    (settingRequested && /^(lang|stage)\//.test(id))
+  ) {
+    postChatReply({ ...reply, kind: "text", text: reply.text || reply.label });
+    if (id.startsWith("form/")) {
+      const offer = offers.find((choice) => choice.id === id);
+      if (offer && readForms.has(id.slice(5)))
+        executeOffer({ ...offer, current: false }, reply.values);
+    } else if (!applyHandsFreeReply(reply) && id) dispatch(id);
+    return;
+  }
+  postChatReply(reply);
+}
+
+async function respondToProposal(q, pending) {
+  const confirm = approved(q);
+  const cancel = declined(q);
+  if (!confirm && !cancel) return false;
+  turn("user", "text", { text: q });
+  studio.draft = "";
+  studio.follow = true;
+  if (ui.page !== "home") historyToHome();
+  let reply;
+  const actionable = ["form", "decision", "builder", "rescue"].includes(
+    pending?.kind,
+  );
+  if (!actionable) {
+    reply = {
+      kind: "text",
+      text: t(
+        "지금 확인하거나 취소할 요청이 없어요.",
+        "There is no pending request to confirm or cancel.",
+      ),
+    };
+  } else if (cancel) {
+    pending.cancelled = true;
+    if (pending.token) chatDecisionTasks.delete(pending.token);
+    reply = {
+      kind: "text",
+      text: t("요청을 취소했어요.", "I cancelled the request."),
+    };
+  } else if (pending.kind === "form") {
+    const f = shell.querySelector(
+      'form[data-turn="' + CSS.escape(pending.id) + '"]',
+    );
+    const invalid =
+      f &&
+      [...f.elements].find(
+        (element) => element.willValidate && !element.validity.valid,
+      );
+    if (invalid) {
+      const label =
+        controls(f).find((field) => field.key === invalid.name)?.label ||
+        invalid.name;
+      reply = {
+        kind: "text",
+        retryOf: pending.id,
+        text:
+          label + t(" 값을 알려주세요.", " is required. Tell me the value."),
+      };
+    } else if (f) {
+      const turnsBefore = turns().length;
+      pending.confirmedByMessage = true;
+      document.getElementById("notice").textContent = "";
+      submitTurn(f);
+      if (!pending.done && turns().length === turnsBefore)
+        reply = {
+          kind: "text",
+          retryOf: pending.id,
+          text:
+            document.getElementById("notice").textContent ||
+            t(
+              "저장 조건을 확인하고 값을 다시 알려주세요.",
+              "Check the required values and try again.",
+            ),
+        };
+    }
+  } else if (pending.kind === "rescue") {
+    reply = {
+      kind: "text",
+      retryOf: pending.id,
+      text: t(
+        "어느 대안으로 바꿀지 번호나 장소 이름을 말해 주세요.",
+        "Tell me the option number or place name to use.",
+      ),
+    };
+  } else {
+    const decision =
+      pending.kind === "builder" ? builderDecision(pending) : pending;
+    if (decision) {
+      studio.busy = true;
+      try {
+        reply = await resolveDecision(decision);
+        pending.done = decision.done;
+        pending.cancelled = decision.cancelled;
+      } finally {
+        studio.busy = false;
+      }
+    } else {
+      reply = {
+        kind: "text",
+        text: t(
+          "추가할 수 있는 일정이 없거나 기존 일정이 바뀌었어요. 코스를 다시 만들어 주세요.",
+          "There are no available stops or the itinerary changed. Generate a new route.",
+        ),
+      };
+    }
+  }
+  postChatReply(reply);
+  return true;
+}
+
+function reviseProposal(q, pending, ctx) {
+  if (pending?.kind !== "form") return null;
+  if (
+    !/^(아니|금액|정정|시간은|날짜는|actually|make that|change the amount|change the time)/i.test(
+      q,
+    )
+  )
+    return null;
+  const amount = readAmount(q);
+  const time = requestedTime(q);
+  const date = q.match(/\d{4}-\d{2}-\d{2}/)?.[0];
+  const values =
+    pending.formKind === "expense" && amount
+      ? { cost: amount.value }
+      : pending.formKind === "item" && (time || date)
+        ? { ...(time ? { time } : {}), ...(date ? { date } : {}) }
+        : null;
+  return values
+    ? replyForOffer({ id: "draft/" + pending.id }, values, "", ctx)
+    : null;
+}
+
+async function sendTravelRequest(q, starter, proposal) {
+  const ctx = {
+    page: ui.page,
+    edit: ui.edit,
+    place: ui.place,
+    entryDay: ui.entryDay,
+  };
   const activeForm = shell.querySelector(".task-body form[data-form]");
   if (activeForm) {
     ctx.formKind = activeForm.dataset.form;
     ctx.fields = Object.fromEntries(new FormData(activeForm));
   }
-  const pending =
-    ctx.page === "home" &&
-    [...turns()].reverse().find((r) => r.role === "assistant");
-  if (pending?.kind === "form" && !pending.done && !pending.cancelled) {
-    const f = shell.querySelector('form[data-turn="' + pending.id + '"]');
-    const save = f?.querySelector("[type=submit]")?.textContent;
-    if (
-      q === save ||
-      /^(확인|응[, ]*저장해\s*줘|저장해\s*줘|저장|confirm|save|yes,? save it)[.!]?$/i.test(
-        q,
-      )
-    ) {
-      if (!f || !f.reportValidity()) return;
-      turn("user", "text", { text: q });
-      pending.confirmedByMessage = true;
-      studio.draft = "";
-      studio.follow = true;
-      submitTurn(f);
-      persist();
-      render();
-      return;
-    }
-  }
+  const pending = proposal || activeProposal();
+  if (!starter && (await respondToProposal(q, pending))) return;
   const choices = starter ? [] : catalog(),
     screen = shell.querySelector(".task-body")?.innerText.slice(0, 2200) || "";
   const history = turns()
@@ -848,8 +1106,31 @@ async function sendTurn(q, starter) {
   } else render();
   let reply;
   try {
-    if (starter) reply = starterReply(starter);
-    else if (modelReady) {
+    const exactStarter =
+      starter ||
+      Object.keys(starterData).find((key) => starterLabel(key) === q);
+    const openSuggestion =
+      pending?.kind === "action" &&
+      /^(?:열어(?:\s*줘)?|보여(?:\s*줘)?|open it|show it)[.!?]*$/i.test(q) &&
+      /^(?:go|place|scan)\//.test(pending.action);
+    reply = exactStarter
+      ? starterReply(exactStarter)
+      : openSuggestion
+        ? {
+            ...actionReply(
+              pending.action,
+              pending.text,
+              pending.label,
+              pending.glyph,
+            ),
+            immediate: true,
+          }
+        : reviseProposal(q, pending, ctx) ||
+          rescueSelection(q, pending) ||
+          explicitRecordDecision(q) ||
+          explicitExternalReply(q, choices) ||
+          handsFreeReply(q, ctx);
+    if (!reply && modelReady) {
       const response = await fetch("/api/intent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -884,23 +1165,12 @@ async function sendTurn(q, starter) {
         ? replyForOffer(o, d.values || {}, d.message, ctx)
         : { kind: "text", text: d.message };
       if (!o && !d.message) reply = localAnswer(q, ctx);
-    } else if (
-      pending?.kind === "form" &&
-      pending.formKind === "expense" &&
-      !pending.done &&
-      !pending.cancelled &&
-      /^(아니|금액|정정|actually|make that|change the amount)/i.test(q) &&
-      readAmount(q)
-    ) {
-      reply = replyForOffer(
-        { id: "draft/" + pending.id },
-        { cost: readAmount(q).value },
-        "",
-        ctx,
-      );
-    } else reply = localAnswer(q, ctx);
+    }
+    reply ||= localAnswer(q, ctx);
+    if (reply.kind === "weather" && !forecast && !weatherPending)
+      await refreshWeather();
   } catch {
-    reply = localAnswer(q, ctx);
+    reply = handsFreeReply(q, ctx) || localAnswer(q, ctx);
     notify(
       t(
         "모델에 연결할 수 없어 기기 내 명령을 사용했어요.",
@@ -910,17 +1180,7 @@ async function sendTurn(q, starter) {
   } finally {
     studio.busy = false;
   }
-  if (reply.action?.startsWith("save/"))
-    reply.wantSaved = !state.saved.includes(reply.action.split("/")[1]);
-  turn("assistant", reply.kind, reply);
-  persist();
-  studio.follow = true;
-  if (ui.page === "home") render();
-  const status = document.getElementById("chat-status");
-  status.textContent =
-    reply.text || t("마중의 답장이 도착했어요.", "Majung replied.");
-  if (reply.kind === "weather" && !forecast && !weatherPending)
-    refreshWeather();
+  applyConversationReply(q, reply);
 }
 function historyToHome() {
   history.pushState(null, "", "#home");
@@ -941,10 +1201,11 @@ function runReply(row) {
     return;
   }
   if (row.ctx?.page && row.ctx.page !== "home") {
-    const { page, edit, place } = row.ctx;
+    const { page, edit, place, entryDay } = row.ctx;
     const params = new URLSearchParams();
     if (edit) params.set("id", edit);
     if (place) params.set("place", place);
+    if (entryDay) params.set("day", entryDay);
     history.pushState(null, "", "#" + page + (params.size ? "?" + params : ""));
     readRoute();
   }
@@ -963,14 +1224,19 @@ document.addEventListener("click", (e) => {
   if (!id?.startsWith("chat/")) return;
   const [, action, key, place] = id.split("/");
   if (action === "trip") {
-    if (matchMedia("(max-width: 899px)").matches)
-      dialog(t("내 여행", "My trip"), inspectorContent(), "inspector");
-    else {
-      studio.inspector = !studio.inspector;
-      render();
-    }
+    studio.inspector = !studio.inspector;
+    render();
   }
   if (action === "start" && starterData[key]) sendTurn(starterLabel(key), key);
+  if (action === "decision" || action === "decline") {
+    const row = findTurn(key);
+    if (row?.kind === "decision" && !row.done && !row.cancelled)
+      sendTurn(
+        action === "decision" ? t("확인", "Confirm") : t("취소", "Cancel"),
+        undefined,
+        row,
+      );
+  }
   if (action === "run") runReply(findTurn(key));
   if (action === "commit") {
     const row = findTurn(key);
@@ -1037,11 +1303,13 @@ document.addEventListener("click", (e) => {
 });
 
 document.addEventListener("change", async (e) => {
-  const mode = e.target.dataset.chatPhoto,
+  const fromScan = e.target.id === "photo" && ui.page === "scan";
+  const mode = fromScan ? ui.scan : e.target.dataset.chatPhoto,
     file = e.target.files?.[0];
   if (!mode || !file || studio.busy) return;
   closeDialog(false);
   if (!modelReady && !nativeOCR) {
+    if (fromScan) return;
     ui.scan = mode;
     if (ui.photo) URL.revokeObjectURL(ui.photo);
     ui.photo = URL.createObjectURL(file);
@@ -1052,6 +1320,7 @@ document.addEventListener("change", async (e) => {
     route("scan");
     return;
   }
+  voiceBeforeTurn();
   const title =
     mode === "menu"
       ? t("메뉴판 읽기", "Read a menu")
@@ -1098,5 +1367,6 @@ document.addEventListener("change", async (e) => {
       "마중의 답장이 도착했어요.",
       "Majung replied.",
     );
+    voiceAfterTurn();
   }
 });

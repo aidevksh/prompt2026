@@ -1,7 +1,12 @@
 "use strict";
 
-// The conversation and the inspector both read the same trip.
-const studio = { draft: "", busy: false, follow: false, inspector: true };
+const studio = {
+  draft: "",
+  busy: false,
+  follow: false,
+  inspector: true,
+  scrollPositions: new Map(),
+};
 const turns = () => (state.conversation ??= []);
 const tripTitle = () => state.trip.name || t("서울 여행", "Seoul getaway");
 const dateLabel = (day, options = { month: "short", day: "numeric" }) =>
@@ -36,7 +41,11 @@ function glyphButton(action, label, glyph, cls = "") {
   );
 }
 const orb = (cls = "") =>
-  '<span class="ma-orb ' + cls + '" aria-hidden="true"><i></i><b></b></span>';
+  '<span class="ma-orb ' +
+  cls +
+  '" aria-hidden="true">' +
+  icon("spark") +
+  "</span>";
 const wordmark =
   '<span class="ma-wordmark" dir="ltr"><b lang="ko">마중</b> <span lang="en">Majung</span></span>';
 const starterData = {
@@ -59,7 +68,7 @@ function starterKeys() {
   return [
     ["indoor", "day", "budget"],
     ["card", "day", "indoor"],
-    ["day", "indoor", "budget"],
+    ["indoor", "day", "budget"],
     ["depart", "day", "budget"],
     ["recap", "budget", "day"],
   ][state.stage];
@@ -78,21 +87,61 @@ function prompts(keys = starterKeys()) {
           icon(starterData[k][0]) +
           "</i><span>" +
           esc(starterLabel(k)) +
-          '</span><i aria-hidden="true" class="ma-bend">↗</i></button>',
+          "</span>" +
+          icon("chevron") +
+          "</button>",
       )
       .join("") +
     "</div>"
   );
 }
 function intro() {
+  const [primary, ...secondary] = starterKeys();
+  const headings = [
+    ["서울 여행을 준비해 볼까요?", "Plan your Seoul escape"],
+    ["서울에 오신 걸 환영해요", "Welcome to Seoul"],
+    ["서울, 어디로 갈까요?", "Your day in Seoul"],
+    ["서울에서 공항으로", "Airport departure"],
+    ["서울에서 보낸 시간", "Your Seoul memories"],
+  ];
   return (
     '<section class="ma-welcome">' +
-    orb("big") +
+    '<div class="ma-hero"><div class="ma-hero-meta"><span>' +
+    icon("pin") +
+    esc(t("서울", "Seoul") + ", " + t("대한민국", "South Korea")) +
+    "</span>" +
+    phaseControl() +
+    '</div><div class="ma-hero-body">' +
     "<h1>" +
-    t("무엇을 도와드릴까요?", "How can I help?") +
+    esc(pair(headings[state.stage])) +
     "</h1>" +
-    prompts() +
+    button(
+      "chat/start/" + primary,
+      starterLabel(primary),
+      "ma-hero-action",
+      starterData[primary][0],
+    ) +
+    '</div></div><div class="ma-home-context ma-journey">' +
+    journeyContext() +
+    "</div>" +
+    '<div class="ma-home-actions"><section><h2>' +
+    esc(t("마중에게 물어보기", "Ask Majung")) +
+    "</h2>" +
+    prompts(secondary) +
+    "</section><section><h2>" +
+    esc(t("서울에서 이동하기", "Getting around")) +
+    '</h2><div class="ma-home-tools">' +
+    linkPage("transit", "ma-home-tool") +
+    linkPage("weather", "ma-home-tool") +
+    "</div></section></div>" +
     "</section>"
+  );
+}
+function phaseControl() {
+  return (
+    '<button class="ma-phase" data-action="stages" aria-haspopup="dialog">' +
+    esc(pair(stageNames[state.stage])) +
+    '<i aria-hidden="true"></i></button>'
   );
 }
 function mapDirections(destination) {
@@ -100,6 +149,15 @@ function mapDirections(destination) {
     "https://www.google.com/maps/dir/?" +
     new URLSearchParams({ api: "1", destination, travelmode: "transit" });
   return external("journey-directions", url, t("Google 지도", "Google Maps"));
+}
+function nextTripStop() {
+  const now = koreaClock();
+  return ordered().find(
+    (i) =>
+      i.date >= state.trip.arrival &&
+      i.date <= state.trip.departure &&
+      (i.date > now.date || (i.date === now.date && i.time >= now.time)),
+  );
 }
 function journeyContext() {
   const phase = state.stage;
@@ -120,13 +178,7 @@ function journeyContext() {
           "plus",
         );
   } else if (phase === 2) {
-    const now = koreaClock();
-    const upcoming = ordered().find(
-      (i) =>
-        i.date >= state.trip.arrival &&
-        i.date <= state.trip.departure &&
-        (i.date > now.date || (i.date === now.date && i.time >= now.time)),
-    );
+    const upcoming = nextTripStop();
     label = upcoming
       ? [
           upcoming.locked
@@ -153,9 +205,7 @@ function journeyContext() {
     action = linkPage("journal", "ma-journey-action");
   }
   return (
-    '<button class="ma-phase" data-action="stages" aria-haspopup="dialog">' +
-    esc(pair(stageNames[phase])) +
-    '<i aria-hidden="true"></i></button><div class="ma-moment"><small>' +
+    '<div class="ma-moment"><small>' +
     esc(label) +
     "</small><b>" +
     esc(detail) +
@@ -164,22 +214,18 @@ function journeyContext() {
   );
 }
 function refreshJourneyClock() {
-  const bar = shell.querySelector(".ma-journey");
-  if (!bar || state.stage !== 2 || document.hidden) return;
+  if (state.stage !== 2 || document.hidden) return;
   const content = journeyContext();
-  if (bar.innerHTML === content) return;
-  const focusIndex = [...bar.querySelectorAll("button, a")].indexOf(
-    document.activeElement,
-  );
-  bar.innerHTML = content;
-  if (focusIndex >= 0)
-    bar
-      .querySelectorAll("button, a")
-      [focusIndex]?.focus({ preventScroll: true });
+  for (const bar of shell.querySelectorAll(".ma-journey")) {
+    if (bar.innerHTML === content) continue;
+    const focused = bar.contains(document.activeElement);
+    bar.innerHTML = content;
+    if (focused) bar.querySelector("button, a")?.focus({ preventScroll: true });
+  }
 }
 window.setInterval(refreshJourneyClock, 60000);
 document.addEventListener("visibilitychange", refreshJourneyClock);
-function inspectorHeading(label, action, glyph = "arrow") {
+function inspectorHeading(label, action) {
   return (
     '<div class="ma-section-heading"><h3>' +
     esc(label) +
@@ -187,7 +233,7 @@ function inspectorHeading(label, action, glyph = "arrow") {
     glyphButton(
       action,
       label + " · " + t("자세히 보기", "View details"),
-      glyph,
+      "chevron",
     ) +
     "</div>"
   );
@@ -249,19 +295,21 @@ function budgetSummary() {
   );
 }
 function inspectorContent() {
-  const rows = ordered(),
-    today = rows.filter((i) => i.date >= localDate());
-  const focusRows = today.length ? today : rows;
+  const rows = ordered();
+  const next = nextTripStop();
+  const nextIndex = next ? rows.indexOf(next) : 0;
+  const agenda = next ? rows.slice(nextIndex) : rows;
   return (
-    '<div class="ma-trip-cover"><button data-action="go/trip"><span class="ma-cover-icon">' +
+    '<div class="ma-trip-summary"><div class="ma-trip-cover"><button data-action="go/trip"><span class="ma-cover-icon">' +
     icon("case") +
     '</span><span class="ma-cover-caption"><b>' +
     esc(tripTitle()) +
     "</b><small>" +
     esc(tripDates()) +
-    '</small></span></button></div><div class="ma-meta">' +
-    button("stages", pair(stageNames[state.stage]), "ma-stage", "pin") +
-    button("go/trip", t("여행 정보", "Trip details"), "ma-link") +
+    "</small></span>" +
+    icon("chevron") +
+    '</button></div><div class="ma-meta">' +
+    phaseControl() +
     "</div>" +
     (state.trip.hotel || state.trip.flight
       ? '<div class="ma-trip-fields">' +
@@ -271,11 +319,13 @@ function inspectorContent() {
           .join("") +
         "</div>"
       : "") +
-    "<section>" +
+    (state.stage === 2
+      ? ""
+      : '<div class="ma-journey">' + journeyContext() + "</div>") +
+    '</div><section class="ma-trip-agenda">' +
     inspectorHeading(pair(pages.plan), "go/plan") +
-    agendaRows(focusRows.slice(0, 3)) +
-    "</section>" +
-    "<section>" +
+    agendaRows(agenda.slice(0, 3)) +
+    '</section><div class="ma-trip-finances"><section>' +
     inspectorHeading(t("여행 예산", "Travel budget"), "go/wallet") +
     budgetSummary() +
     "</section>" +
@@ -286,90 +336,19 @@ function inspectorContent() {
     "</span><b>" +
     state.saved.length.toLocaleString(state.lang) +
     "</b>" +
-    icon("arrow") +
+    icon("chevron") +
     "</button>" +
     '<small class="ma-demo">' +
     t("서울 여행 · 체험 데이터", "Seoul trip · Demo data") +
-    "</small>"
-  );
-}
-function openTools() {
-  const groups = [
-    [
-      t("여행 준비", "Trip details"),
-      ["trip", "plan", "saved", "builder", "wallet"],
-    ],
-    [
-      t("여행 중", "Exploring"),
-      [
-        "explore",
-        "map",
-        "transit",
-        "card",
-        "weather",
-        "rescue",
-        "access",
-        "scan",
-        "phrases",
-      ],
-    ],
-    [
-      t("출국·귀국 후", "Departure and return"),
-      ["depart", "community", "journal"],
-    ],
-  ];
-  dialog(
-    t("여행 도구", "Travel tools"),
-    '<div class="ma-attachments">' +
-      [
-        ["menu", t("메뉴판 읽기", "Read a menu"), "cup"],
-        ["receipt", t("영수증 읽기", "Read a receipt"), "scan"],
-      ]
-        .map(
-          ([mode, label, glyph]) =>
-            "<label>" +
-            icon(glyph) +
-            "<span>" +
-            esc(label) +
-            '</span><input type="file" accept="image/*" data-chat-photo="' +
-            mode +
-            '" aria-label="' +
-            esc(label) +
-            '"></label>',
-        )
-        .join("") +
-      '</div><div class="ma-tool-groups">' +
-      groups
-        .map(
-          ([title, keys]) =>
-            "<section><h3>" +
-            esc(title) +
-            "</h3><div>" +
-            keys.map((k) => linkPage(k, "ma-tool")).join("") +
-            "</div></section>",
-        )
-        .join("") +
-      "</div>",
-    "tools",
+    "</small></div>"
   );
 }
 function composer() {
   const label = t("마중에게 메시지", "Message Majung");
-  const shortcuts =
-    ui.page === "home"
-      ? '<nav class="ma-shortcuts" aria-label="' +
-        esc(t("여행 도구", "Travel tools")) +
-        '">' +
-        ["explore", "transit", "weather", "scan"]
-          .map((key) => linkPage(key, "ma-shortcut"))
-          .join("") +
-        "</nav>"
-      : "";
   return (
     '<div class="ma-compose-wrap">' +
-    shortcuts +
     '<form id="askForm" class="ma-composer">' +
-    glyphButton("all", t("여행 도구", "Travel tools"), "plus", "ma-plus") +
+    glyphButton("ma-attach", t("사진 첨부", "Photo"), "plus", "ma-plus") +
     '<textarea rows="1" maxlength="800" name="request" aria-label="' +
     esc(label) +
     '" placeholder="' +
@@ -377,7 +356,7 @@ function composer() {
     '…">' +
     esc(studio.draft) +
     "</textarea>" +
-    glyphButton("voice", t("말하기", "Speak"), "mic") +
+    voiceControl() +
     '<button class="ma-send" type="submit" aria-label="' +
     t("보내기", "Send") +
     '" title="' +
@@ -385,78 +364,204 @@ function composer() {
     '" ' +
     (studio.busy ? "disabled" : "") +
     ">" +
-    icon("arrow") +
+    icon("up") +
     "</button></form></div>"
+  );
+}
+const destinationRoutes = {
+  home: ["home", "scan", "phrases", "showcard", "settings"],
+  explore: [
+    "explore",
+    "place",
+    "map",
+    "transit",
+    "card",
+    "weather",
+    "access",
+    "community",
+    "review",
+  ],
+  mytrip: [
+    "mytrip",
+    "trip",
+    "plan",
+    "entry",
+    "wallet",
+    "expense",
+    "saved",
+    "builder",
+    "rescue",
+    "depart",
+    "journal",
+  ],
+};
+function workspaceNav(destination) {
+  const entries = [
+    ["home", t("대화", "Conversation"), "chat"],
+    ["explore", t("탐색", "Explore"), "compass"],
+    ["mytrip", pair(pages.mytrip), "case"],
+  ];
+  return (
+    '<nav class="ma-nav" aria-label="' +
+    esc(t("주 메뉴", "Main navigation")) +
+    '">' +
+    entries
+      .map(
+        ([page, label, glyph]) =>
+          '<button type="button" data-action="go/' +
+          page +
+          '" class="ma-nav-item"' +
+          (page === destination
+            ? ' aria-current="' + (ui.page === page ? "page" : "true") + '"'
+            : "") +
+          ">" +
+          icon(glyph) +
+          "<span>" +
+          esc(label) +
+          "</span></button>",
+      )
+      .join("") +
+    "</nav>"
   );
 }
 function drawWorkspace(focus, activeCommand) {
   const chat = ui.page === "home",
-    label = t("대화", "Conversation"),
-    myTrip = t("내 여행", "My trip");
-  const previous = shell.querySelector(".ma-scroll"),
-    prevPage = previous?.dataset.page;
-  const scrollY = previous?.scrollTop || 0,
-    sideY = shell.querySelector(".ma-inspector")?.scrollTop || 0;
+    hasThread = chat && turns().length;
+  const tripPage = ui.page === "mytrip";
+  const showInspector = studio.inspector && !tripPage;
+  const label = t("대화", "Conversation"),
+    myTrip = pair(pages.mytrip);
+  const destination =
+    Object.keys(destinationRoutes).find((key) =>
+      destinationRoutes[key].includes(ui.page),
+    ) || "home";
+  const previous = shell.querySelector(".ma-scroll");
+  if (previous)
+    studio.scrollPositions.set(previous.dataset.route, previous.scrollTop);
+  const routeKey = location.hash || "#home";
+  const sideY = shell.querySelector(".ma-inspector")?.scrollTop || 0;
   const inputFocus = document.activeElement?.name === "request",
     caret = inputFocus ? document.activeElement.selectionStart : 0;
   const title = chat ? label : pair(pages[ui.page]);
+  const brand =
+    '<button type="button" class="ma-brand" data-action="go/home" aria-label="' +
+    esc("마중 Majung · " + label) +
+    '">' +
+    orb("micro") +
+    wordmark +
+    "</button>";
   document.title = title + " · 마중 Majung";
   const content = chat
     ? screens.home()
-    : '<div class="task-body"><div class="ma-task-title">' +
-      button("go/home", label, "ma-back", "back") +
+    : '<div class="task-body' +
+      (tripPage ? " ma-trip-page" : "") +
+      '"><div class="ma-task-title">' +
+      (destination === ui.page
+        ? ""
+        : button(
+            "go/" + destination,
+            destination === "home" ? label : pair(pages[destination]),
+            "ma-back",
+            "back",
+          )) +
       "<h1>" +
       esc(title) +
       "</h1></div>" +
-      screens[ui.page]() +
+      (tripPage
+        ? '<div class="ma-trip-grid">' + inspectorContent() + "</div>"
+        : screens[ui.page]()) +
       "</div>";
+  const searchLabel = t("여행에서 찾기", "Search");
+  const shortcut = /Mac|iPhone|iPad/.test(navigator.platform)
+    ? "⌘ K"
+    : "Ctrl K";
   shell.innerHTML =
     '<div class="ma-window' +
-    (studio.inspector ? "" : " hide-inspector") +
-    '"><header class="ma-top">' +
-    '<button class="ma-brand" data-action="go/home">' +
-    orb("micro") +
-    wordmark +
-    '<span class="ma-sr">' +
-    esc(label) +
-    '</span></button><span class="ma-top-divider"></span><span class="ma-app-label">' +
-    esc(t("여행 비서", "Travel assistant")) +
+    (showInspector ? "" : " hide-inspector") +
+    '"><div class="ma-rail"><div class="ma-rail-brand">' +
+    brand +
+    "</div>" +
+    workspaceNav(destination) +
+    '<div class="ma-rail-links"><span>' +
+    esc(t("바로 가기", "Quick tools")) +
+    "</span>" +
+    ["plan", "wallet", "saved"]
+      .map((key) => linkPage(key, "ma-rail-link"))
+      .join("") +
+    '</div><div class="ma-rail-bottom">' +
+    button("all", t("여행 도구", "Travel tools"), "ma-rail-link", "grid") +
+    linkPage("settings", "ma-rail-link") +
+    "</div></div>" +
+    '<header class="ma-top"><div class="ma-mobile-brand">' +
+    brand +
+    '</div><span class="ma-current-page">' +
+    esc(title) +
     '</span><div class="ma-toolbar">' +
-    button("chat/trip", myTrip, "ma-trip-toggle", "case") +
-    glyphButton("go/settings", pair(pages.settings), "sliders") +
+    '<button type="button" class="ma-search" data-action="ma-search" aria-haspopup="dialog" aria-label="' +
+    esc(searchLabel) +
+    '">' +
+    icon("search") +
+    "<span>" +
+    esc(searchLabel) +
+    "</span><kbd>" +
+    shortcut +
+    "</kbd></button>" +
+    glyphButton(
+      "all",
+      t("여행 도구", "Travel tools"),
+      "grid",
+      "ma-mobile-tools",
+    ) +
+    (tripPage
+      ? ""
+      : glyphButton("chat/trip", myTrip, "sidebar", "ma-trip-toggle")) +
     "</div></header>" +
     '<main class="ma-main" id="content" tabindex="-1" aria-label="' +
     esc(title) +
     '"><div class="ma-scroll ' +
-    (chat && !turns().length ? "welcome-scroll" : "") +
+    (chat && !hasThread ? "welcome-scroll" : "") +
+    '" data-route="' +
+    esc(routeKey) +
     '" data-page="' +
     esc(ui.page) +
     '">' +
-    (chat ? '<div class="ma-journey">' + journeyContext() + "</div>" : "") +
     content +
     "</div>" +
     composer() +
-    '</main><aside class="ma-inspector" aria-label="' +
-    esc(myTrip) +
-    '"><h2>' +
-    esc(myTrip) +
-    "</h2>" +
-    inspectorContent() +
-    "</aside></div>";
+    "</main>" +
+    (showInspector
+      ? '<aside class="ma-inspector" id="trip-inspector" aria-label="' +
+        esc(myTrip) +
+        '"><h2>' +
+        esc(myTrip) +
+        "</h2>" +
+        inspectorContent() +
+        "</aside>"
+      : "") +
+    "</div>";
   const scroll = shell.querySelector(".ma-scroll");
-  if (chat && turns().length && (studio.follow || prevPage !== ui.page))
-    scroll.scrollTop = scroll.scrollHeight;
-  else if (prevPage === ui.page) scroll.scrollTop = scrollY;
-  shell.querySelector(".ma-inspector").scrollTop = sideY;
+  if (hasThread && (studio.follow || !studio.scrollPositions.has(routeKey))) {
+    const answer = scroll.querySelector(".ma-assistant-msg:last-child");
+    scroll.scrollTop =
+      answer && answer.offsetHeight > scroll.clientHeight - 40
+        ? scroll.scrollTop +
+          answer.getBoundingClientRect().top -
+          scroll.getBoundingClientRect().top -
+          12
+        : scroll.scrollHeight;
+  } else scroll.scrollTop = studio.scrollPositions.get(routeKey) ?? 0;
+  const inspector = shell.querySelector(".ma-inspector");
+  if (inspector) inspector.scrollTop = sideY;
   const toggle = shell.querySelector(".ma-trip-toggle");
-  if (matchMedia("(max-width: 899px)").matches)
-    toggle.setAttribute("aria-haspopup", "dialog");
-  else toggle.setAttribute("aria-expanded", String(studio.inspector));
+  if (toggle) {
+    toggle.setAttribute("aria-expanded", String(showInspector));
+    if (inspector) toggle.setAttribute("aria-controls", inspector.id);
+  }
   studio.follow = false;
   const input = shell.querySelector("[name=request]");
-  sizeComposer(input);
+  if (input) sizeComposer(input);
   if (focus) document.querySelector("#content").focus({ preventScroll: true });
-  else if (inputFocus) {
+  else if (inputFocus && input) {
     input.focus({ preventScroll: true });
     input.setSelectionRange(caret, caret);
   } else if (activeCommand)
@@ -496,3 +601,19 @@ document.addEventListener("submit", (e) => {
     sendTurn(e.target.elements.request.value.trim());
   }
 });
+
+function fitWorkspaceToKeyboard() {
+  const viewport = window.visualViewport;
+  const keyboardOpen =
+    matchMedia("(max-width: 899px)").matches &&
+    viewport.scale === 1 &&
+    window.innerHeight - viewport.height > 120;
+  document.body.classList.toggle("ma-keyboard", keyboardOpen);
+  if (keyboardOpen)
+    document.documentElement.style.setProperty(
+      "--ma-visible-height",
+      viewport.height + "px",
+    );
+  else document.documentElement.style.removeProperty("--ma-visible-height");
+}
+window.visualViewport?.addEventListener("resize", fitWorkspaceToKeyboard);

@@ -1,0 +1,695 @@
+"use strict";
+
+function spokenDate(text, fallback = localDate()) {
+  const explicit = text.match(
+    /(?:\b(\d{4})[-./](\d{1,2})[-./](\d{1,2})\b)|(?:(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일)/,
+  );
+  if (explicit) {
+    const year = explicit[1] || explicit[4] || fallback.slice(0, 4);
+    const month = (explicit[2] || explicit[5]).padStart(2, "0");
+    const day = (explicit[3] || explicit[6]).padStart(2, "0");
+    const iso = [year, month, day].join("-");
+    const date = new Date(iso + "T12:00:00Z");
+    return Number.isFinite(date.valueOf()) &&
+      date.toISOString().slice(0, 10) === iso
+      ? iso
+      : "";
+  }
+  const relative = text.match(
+    /모레|내일|오늘|\b(?:day after tomorrow|tomorrow|today)\b/i,
+  );
+  if (!relative) return "";
+  const today = new Date(koreaClock().date + "T12:00:00Z");
+  const delta = /모레|day after/i.test(relative[0])
+    ? 2
+    : /내일|tomorrow/i.test(relative[0])
+      ? 1
+      : 0;
+  today.setUTCDate(today.getUTCDate() + delta);
+  return today.toISOString().slice(0, 10);
+}
+
+function spokenTrip(q) {
+  if (
+    !/(설정|등록|저장|기록|바꿔|수정|set up|save|change)/i.test(q) ||
+    !/(숙소|편명|항공편|여행\s*정보|여행\s*설정|입국|출국|\bhotel\b|\bflight\b|\btrip\b)/i.test(
+      q,
+    )
+  )
+    return null;
+  const values = {};
+  const dates = [
+    ...q.matchAll(
+      /(?:\b\d{4}[-./]\d{1,2}[-./]\d{1,2}\b|(?:(?:\d{4})\s*년\s*)?\d{1,2}\s*월\s*\d{1,2}\s*일|모레|내일|오늘|\b(?:tomorrow|today)\b)/gi,
+    ),
+  ]
+    .map((hit) => spokenDate(hit[0]))
+    .filter(Boolean);
+  if (dates.length >= 2) {
+    const departureFirst =
+      /(?:출국|departure|leaving).*?(?:입국|도착|arrival|arriving)/i.test(q);
+    [values.arrival, values.departure] = departureFirst
+      ? [dates[1], dates[0]]
+      : dates;
+  } else if (dates.length === 1) {
+    if (/출국|departure|leaving/i.test(q) && !/입국|arrival|arriving/i.test(q))
+      values.departure = dates[0];
+    else if (/입국|도착|arrival|arriving/i.test(q)) values.arrival = dates[0];
+  }
+  const hotel = q.match(
+    /숙소(?:는|를|가|:)\s*([^.,!?;]+?)(?=야(?:[,.!?]|$)|예요|이에요|에\s*묵|\s*(?:으로|로)\s*(?:설정|저장|기록|등록|바꿔)|\s+여행\s*설정|[.,!?;]|$)|\bhotel(?:\s+is|:)\s*([^.,!?;]+?)(?=\s+(?:and|save|set)|[.,!?;]|$)/i,
+  );
+  if (hotel) values.hotel = (hotel[1] || hotel[2]).trim();
+  const flight = q.match(
+    /(?:편명|항공편|flight)(?:은|는|이|:)?\s*([a-z]{1,3}\s?\d{2,5})/i,
+  )?.[1];
+  if (flight) values.flight = flight.replace(/\s/g, "").toUpperCase();
+  if (/예산|budget/i.test(q)) {
+    const budgetContext = q.match(
+      /(?:예산|budget)(?:은|는|을|:|\s+of)?\s*([₩\d,.\s만원천]+|(?:KRW\s*)[\d,]+)/i,
+    );
+    const budget = budgetContext && readAmount(budgetContext[1]);
+    if (budget?.value) values.limit = budget.value;
+  }
+  return Object.keys(values).length ? formReply("trip", values) : null;
+}
+
+function spokenMinutes(q, noun) {
+  const labels =
+    noun === "travel"
+      ? "이동(?:에|은|는|시간)?|걸려|교통|지하철로|택시로|travel(?: time)?|transit"
+      : "여유(?:는|로)?|짐 찾기|준비(?:는|로)?|버퍼|buffer|luggage";
+  const duration =
+    "(-?\\d{1,2})\\s*(?:시간|hours?|hrs?)(?:\\s*(\\d{1,2})\\s*(?:분|minutes?|mins?))?|(-?\\d{1,3})\\s*(?:분|minutes?|mins?)";
+  const before = q.match(
+    new RegExp(
+      "(?:" + labels + ")(?:\\s*(?:is|:|을|를|에))?\\s*(?:" + duration + ")",
+      "i",
+    ),
+  );
+  const after = q.match(
+    new RegExp("(?:" + duration + ")\\s*(?:" + labels + ")", "i"),
+  );
+  const result = before || after;
+  if (!result) return undefined;
+  return result[1]
+    ? Number(result[1]) * 60 + Number(result[2] || 0)
+    : Number(result[3]);
+}
+
+function spokenAirport(q) {
+  if (
+    !/공항|\bairport\b/i.test(q) ||
+    !/(몇\s*시|언제|도착|계산|target|\bwhen\b|arriv)/i.test(q)
+  )
+    return null;
+  const arrival = q.match(
+    /([^,.;!?]*?(?:까지|목표|by))\s*(?:공항에?\s*)?(?:도착|arriv)|(?:공항\s*도착|arrival(?:\s+target)?)([^,.;!?]*)|공항(?:에|엔|까지)?\s+([^,.;!?]*?(?:까지|목표))/i,
+  );
+  const target =
+    (arrival && requestedTime(arrival[1] || arrival[2] || arrival[3])) ||
+    state.departTarget;
+  const minutes = spokenMinutes(q, "travel") ?? state.travelMinutes;
+  const buffer = spokenMinutes(q, "buffer") ?? state.extraMinutes;
+  if (minutes < 1 || minutes > 900 || buffer < 0 || buffer > 300) {
+    return {
+      kind: "text",
+      text: t(
+        "이동 시간은 1~900분, 여유 시간은 0~300분으로 알려주세요.",
+        "Give a travel time of 1–900 minutes and a buffer of 0–300 minutes.",
+      ),
+    };
+  }
+  if (/(저장|기억|설정|save|remember)/i.test(q))
+    return formReply("depart", { target, minutes, buffer });
+  const [h, m] = target.split(":").map(Number);
+  const total = h * 60 + m - minutes - buffer;
+  const departure =
+    (total < 0 ? t("전날 ", "Previous day ") : "") +
+    asClock((total + 1440) % 1440);
+  return actionReply(
+    "go/depart",
+    t("숙소에서 ", "Leave your hotel at ") +
+      departure +
+      t("에 출발하세요.", ".") +
+      "\n" +
+      t("공항 도착 목표 ", "Target airport arrival ") +
+      target +
+      " · " +
+      t("이동 ", "Travel ") +
+      minutes +
+      t("분, 여유 ", " min, buffer ") +
+      buffer +
+      t("분", " min"),
+    pair(pages.depart),
+    "plane",
+  );
+}
+
+function spokenTransit(q) {
+  const match =
+    q.match(
+      /(?:^|[,.!?]\s*)([^,!.?]{1,90}?)\s*에서\s*([^,!.?]{1,90}?)(?:\s*까지|\s*(?:로|으로)\s*가|\s+가는\s*(?:길|법)|\s+어떻게\s*가)/,
+    ) ||
+    q.match(
+      /\bfrom\s+(.{1,90}?)\s+to\s+(.{1,90}?)(?=\s+(?:by|via|using|please|how)|[,.!?]|$)/i,
+    );
+  if (!match) return null;
+  const modes = [
+    /지하철|subway|metro/i,
+    /고속버스|express bus/i,
+    /버스|\bbus\b/i,
+    /택시|taxi|cab/i,
+    /기차|열차|KTX|\btrain\b|\brail\b/i,
+    /비행기|항공편|\bflight\b/i,
+  ];
+  const modesToIndex = [0, 3, 1, 2, 4, 5];
+  const found = modes.findIndex((pattern) => pattern.test(q));
+  const mode = found === -1 ? 0 : modesToIndex[found];
+  const cleaned = (text) =>
+    text.trim().replace(/^(?:내가\s+|지금\s+|현재\s+|길\s*찾기[:\s]+)+/, "");
+  const from = cleaned(match[1]);
+  const to = cleaned(match[2]);
+  const hotel = /^(?:숙소|호텔|my hotel|the hotel)$/i;
+  if ((hotel.test(from) || hotel.test(to)) && !state.trip.hotel) {
+    return {
+      kind: "text",
+      text: t(
+        "아직 숙소를 몰라요. 숙소 이름이나 주소를 알려주세요.",
+        "I don't have your hotel yet. Tell me its name or address.",
+      ),
+    };
+  }
+  const start = hotel.test(from) ? state.trip.hotel : from;
+  const destination = hotel.test(to) ? state.trip.hotel : to;
+  return {
+    ...actionReply(
+      "go/transit",
+      start +
+        " → " +
+        destination +
+        " · " +
+        pair(transport[mode]) +
+        "\n" +
+        t(
+          "경로 화면을 열었어요. 실제 운행·운임은 지도 또는 운영사에서 확인할 수 있어요.",
+          "Route details are open. Check the map or operator for live service and fares.",
+        ),
+      pair(pages.transit),
+      transport[mode][2],
+    ),
+    immediate: true,
+    handsFree: { type: "transit", from: start, to: destination, mode },
+  };
+}
+
+function spokenSettings(q) {
+  const change =
+    /설정|바꿔|전환|로\s*(?:표시|말해|답해)|set|switch|change|use/i;
+  if (change.test(q)) {
+    if (/시스템\s*언어|system language/i.test(q))
+      return {
+        ...actionReply(
+          "lang/system",
+          t(
+            "기기에서 정한 언어를 사용할게요.",
+            "I’ll follow the device language.",
+          ),
+          t("시스템 언어", "System language"),
+          "globe",
+        ),
+        immediate: true,
+      };
+    if (/언어|\blanguage\b|로\s*바꿔|switch to/i.test(q)) {
+      const korean = new Intl.DisplayNames(["ko"], { type: "language" });
+      const english = new Intl.DisplayNames(["en"], { type: "language" });
+      const lowered = q.toLocaleLowerCase();
+      const candidate = languageCodes
+        .map((code) => [
+          code,
+          [korean.of(code), english.of(code), nativeName(code)],
+        ])
+        .find(([, names]) =>
+          names.some((name) => {
+            const token = name.toLocaleLowerCase();
+            return token.length > 1 && lowered.includes(token);
+          }),
+        );
+      if (candidate) {
+        const [code] = candidate;
+        return {
+          ...actionReply("lang/" + code, "", nativeName(code), "globe"),
+          immediate: true,
+        };
+      }
+    }
+  }
+  const settings = [
+    [
+      "large",
+      /큰\s*글씨|글(?:자|씨).{0,5}(?:크게|작게|크기)|larger text|text size/i,
+      t("큰 글씨", "Larger text"),
+    ],
+    ["contrast", /고대비|high contrast/i, t("고대비", "High contrast")],
+    [
+      "stepfree",
+      /계단\s*(?:회피|피하기)|무단차\s*(?:설정|선호)|step[- ]free preference/i,
+      t("계단 회피", "Step-free"),
+    ],
+  ];
+  const mentions = settings
+    .flatMap(([key, condition, label]) => {
+      const match = q.match(condition);
+      return match ? [{ key, label, index: match.index }] : [];
+    })
+    .sort((a, b) => a.index - b.index);
+  const changes = mentions.flatMap(({ key, label, index }, i) => {
+    const clause = q.slice(i ? index : 0, mentions[i + 1]?.index);
+    if (
+      !/켜|꺼|끄|해제|활성|크게|작게|설정|바꿔|전환|turn|enable|disable|\bon\b|\boff\b/i.test(
+        clause,
+      )
+    )
+      return [];
+    const desired = !/꺼|끄|해제|작게|비활성|disable|\boff\b/i.test(clause);
+    return [{ key, label, desired }];
+  });
+  if (changes.length) {
+    const status = changes
+      .map(
+        ({ label, desired }) =>
+          label +
+          (desired ? t("를 켰어요.", " on.") : t("를 껐어요.", " off.")),
+      )
+      .join(" ");
+    return {
+      ...actionReply(
+        "toggle/" + changes[0].key,
+        status,
+        changes[0].label,
+        "sliders",
+      ),
+      immediate: true,
+      handsFree: { type: "preferences", changes },
+    };
+  }
+  if (/단계|전환|이제|모드|stage|phase|switch/i.test(q)) {
+    const stage = /출국\s*준비|공항\s*이동/.test(q)
+      ? 3
+      : stageNames.findIndex((names) => translatedMatch(q, names));
+    if (stage >= 0) {
+      return {
+        ...actionReply("stage/" + stage, "", pair(stageNames[stage]), "route"),
+        immediate: true,
+      };
+    }
+  }
+  return null;
+}
+
+function spokenCard(q) {
+  const isCard = /티머니|교통카드|t.?money|transit card/i;
+  const last = [...turns()].reverse().find((row) => row.role === "assistant");
+  const step = [
+    /구입|구매|판매처|\bbuy\b|seller/i,
+    /충전|top up/i,
+    /태그|탑승|하차|tap on|tap off/i,
+    /환불|잔액\s*처리|refund/i,
+  ].findIndex((needle) => needle.test(q));
+  const done = /완료|했어|했어요|표시|done|finished|marked|uncheck/i;
+  if (
+    step !== -1 &&
+    done.test(q) &&
+    (isCard.test(q) ||
+      last?.action === "go/card" ||
+      last?.action?.startsWith("tick/"))
+  ) {
+    const desired = !/취소|되돌|미완료|uncheck/i.test(q);
+    const labels = [
+      t("교통카드 구매", "Buy a transit card"),
+      t("교통카드 충전", "Top up"),
+      t("승·하차 태그", "Tap on and off"),
+      t("잔액 처리", "Check refund options"),
+    ];
+    return {
+      ...actionReply("tick/" + step, "", labels[step], "card"),
+      immediate: true,
+      desired,
+      handsFree: { type: "card-step", step, desired },
+    };
+  }
+  return isCard.test(q) ? starterReply("card") : null;
+}
+
+function spokenVisit(q, day) {
+  const place = matchPlace(q);
+  const indoor = /실내|박물관|미술관|indoor|museum/i.test(q);
+  const free = /무료|공짜|free(?:\s+entry)?/i.test(q);
+  const opening =
+    /열[어린]|운영|입장|몇 시까지|문\s*여|open|clos(?:e|ing)|hours/i.test(q);
+  const ownSchedule =
+    /일정.*(?:추가|넣어|잡아|삭제|변경|바꿔|옮겨)|(?:add|remove|change).*itinerary/i.test(
+      q,
+    );
+  if (place && opening && !ownSchedule)
+    return placeAnswer([place], day || localDate());
+  if (
+    (!indoor && !free && !(opening && day)) ||
+    ownSchedule ||
+    /후기|예약|찜|review|bookmark/i.test(q)
+  )
+    return null;
+  const visitDay = day || localDate();
+  const time = requestedTime(q);
+  const [hour, minute] = time.split(":").map(Number);
+  const visitTime = hour * 60 + minute;
+  const ids = Object.entries(directory)
+    .filter(
+      ([, info]) =>
+        (!indoor || info.type === "museums") && (!free || info.fee === 0),
+    )
+    .filter(([id]) => {
+      const hours = hoursFor(id, visitDay);
+      return (
+        !hours.closed &&
+        (!Number.isFinite(visitTime) ||
+          (visitTime >= hours.start &&
+            visitTime < hours.end &&
+            (hours.last === null || visitTime <= hours.last)))
+      );
+    })
+    .map(([id]) => id);
+  const description = ids.length
+    ? t(
+        "이 시간에 방문할 수 있는 곳이에요.",
+        "These places fit the requested visit time.",
+      )
+    : t(
+        "이 조건으로 방문할 수 있는 등록 장소를 찾지 못했어요.",
+        "No listed places match those visit conditions.",
+      );
+  return {
+    ...placeAnswer(ids, visitDay),
+    text: description,
+    ...(time ? { visitTime: time } : {}),
+  };
+}
+
+function spokenMenu(q, ctx) {
+  const order = /주문\s*카드|직원에게\s*보여|order card|show .*order/i.test(q);
+  if (!order && !/번역|뜻|translate|meaning/i.test(q)) return null;
+  if (!order && ctx?.page !== "scan" && !/메뉴|\bmenu\b/i.test(q)) return null;
+  const samples = [
+    ["비빔밥", "Mixed rice bowl", /비빔밥|bibimbap/i],
+    ["김밥", "Seaweed rice roll", /김밥|gimbap|kimbap/i],
+    ["떡볶이", "Rice cakes in sauce", /떡볶이|tteokbokki/i],
+    ["만두", "Dumplings", /만두|mandu/i],
+  ];
+  const sample = samples.find(([, , match]) => match.test(q));
+  const quoted = q.match(/[“"]([^”"\r\n]{1,80})[”"]/)?.[1]?.trim();
+  const original = quoted || sample?.[0];
+  if (!original || !/[가-힣]/.test(original)) return null;
+  const translation = sample?.[0] === original ? t(sample[0], sample[1]) : "";
+  if (order)
+    return {
+      ...actionReply(
+        "go/showcard",
+        original + " 하나 주세요.",
+        pair(pages.showcard),
+        "message",
+      ),
+      immediate: true,
+      handsFree: { type: "typed-menu", original, translation },
+    };
+  return {
+    kind: "menu",
+    original,
+    translation,
+    text: translation
+      ? ""
+      : t(
+          "이 메뉴의 번역을 확인하지 못했어요. 원문을 그대로 보여드릴 수 있어요.",
+          "I couldn’t verify a translation for this item. I can show its original text.",
+        ),
+  };
+}
+
+function spokenKorean(q, ctx, prior) {
+  const read = /^(?:다시\s*)?(?:읽어|들려|발음|say|read|pronounce)/i.test(q);
+  const show = /^(?:직원에게\s*|기사님에게\s*)?(?:보여|show)/i.test(q);
+  const previous = prior?.handsFree;
+  const index =
+    prior?.kind === "phrase"
+      ? prior.index
+      : previous?.type === "pronounce"
+        ? previous.index
+        : ctx?.page === "showcard"
+          ? ui.phrase
+          : undefined;
+  const custom = ctx?.page === "showcard" ? ui.customPhrase : "";
+  if (read && (expressions[index] || custom || prior?.kind === "menu")) {
+    const korean =
+      custom ||
+      (prior?.kind === "menu" ? prior.original : expressions[index][2]);
+    return {
+      ...actionReply(
+        "phrase/" + (index ?? 1),
+        korean,
+        pair(pages.showcard),
+        "sound",
+      ),
+      immediate: true,
+      handsFree: {
+        type: "pronounce",
+        index: index ?? 1,
+        custom: custom || (prior?.kind === "menu" ? prior.original : ""),
+      },
+      ...(voiceSession.phase !== "off"
+        ? { spoken: korean, voiceLang: "ko-KR" }
+        : {}),
+    };
+  }
+  if (show && expressions[index] && !custom)
+    return {
+      ...actionReply("phrase/" + index, "", pair(pages.showcard), "message"),
+      immediate: true,
+    };
+  if (prior?.kind === "menu" && /보여|주문\s*카드|show/i.test(q))
+    return {
+      ...actionReply("go/showcard", "", pair(pages.showcard), "message"),
+      immediate: true,
+      handsFree: { type: "show-menu", rowId: prior.id },
+    };
+  if (!/한국어|표현|인사말|발음|how.*(?:say|ask)|in korean|phrase/i.test(q))
+    return null;
+  const choices = [
+    [/이거\s*하나|하나\s*주세요|음식.*주문|one of these|restaurant order/i, 1],
+    [/택시|taxi/i, 2],
+    [/엘리베이터|elevator|lift/i, 3],
+    [/안녕|인사|hello|greeting/i, 4],
+    [/감사|고마워|thanks|thank you/i, 5],
+    [/주문|order/i, 0],
+  ];
+  const match = choices.find(([pattern]) => pattern.test(q));
+  return match ? { kind: "phrase", index: match[1] } : null;
+}
+
+function handsFreeReply(q, ctx) {
+  const tripDraft = spokenTrip(q);
+  if (tripDraft) return tripDraft;
+  const day = spokenDate(q);
+  const card = spokenCard(q);
+  if (card) return card;
+  const airport = spokenAirport(q);
+  if (airport) return airport;
+  const tripRoutes = spokenTransit(q);
+  if (tripRoutes) return tripRoutes;
+  const setting = spokenSettings(q);
+  if (setting) return setting;
+  if (
+    /(?:얼마(?:나)?\s*남았|예산\s*잔액|how much(?:\s+is|\s+do i have)?\s+left)/i.test(
+      q,
+    ) &&
+    !/시간|까지|분\s|\btime\b|\bminutes?\b/i.test(q)
+  )
+    return expenseReply();
+
+  const place = matchPlace(q);
+  if (
+    place &&
+    /(?:라고|다고)\s*남겨|후기.*(?:남겨|써|작성|기록|저장)|review.*(?:write|leave)|(?:write|leave).*review/i.test(
+      q,
+    ) &&
+    !/삭제|지워|수정|바꿔|삭제|delete|edit/i.test(q)
+  ) {
+    const rating =
+      q.match(/(?:별(?:점)?\s*)?([1-5])\s*(?:점|stars?)/i)?.[1] || "5";
+    let experience = q
+      .replace(directory[place].names[0], "")
+      .replace(directory[place].names[1], "");
+    experience = experience
+      .replace(/^[가-힣]+시장(?=\s)/, "")
+      .replace(/^\s*(?:후기에?[:\s]*|은\s+|는\s+|at\s+)/i, "")
+      .replace(/(?:별점?\s*)?[1-5]\s*(?:점|stars?)\s*[,;]?\s*/i, "")
+      .replace(/다고\s*남겨.*$/, "다.")
+      .replace(
+        /(?:후기\s*(?:남겨|써|작성해|기록해|저장해)|(?:라고\s*)?남겨|기록해|저장해|(?:write|leave)\s+(?:a\s+)?review).*$/i,
+        "",
+      )
+      .replace(/^[\s:;,.!?，。·]+/, "")
+      .trim();
+    return {
+      ...formReply(
+        "review",
+        { place, stars: rating, text: experience },
+        { place },
+      ),
+      text: experience
+        ? ""
+        : t(
+            "후기에 어떤 경험을 남길까요?",
+            "What would you like to say in the review?",
+          ),
+    };
+  }
+
+  const receipt = /영수증|\breceipt\b/i.test(q);
+  const menu = /메뉴판|메뉴\s*사진|\bmenu\b/i.test(q);
+  if (
+    (receipt || menu) &&
+    /찍|촬영|사진|첨부|읽|스캔|OCR|photo|picture|attach|scan/i.test(q) &&
+    !(receipt && /[\d,.]+\s*(?:원|won|krw)|₩\s*\d/i.test(q))
+  ) {
+    return {
+      ...actionReply(
+        "scan/" + (receipt ? "receipt" : "menu"),
+        t(
+          "사진 화면을 열었어요. 새 사진은 기기에서 직접 선택하거나 촬영할 수 있어요.",
+          "The photo screen is open. Choose or take the photo on your device.",
+        ),
+        receipt
+          ? t("영수증 읽기", "Read a receipt")
+          : t("메뉴판 읽기", "Read a menu"),
+        "scan",
+      ),
+      immediate: true,
+    };
+  }
+
+  const typedMenu = spokenMenu(q, ctx);
+  if (typedMenu) return typedMenu;
+  const prior = [...turns()].reverse().find((row) => row.role === "assistant");
+  const korean = spokenKorean(q, ctx, prior);
+  if (korean) return korean;
+  if (
+    /접근성|계단\s*없|엘리베이터|휠체어|무장애|accessibility|wheelchair|step[- ]free|elevator/i.test(
+      q,
+    ) &&
+    /경로|길|확인|동선|정보|access|route|directions/i.test(q)
+  ) {
+    return {
+      ...actionReply(
+        "go/access",
+        t(
+          "현장 확인 방법을 열었어요. 엘리베이터 운영 여부는 역무원이나 운영사에 확인하세요.",
+          "I opened the access checks. Confirm operating lifts with station staff or the operator.",
+        ),
+        pair(pages.access),
+        "sliders",
+      ),
+      immediate: true,
+    };
+  }
+  if (
+    /날씨|기온|비\s*(?:가?\s*와|올까|와요)|강수|weather|temperature|will it rain/i.test(
+      q,
+    ) &&
+    !/일정|대안|공연|우천|대신|replan|alternative/i.test(q)
+  ) {
+    if (day && day !== koreaClock().date)
+      return {
+        kind: "text",
+        text: t(
+          "지금 대화에서 확인할 수 있는 서울 예보는 현재 시간대예요.",
+          "The Seoul forecast available in this conversation is for the current hour.",
+        ),
+      };
+    return { kind: "weather" };
+  }
+  if (
+    day &&
+    /일정|itinerary|schedule/i.test(q) &&
+    /알려|요약|뭐|어때|보여|what|brief|show/i.test(q) &&
+    !/추가|넣어|잡아|삭제|변경|바꿔|옮겨|add|change|remove|replan/i.test(q)
+  ) {
+    const rows = ordered().filter((stop) => stop.date === day);
+    return {
+      kind: "agenda",
+      rows,
+      text:
+        dateLabel(day) +
+        " · " +
+        (rows.length
+          ? t("저장한 일정", "Saved stops")
+          : t("저장한 일정이 없어요.", "No saved stops.")),
+    };
+  }
+  const visit = spokenVisit(q, day);
+  if (visit) return visit;
+  if (
+    day &&
+    place &&
+    /일정|itinerary/i.test(q) &&
+    /추가|넣어|잡아|add|schedule/i.test(q)
+  ) {
+    const time = requestedTime(q);
+    return formReply(
+      "item",
+      { date: day, ...(time ? { time } : {}) },
+      { place },
+    );
+  }
+  return null;
+}
+
+function applyHandsFreeReply(reply) {
+  const data = reply.handsFree;
+  if (!data) return false;
+  if (data.type === "transit") {
+    ui.mode = data.mode;
+    ui.transitQuery = { from: data.from, to: data.to };
+    return false;
+  }
+  if (data.type === "pronounce" && expressions[data.index]) {
+    ui.customPhrase = data.custom || "";
+    ui.phrase = data.index;
+    if (voiceSession.phase === "off") dispatch("speak");
+    return true;
+  }
+  if (data.type === "typed-menu") {
+    state.lastMenu = { original: data.original, translation: data.translation };
+    persist();
+    route("showcard", { n: 1, order: 1 });
+    return true;
+  }
+  if (data.type === "show-menu" && findTurn(data.rowId)?.kind === "menu") {
+    route("showcard", { n: 1, menu: data.rowId });
+    return true;
+  }
+  if (data.type === "preferences") {
+    const dirty = data.changes.some(
+      ({ key, desired }) => state[key] !== desired,
+    );
+    if (dirty) {
+      for (const { key, desired } of data.changes) state[key] = desired;
+      success(null, reply.text);
+    }
+    return true;
+  }
+  if (data.type === "card-step") {
+    if (state.cardDone.includes(data.step) !== data.desired)
+      dispatch("tick/" + data.step);
+    return true;
+  }
+  return false;
+}

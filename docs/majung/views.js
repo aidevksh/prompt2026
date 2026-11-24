@@ -232,7 +232,7 @@ function itemForm() {
     p = places[ui.place];
   const d = old || {
     name: p ? pair(p[0]) : "",
-    date: ui.place && ui.visitDay ? ui.visitDay : localDate(),
+    date: ui.place ? ui.entryDay || ui.visitDay || localDate() : localDate(),
     time: "14:00",
     cost: livePlaces[ui.place] || ui.place === "lee" ? "" : p ? p[3] : 0,
     locked: false,

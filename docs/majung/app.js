@@ -20,6 +20,7 @@ const ui = {
   page: "home",
   place: "",
   edit: "",
+  entryDay: "",
   mode: 0,
   delay: 0,
   scan: "menu",
@@ -37,8 +38,7 @@ let messageTimer,
   confirmTask,
   returnFocus,
   modelReady = false,
-  nativeOCR = false,
-  speech = null;
+  nativeOCR = false;
 const shell = document.getElementById("shell"),
   layer = document.getElementById("layer");
 function notify(s) {
@@ -88,6 +88,9 @@ function readRoute() {
   ui.place = Object.hasOwn(places, params.get("place"))
     ? params.get("place")
     : "";
+  const visitDay = params.get("day") || "";
+  ui.entryDay =
+    ui.page === "entry" && /^\d{4}-\d{2}-\d{2}$/.test(visitDay) ? visitDay : "";
   if (ui.page === "place" && !ui.place) ui.place = "palace";
   if (ui.page === "scan" && ["menu", "receipt"].includes(params.get("mode")))
     ui.scan = params.get("mode");
@@ -118,10 +121,6 @@ function readRoute() {
   window.scrollTo(0, 0);
 }
 function closeDialog(focus = true) {
-  if (speech) {
-    speech.abort();
-    speech = null;
-  }
   const d = layer.querySelector("dialog");
   if (d) {
     d.close();
@@ -157,6 +156,10 @@ function dialog(title, html, kind) {
   };
 }
 function confirmChange(title, details, run) {
+  if (captureChatConfirmation) {
+    captureChatConfirmation({ title, details, run });
+    return;
+  }
   confirmTask = run;
   dialog(
     title,
@@ -239,7 +242,8 @@ function dispatch(id, onComplete) {
       () => {
         Object.assign(item, last.before);
         delete state.lastRoute;
-        success("plan");
+        if (onComplete) onComplete();
+        else success("plan");
       },
     );
     return;
@@ -293,8 +297,10 @@ function dispatch(id, onComplete) {
   }
   if (action === "publish" || action === "unpublish") {
     const remove = action === "unpublish";
+    const local = remove && state.reviews.find((r) => r.sharedId === key);
     const row = remove
-      ? sharedReviews.find((r) => r.mine && r.id === key)
+      ? sharedReviews.find((r) => r.mine && r.id === key) ||
+        (local && { ...local, id: key })
       : state.reviews.find((r) => r.id === key);
     if (row)
       confirmChange(
@@ -349,7 +355,7 @@ function dispatch(id, onComplete) {
     return;
   }
   if (action === "fromplace") {
-    route("entry", { place: key });
+    route("entry", sub ? { place: key, day: sub } : { place: key });
     return;
   }
   if (action === "new") {
@@ -459,7 +465,14 @@ function dispatch(id, onComplete) {
     if (!row) return;
     confirmChange(
       t("이 항목을 삭제할까요?", "Delete this item?"),
-      row.text || nameOf(row),
+      [
+        row.text || nameOf(row),
+        row.date,
+        row.time,
+        row.cost !== undefined ? money(row.cost) : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
       () => {
         state[collection] = state[collection].filter((r) => r.id !== sub);
         if (key === "item")
@@ -653,7 +666,7 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-action]");
   if (!b) return;
   const id = b.dataset.action;
-  if (id === "sendAsk" || id === "voice" || id.startsWith("offer:")) return;
+  if (id === "sendAsk" || id.startsWith("offer:")) return;
   dispatch(id);
 });
 document.addEventListener("submit", (e) => {

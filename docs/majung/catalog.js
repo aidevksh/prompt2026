@@ -59,6 +59,7 @@ const stageNames = [
 ];
 const pages = {
   home: ["여행 홈", "Travel home", "home"],
+  mytrip: ["내 여행", "My trip", "case"],
   plan: ["내 일정", "Itinerary", "calendar"],
   explore: ["장소 탐색", "Explore", "compass"],
   wallet: ["여행 지갑", "Trip wallet", "wallet"],
@@ -273,5 +274,10 @@ const iconPaths = {
   back: "m15 5-7 7 7 7",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0z M12 6v6l4 2",
   menu: "M4 6h16M4 12h16M4 18h16",
+  search: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0z M14.5 14.5 20 20",
+  sidebar: "M3 5h18v14H3z M15 5v14 M17.5 9h1m-1 3h1",
+  grid: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
+  up: "M12 19V5m-6 6 6-6 6 6",
+  chevron: "m9 5 7 7-7 7",
   close: "m5 5 14 14M19 5 5 19",
 };

@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#18251f">
+  <title>마중 사용성 시안 · 말로 하는 서울 여행</title>
+  <style>
+    :root{color-scheme:light;--ink:#1d3026;--sub:#516257;--line:#d0d8cb;--paper:#f6f6ef;--white:#fffefa;--green:#1e5542;--wash:#e4eddc;--warm:#f4e5d9;--rust:#7e412b;font-family:system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--ink);background:var(--paper);line-height:1.65}
+    *{box-sizing:border-box}
+    body{margin:0;word-break:keep-all;overflow-wrap:anywhere}
+    a{color:var(--green);font-weight:700;text-underline-offset:.21em}
+    button{font:inherit;color:inherit;cursor:pointer}
+    :focus-visible{outline:3px solid #975329;outline-offset:3px}
+    .wrap{width:min(100% - 36px,1120px);margin-inline:auto}
+    .nav{background:var(--white);border-bottom:1px solid var(--line)}
+    .nav .wrap{display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:63px;padding-block:7px}
+    .nav strong{line-height:1.2;letter-spacing:-.04em}
+    .nav a{display:inline-flex;align-items:center;min-height:44px;font-size:.88rem}
+    .hero{background:#18251f;color:#f8f8ef;overflow:hidden}
+    .hero .wrap{display:grid;grid-template-columns:1.15fr 1fr;align-items:center;gap:clamp(20px,5vw,70px);min-height:364px;padding-block:clamp(28px,6vw,65px)}
+    h1,h2,h3,h4,p{margin:0}
+    h1,h2,h3,h4{line-height:1.23;letter-spacing:-.035em;overflow-wrap:anywhere}
+    h1{font-size:clamp(2.2rem,5.6vw,4.7rem);max-width:11ch;text-wrap:balance}
+    .hero p{max-width:44ch;color:#e1eadb;margin-top:16px}
+    .hero .demo{display:grid;gap:9px;min-width:0;padding:clamp(13px,3vw,26px);border:1px solid #658071;border-radius:22px;background:#22382c}
+    .bubble,.reply{padding:10px 13px;border-radius:13px;color:var(--ink);overflow-wrap:anywhere}
+    .bubble{background:var(--wash);justify-self:end;max-width:92%}
+    .reply{background:var(--white);justify-self:start}
+    .reply strong{color:var(--green)}
+    .hero .demo .close{font-size:.87rem;background:#eaddcb}
+    .demo small{color:#e3ecdb;font-size:.76rem}
+    .toc{display:flex;flex-wrap:wrap;gap:1px 17px;padding-block:11px;border-bottom:1px solid var(--line)}
+    .toc a{display:inline-flex;align-items:center;min-height:44px;font-size:.88rem}
+    section{scroll-margin-top:10px}
+    .section{padding-block:clamp(25px,5vw,54px);border-bottom:1px solid var(--line)}
+    .section h2{font-size:clamp(1.56rem,3.4vw,2.6rem);margin-bottom:10px}
+    .lead{color:var(--sub);max-width:70ch}
+    .points{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:18px}
+    .points article,.case,.findings,.journey{border:1px solid var(--line);border-radius:14px;background:var(--white)}
+    .points article{padding:13px}
+    .points h3{font-size:1rem;margin-bottom:6px}
+    .points p{font-size:.91rem;color:var(--sub)}
+    .journey{margin-top:15px;padding:clamp(15px,3vw,25px)}
+    .journey-head{display:flex;flex-wrap:wrap;gap:9px;align-items:center;justify-content:space-between}
+    .journey-head h3{font-size:1.35rem}
+    .label{display:inline-flex;padding:4px 8px;border-radius:7px;background:var(--wash);color:var(--green);font-size:.73rem;font-weight:750}
+    .label.design{background:var(--warm);color:var(--rust)}
+    .lineup{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;list-style:none;margin:13px 0 0;padding:0}
+    .lineup li{min-width:0;padding:8px 0;border-top:2px solid var(--line)}
+    .lineup b{display:block;margin-bottom:5px}
+    .lineup p{font-size:.88rem;color:var(--sub);overflow-wrap:anywhere}
+    .filters{display:flex;flex-wrap:wrap;gap:6px;margin-block:14px 12px}
+    .filters[hidden]{display:none}
+    .filter{min-height:44px;padding:4px 12px;border:1px solid var(--line);border-radius:22px;background:var(--white);font-weight:700;font-size:.87rem}
+    .filter[aria-pressed=true]{color:white;background:var(--green);border-color:var(--green)}
+    .case-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:8px}
+    .case[hidden]{display:none}
+    .case summary{min-height:54px;padding:11px 12px;cursor:pointer;font-weight:730;overflow-wrap:anywhere}
+    .case summary::marker{color:var(--green)}
+    .case[open] summary{border-bottom:1px solid var(--line)}
+    .case summary small{display:block;padding-inline-start:16px;color:var(--sub);font-size:.76rem;font-weight:600}
+    .case dl{margin:0;padding:10px 12px 12px;font-size:.89rem}
+    .case dt{color:var(--green);font-weight:750}
+    .case dd{margin:2px 0 9px;color:var(--sub);overflow-wrap:anywhere}
+    .case dd:last-child{margin-bottom:0}
+    .case q{color:var(--ink);font-weight:650}
+    .findings{margin-top:12px;padding:14px}
+    .findings h3{margin-bottom:7px;font-size:1.1rem}
+    .findings ul{margin:3px 0 0;padding-inline-start:1.2em}
+    .findings li+li{margin-top:6px}
+    .findings p{color:var(--sub)}
+    footer{padding-block:21px 25px;display:flex;gap:20px;flex-wrap:wrap}
+    @media(max-width:760px){
+      .hero .wrap{grid-template-columns:minmax(0,1fr);gap:18px;min-height:0}
+      h1{max-width:13ch}
+      .points,.lineup{grid-template-columns:repeat(2,minmax(0,1fr))}
+    }
+    @media(max-width:480px){
+      .wrap{width:calc(100% - 24px)}
+      .hero .demo{border-radius:14px}
+      .points,.case-grid{grid-template-columns:minmax(0,1fr)}
+      .case summary{min-height:48px}
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap">
+      <strong>마중 사용성 시안</strong>
+      <a href="majung/index.html#home">마중 앱 열기 →</a>
+    </div>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <div class="wrap">
+        <div>
+          <h1 id="title">말로 하는 서울 여행</h1>
+          <p>공항에서 피곤하고 짐까지 든 여행자가 화면을 만지지 않고, 음성 또는 문자만으로 마중을 쓰는 상황을 가정했다. 각 기능의 첫 답변부터 후속 수정·확인까지 검토했다.</p>
+        </div>
+        <div class="demo" aria-label="음성 대화 시안">
+          <small>대화 시안 · 여행 중</small>
+          <div class="bubble">비가 오는데 저녁 공연은 유지하고, 광장시장 대신 실내에 갈래.</div>
+          <div class="reply"><strong>18:00 공연은 그대로예요.</strong><br>15:10 시장 일정을 서울 공예 전시실 또는 라운지로 바꿀 수 있어요.</div>
+          <div class="bubble close">두 번째로 바꿔줘. → 확인</div>
+          <div class="reply">바꿨어요. 다음 일정은 15:10 라운지예요.</div>
+        </div>
+      </div>
+    </section>
+    <div class="wrap">
+      <nav class="toc" aria-label="문서 목차">
+        <a href="#experience">가상 여행</a>
+        <a href="#scenarios">전체 기능 시안</a>
+        <a href="#baseline">개편 전 테스트</a>
+        <a href="#verification">개편 후 확인</a>
+        <a href="#boundaries">동작 범위</a>
+      </nav>
+
+      <section class="section" id="experience">
+        <h2>화면을 만지기 힘든 여행자</h2>
+        <p class="lead">초행 여행자가 여행 날짜와 숙소를 정한 뒤, 공항에서 캐리어를 든 채 길을 찾는다. 비와 공연 예약 때문에 오후 동선을 조정하고, 식당에서 주문과 결제를 처리한다. 권한을 허용한 뒤 화면을 다시 만져야 하는 지점을 사용성 문제로 본다.</p>
+        <div class="points">
+          <article><h3>읽기는 바로</h3><p>날씨, 다음 일정, 길찾기처럼 읽는 작업은 답부터 듣는다. 결과 화면을 열어도 같은 입력창으로 이어서 요청한다.</p></article>
+          <article><h3>변경은 꼭 필요한 한 번만</h3><p>시간·금액·공개 여부가 바뀔 때 바뀔 내용을 먼저 읽어준다. “확인”, “아니, 30분 늦춰”, “취소”로 이어간다.</p></article>
+          <article><h3>불분명하면 짧게 되묻기</h3><p>이름이 비슷하거나 같은 금액이 여러 건이면 날짜나 장소 하나만 묻는다. 모르는 값과 조회 실패는 답변에 드러낸다.</p></article>
+        </div>
+        <article class="journey">
+          <div class="journey-head"><h3>한 번 켠 마이크로 이어가는 여행</h3><span class="label design">사용 흐름 시안</span></div>
+          <ol class="lineup">
+            <li><b>공항</b><p>음성 모드를 켜고 허용한다. “공항에서 숙소까지 지하철로 어떻게 가?”라고 묻는다.</p></li>
+            <li><b>오후</b><p>답이 끝나면 “비 와. 공연은 유지하고 실내로 바꿔줘”라고 말한다. 대안을 고르고 변경을 확정한다.</p></li>
+            <li><b>저녁</b><p>“덜 맵게 해 주세요를 보여줘”라고 말해 주문 문장을 보여준다. “저녁 22,000원 기록해줘”라고 이어 말한다.</p></li>
+            <li><b>출국</b><p>“공항에 9시까지, 이동 60분, 여유 30분이면?”이라고 묻고 답을 듣는다. 문자 모드에서도 같은 요청을 쓴다.</p></li>
+          </ol>
+        </article>
+      </section>
+
+      <section class="section" id="scenarios">
+        <h2>전체 기능 시안</h2>
+        <p class="lead">각 항목은 실제 여행에서 할 법한 말, 예상 답변과 상태 변화, 화면을 다시 만지게 되는 지점을 담았다. 아래 발화는 설계 시나리오이며 자동화에서 재현한 결과는 개편 후 확인에 기록한다.</p>
+        <div id="filters" class="filters" aria-label="여행 단계별 시안 보기" hidden>
+          <button class="filter" type="button" data-filter="all" aria-pressed="true">전체</button>
+          <button class="filter" type="button" data-filter="before" aria-pressed="false">여행 준비</button>
+          <button class="filter" type="button" data-filter="go" aria-pressed="false">현지 이동·관람</button>
+          <button class="filter" type="button" data-filter="talk" aria-pressed="false">식사·기록</button>
+          <button class="filter" type="button" data-filter="after" aria-pressed="false">출국·귀국 후</button>
+        </div>
+        <div class="case-grid">
+          <details class="case" data-phase="before" open>
+            <summary>여행 정보와 단계 <small>입국일 · 출국일 · 숙소 · 항공편 · 예산</small></summary>
+            <dl><dt>여행자</dt><dd><q>숙소를 서울역 근처 호텔로 등록해줘. 여행 예산은 20만 원이야.</q></dd><dt>기대 동작</dt><dd>알려준 항목만 제안하고 날짜와 나머지 기록은 유지한다. 숙소 이름이나 주소가 길찾기에 필요하면 한 번 묻는다.</dd><dt>판단</dt><dd>입력 칸을 순서대로 열 필요가 없다. 임의로 유사한 호텔을 목적지로 정하면 현지에서 가장 큰 손실이 생긴다.</dd></dl>
+          </details>
+          <details class="case" data-phase="before">
+            <summary>언어와 접근성 <small>시스템 언어 · 큰 글씨 · 고대비 · 계단 회피</small></summary>
+            <dl><dt>여행자</dt><dd><q>글씨 좀 크게 해줘.</q> <q>고대비도 켜줘.</q></dd><dt>기대 동작</dt><dd>요청한 화면 설정을 바로 적용하고 현재 상태를 알린다. 계단 회피를 선택하면 다음 이동 안내에 선호를 반영한다.</dd><dt>판단</dt><dd>작은 글씨 때문에 설정 메뉴를 먼저 찾아야 하는 일이 줄어든다. 언어는 바뀐 다음 실제 인식과 발화가 가능한지 확인해야 한다.</dd></dl>
+          </details>
+          <details class="case" data-phase="before">
+            <summary>장소와 행사 찾기 <small>검색 · 날짜 · 무료 · 운영시간 · 관람 조건</small></summary>
+            <dl><dt>여행자</dt><dd><q>12월 5일에 갈 만한 실내 박물관을 찾아줘.</q> <q>무료로 볼 수 있는 곳만.</q></dd><dt>기대 동작</dt><dd>선택한 날짜의 정규 운영시간과 요금을 함께 보여준다. 행사에는 회차·참가 자격·신청 상태를 표시한다. 외부 탐색 결과에서 확인되지 않은 항목은 운영처 확인으로 남긴다.</dd><dt>판단</dt><dd>음성으로 후보를 두세 개까지 먼저 듣고, 사진과 출처는 필요할 때 확인하면 한 화면씩 보느라 시간을 쓰지 않는다.</dd></dl>
+          </details>
+          <details class="case" data-phase="before">
+            <summary>찜과 하루 코스 <small>장소 상세 · 저장 · 찜 목록 · 일정 만들기</small></summary>
+            <dl><dt>여행자</dt><dd><q>첫 번째 곳 찜해줘.</q> <q>찜한 곳으로 13시부터 일정 만들어줘.</q></dd><dt>기대 동작</dt><dd>방금 추천한 첫 장소를 선택하고, 다음 요청에서 찜 목록을 사용한다. 방문 순서, 예시 이동 간격, 기존 일정 충돌을 설명하고 확인 뒤 가능한 일정만 추가한다.</dd><dt>판단</dt><dd>복잡한 시간표를 만들기보다 결과를 한 번 듣는 편이 쉽다. 20분 이동 가정은 실제 길찾기와 연결해 판단해야 한다.</dd></dl>
+          </details>
+          <details class="case" data-phase="go">
+            <summary>다음 일정과 일정 수정 <small>조회 · 추가 · 변경 · 삭제 · 고정 예약</small></summary>
+            <dl><dt>여행자</dt><dd><q>첫 번째 곳 일정에 14:30 추가.</q> <q>아니, 15시로 바꿔줘.</q> <q>확인.</q></dd><dt>기대 동작</dt><dd>직전 결과의 장소와 방문일을 유지하고 시간만 고친다. 저장 뒤 내 여행에 같은 값이 나온다. 운영시간 밖이거나 고정 예약을 바꾸면 이유를 말한다.</dd><dt>판단</dt><dd>시간 하나를 고치기 위해 다시 장소를 찾을 필요가 없다. “그 일정”을 여러 일정에 적용하면 다시 묻는 한 턴이 더 안전하다.</dd></dl>
+          </details>
+          <details class="case" data-phase="go">
+            <summary>길찾기·지도 <small>출발지 · 목적지 · 이동 수단 · 운영사</small></summary>
+            <dl><dt>여행자</dt><dd><q>서울역에서 경복궁 가는 길 알려줘. 지하철로.</q></dd><dt>기대 동작</dt><dd>출발지, 목적지, 이동 수단이 채워진 길찾기를 제시한다. 현재 환승·통행 정보는 지도 또는 운영사에서 확인할 수 있게 한다.</dd><dt>판단</dt><dd>말한 두 장소가 다시 입력되지 않아 편하다. 외부 앱을 여는 인계 시점과 시안의 예시 경로는 구분해야 한다.</dd></dl>
+          </details>
+          <details class="case" data-phase="go">
+            <summary>무단차 이동 <small>엘리베이터 · 현장 확인 · 한국어 카드</small></summary>
+            <dl><dt>여행자</dt><dd><q>계단 없이 가고 싶어. 역무원에게 물어볼 문장 보여줘.</q></dd><dt>기대 동작</dt><dd>계단 회피 선호를 반영하고 엘리베이터 위치·운행을 확인할 방법을 제공한다. “엘리베이터가 어디예요?” 카드를 크게 읽을 수 있게 띄운다.</dd><dt>판단</dt><dd>현장에서 바로 보여줄 수 있다. 실제 운행 상태가 확인되지 않았다면 무단차 경로를 확정해 말하면 안 된다.</dd></dl>
+          </details>
+          <details class="case" data-phase="go">
+            <summary>교통카드 <small>구매 · 충전 · 태그 · 잔액</small></summary>
+            <dl><dt>여행자</dt><dd><q>교통카드 어디서 사? 어떻게 써?</q></dd><dt>기대 동작</dt><dd>판매처·충전·승하차 태그 순서와 발행사 안내를 보여준다. 진행한 항목을 기록할 때 어떤 항목인지 먼저 확인한다.</dd><dt>판단</dt><dd>공항에서 일반적인 절차만 들으면 된다. 구매, 잔액 확인, 환불은 현장 기기나 발행사 절차가 필요하다.</dd></dl>
+          </details>
+          <details class="case" data-phase="go">
+            <summary>날씨와 일정 복구 <small>서울 예보 · 실내 대안 · 예약 유지 · 되돌리기</small></summary>
+            <dl><dt>여행자</dt><dd><q>서울 지금 비 와?</q> <q>광장시장은 실내로 바꾸되 저녁 공연은 그대로 둬.</q></dd><dt>기대 동작</dt><dd>서울 현지 시각의 예보를 보여준다. 대안에는 시간과 고정 예약 조건을 표시한다. 후보 선택과 확인 뒤 한 일정만 바꾸고, 변경 직후 되돌릴 수 있게 한다.</dd><dt>판단</dt><dd>날씨와 다음 행동이 이어져 편하다. 예보가 없거나 시간이 부족하면 그대로 알려줘야 한다.</dd></dl>
+          </details>
+          <details class="case" data-phase="talk">
+            <summary>메뉴 원문과 사진 <small>직접 입력 · OCR · 번역 · 주문 카드</small></summary>
+            <dl><dt>여행자</dt><dd><q>메뉴에 비빔밥이라고 적혀 있어. 이걸 하나 주문할래.</q></dd><dt>기대 동작</dt><dd>입력한 원문을 식별하고 주문 문장을 보여준다. 이미지에서 읽을 때 사진 선택과 인식 결과 확인이 필요하다. 확인되지 않은 성분은 직원에게 묻도록 표현한다.</dd><dt>판단</dt><dd>텍스트를 알고 있으면 사진 없이 처리할 수 있다. 카메라 사용이나 기존 사진 선택을 웹 대화 하나로 넘길 수 없는 순간은 남는다.</dd></dl>
+          </details>
+          <details class="case" data-phase="talk">
+            <summary>현장 한국어 <small>주문 · 계산 · 택시 · 역무원 · 발음</small></summary>
+            <dl><dt>여행자</dt><dd><q>덜 맵게 해 주세요를 보여줘.</q> <q>이 문장 읽어줘.</q></dd><dt>기대 동작</dt><dd>정해진 표현이나 확인된 사용자 문장을 크게 보여준다. 재생이 가능하면 한국어로 읽는다.</dd><dt>판단</dt><dd>짧고 큰 문장 하나가 상황에 맞다. 사람이 읽는 현장 카드와 앱이 소리 내는 발음은 별도 동작으로 생각하면 쉽다.</dd></dl>
+          </details>
+          <details class="case" data-phase="talk">
+            <summary>지출과 예산 <small>영수증 · 금액 · 저장 · 변경 · 삭제 · 잔액</small></summary>
+            <dl><dt>여행자</dt><dd><q>점심 15,000원 기록해줘.</q> <q>아니, 15,500원이야.</q> <q>저장해.</q></dd><dt>기대 동작</dt><dd>항목과 금액을 원화로 읽고 확인한 한 건만 기록한다. 영수증 인식 금액은 원문과 함께 보여준다. 실제로 기록한 지출과 일정의 예상 비용을 구분한다.</dd><dt>판단</dt><dd>숫자가 틀리면 전체 요청을 다시 말하지 않아도 된다. 반복된 확인이나 같은 결제를 중복 기록하는 상황을 점검한다.</dd></dl>
+          </details>
+          <details class="case" data-phase="after">
+            <summary>공항 출발 계산 <small>도착 목표 · 이동 시간 · 여유 · 전날 여부</small></summary>
+            <dl><dt>여행자</dt><dd><q>공항에 오전 9시까지 가야 해. 이동 1시간, 여유 30분이면 언제 나가?</q></dd><dt>기대 동작</dt><dd>07:30을 답하고 사용한 시간 세 개를 함께 말한다. 자정을 넘으면 전날을 표시한다. 항공편 확인과 도착 예정 시각의 가정을 사용자가 구별할 수 있게 한다.</dd><dt>판단</dt><dd>세 개의 폼을 채우는 것보다 한 문장이 빠르다. 이동 시간 기본값을 최신 검색 결과처럼 읽으면 안 된다.</dd></dl>
+          </details>
+          <details class="case" data-phase="after">
+            <summary>여행 결산과 후기 <small>비공개 기록 · 평점 · 수정 · 공유 · 게시 취소</small></summary>
+            <dl><dt>여행자</dt><dd><q>이번 여행에서 얼마 썼어?</q> <q>경복궁 후기 남겨줘. 쉬어갈 곳이 많아서 좋았어. 별 4개.</q></dd><dt>기대 동작</dt><dd>내 지출과 일정 수를 요약한다. 후기는 장소·별점·본문을 제안하고 기기 기록으로 저장한다. 공유는 서버에 연결된 경우에 한해 게시 범위를 따로 확인한다.</dd><dt>판단</dt><dd>정리와 기억 남기기까지 이어진다. 개인 메모가 자동으로 외부에 보이는 흐름은 허용하지 않는다.</dd></dl>
+          </details>
+          <details class="case" data-phase="after">
+            <summary>여행자가 남긴 후기 찾기 <small>국가·연령 필터 · 표본 · 내 게시물 관리</small></summary>
+            <dl><dt>여행자</dt><dd><q>일본 여행자 후기를 보여줘.</q> <q>내 경복궁 후기 게시 취소해줘.</q></dd><dt>기대 동작</dt><dd>지역·연령 필터 결과를 보여주고 표본이 너무 적으면 전체를 표시했음을 설명한다. 게시 취소 시 정확한 항목을 확인한다.</dd><dt>판단</dt><dd>한 문장으로 후보를 좁힐 수 있다. 공유 후기는 연결된 로컬 서버가 있을 때만 이 흐름으로 확인할 수 있다.</dd></dl>
+          </details>
+        </div>
+      </section>
+
+      <section class="section" id="baseline">
+        <h2>개편 전 Chrome에서 겪은 일</h2>
+        <p class="lead">한국어 Chrome에서 HTML 파일을 직접 열고, 자동화로 여행자의 17개 발화를 입력했다. 음성 대신 인식이 끝난 문장을 넣어 의도 처리와 화면 전환을 관찰했다.</p>
+        <div class="findings">
+          <h3>대화만으로 끝난 작업</h3>
+          <ul>
+            <li>“실내에서 갈 만한 곳 찾아줘” → “첫 번째 곳 일정에 14:30 추가” → “저장해줘”로 국립중앙박물관이 추가됐다.</li>
+            <li>“점심 15,000원 기록해줘” → “응 저장해줘”로 지출이 저장됐다. “여행 결산 보여줘”는 그 금액과 일정 수를 표시했다.</li>
+            <li>비가 오고 공연을 유지해야 한다는 말을 이해해 주변 실내 대안 두 개와 18:00 고정 공연을 제시했다. 이후 후보 선택과 적용에서 화면 조작이 필요했다.</li>
+          </ul>
+        </div>
+        <div class="findings">
+          <h3>손이 다시 필요한 순간</h3>
+          <ul>
+            <li>“서울역에서 경복궁 가는 길”은 경복궁 정보로 끝났다. 사용자는 출발지와 목적지를 길찾기에 다시 넣어야 했다.</li>
+            <li>숙소와 여행 날짜를 함께 말하면 여행 준비 화면으로 이동하는 제안만 나왔다. 메뉴 원문과 주문법을 말해도 사진 도구를 먼저 열어야 했다.</li>
+            <li>이동 시간까지 준 공항 계산 요청은 다른 계산 화면으로 갔다. “글씨 크게 하고 고대비로 바꿔줘”를 일정 복구로 잘못 인식했다.</li>
+            <li>“아까 기록한 점심 지출 지워줘”는 삭제 후보를 찾았지만 버튼 다음에 별도 확인 창이 필요했다. 박물관 후기를 남기려는 말은 박물관 추천으로 처리됐다.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" id="verification">
+        <h2>개편 시안에서 확인한 결과</h2>
+        <p class="lead">완주는 화면을 몇 번 열었는지가 아니라 같은 입력창에 문장을 이어서 요청하고, 필요한 변경만 정확히 끝냈는지로 판단한다.</p>
+        <div class="findings" id="verified-results">
+          <h3>Chrome에서 확인한 흐름</h3>
+          <ul>
+            <li><strong>텍스트 여정.</strong> 날짜·호텔·편명을 한 번에 입력하고 출발지와 목적지를 이어서 전달했다. 무료 실내 후보를 골라 14:30 일정에 추가했다. 우천 대안을 확인한 뒤 되돌려도 18:00 고정 공연은 유지됐다. 공항 09:00 도착에 이동 60분과 여유 30분을 주자 07:30이 나왔다.</li>
+            <li><strong>기록과 화면 전환.</strong> 지출을 ₩15,000에서 ₩17,000으로 정정해 저장하고 예산 ₩163,000을 확인했다. 삭제 취소, 중복 저장 제안, 새로고침 후 만료된 삭제 제안을 각각 검증했다. 후기·숙소·편명이 새로고침 후에도 남았고, 주문 카드와 영수증 화면까지 문자로 열었다.</li>
+            <li><strong>음성 API 모의.</strong> 문장 확정 후 자동 전송, 제안 금액 낭독, 음성 정정과 확인, 잔액 응답, 다시 듣기, “그만 들어” 종료를 이어서 재현했다. 실제 마이크 음질과 iPhone Safari의 재수신 안정성은 미검증이다.</li>
+            <li><strong>응답 모의.</strong> 영수증 선택 뒤 인식 요청이 자동으로 시작되고 총액은 확인 후 저장됐다. 후기 게시·게시 취소는 각각 별도 확인을 거쳤다. 날씨 요청 실패는 수치 없이 표시됐다. 모델이 돌려준 등록되지 않은 행동은 실행되지 않았고, 허용된 지출 제안은 확인 후에만 저장됐다. OCR·후기·날씨·모델 응답은 테스트에서 모의했다.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" id="boundaries">
+        <h2>앱과 기기가 맡는 일</h2>
+        <div class="points">
+          <article><h3>로컬 명령과 LLM</h3><p>HTML을 직접 열면 정해진 의도 처리와 기기 내 기록을 시험할 수 있다. 자유로운 발화 해석·번역에는 로컬 서버와 호환 Ollama 모델이 필요하다. 모델은 앱이 지원하는 행동과 입력값을 제안하고 앱이 실행과 결과를 관리한다.</p></article>
+          <article><h3>마이크와 사진</h3><p>음성 모드는 사용자가 켜고 브라우저에서 마이크를 허용해야 한다. iOS 27 Safari에는 연속 재수신 문제 보고가 있다. 메뉴·영수증 사진 선택은 기기 대화상자를 거치며 인식은 Windows OCR 또는 이미지 모델에 의존한다. <a href="https://wicg.github.io/speech-api/">음성 API 명세</a> · <a href="https://bugs.webkit.org/show_bug.cgi?id=321436">WebKit 이슈</a></p></article>
+          <article><h3>연결 정보와 실제 행동</h3><p>정규 운영시간과 예보는 출처와 연결 상태가 중요하다. 환승·잔여석·구매·승차·주문에는 외부 지도, 운영사 또는 현장 절차가 필요하다. 기기 기록은 브라우저에 남고 공유 후기는 별도 게시로 로컬 서버에 저장한다.</p></article>
+        </div>
+        <div class="findings">
+          <h3>해커톤에서 보여줄 화면</h3>
+          <p>트랙 1에서는 비·공연·지출처럼 의도와 실제 변경을 연달아 보여준다. 트랙 2에서는 동일한 대화 구조를 테마코스 작업에 적용하고, 선택한 후보 옆에 재단 공식 MCP의 조회 근거를 연결하는 흐름을 별도로 검증한다. <a href="index.html#track2">트랙 2 리서치</a></p>
+        </div>
+      </section>
+      <footer>
+        <a href="majung/index.html#home">마중 앱 열기</a>
+        <a href="majung-design-research.html">GUI 디자인 리서치</a>
+        <a href="concierge-journey.html">전체 여행 여정 리서치</a>
+      </footer>
+    </div>
+  </main>
+  <script>
+    const filters = document.getElementById("filters");
+    const cases = [...document.querySelectorAll(".case")];
+    filters.hidden = false;
+    filters.addEventListener("click", (event) => {
+      const selected = event.target.closest("button[data-filter]");
+      if (!selected) return;
+      const phase = selected.dataset.filter;
+      for (const button of filters.querySelectorAll("button")) {
+        button.setAttribute("aria-pressed", String(button === selected));
+      }
+      for (const entry of cases) {
+        entry.hidden = phase !== "all" && phase !== entry.dataset.phase;
+      }
+    });
+  </script>
+</body>
+</html>

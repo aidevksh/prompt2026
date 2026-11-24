@@ -1,0 +1,404 @@
+.modal:is(
+  [data-kind="command"],
+  [data-kind="attachments"],
+  [data-kind="tools"]
+) {
+  --command-accent: #195642;
+  --command-wash: #e7eee5;
+  --command-paper: #fbf8f1;
+  background: var(--command-paper);
+  border-color: var(--line);
+  border-radius: 25px;
+  color: var(--ink);
+  padding: 18px;
+  box-shadow: 0 18px 60px #192b2540;
+}
+
+.modal:is(
+    [data-kind="command"],
+    [data-kind="attachments"],
+    [data-kind="tools"]
+  )::backdrop {
+  background: #1e312a65;
+  backdrop-filter: blur(3px);
+}
+
+.modal:is([data-kind="command"], [data-kind="attachments"], [data-kind="tools"])
+  > .heading {
+  margin-block-end: 12px;
+}
+
+.modal:is([data-kind="command"], [data-kind="attachments"], [data-kind="tools"])
+  > .heading
+  h2 {
+  font-size: 1.18rem;
+  letter-spacing: -0.025em;
+}
+
+.modal:is([data-kind="command"], [data-kind="attachments"], [data-kind="tools"])
+  .dialog-close {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  flex: none;
+}
+
+.modal[data-kind="command"] {
+  width: min(38rem, calc(100% - 32px));
+  max-height: 85dvh;
+  margin: min(12dvh, 110px) auto 0;
+  overflow: auto;
+}
+
+.ma-command-form,
+.ma-command-field {
+  margin: 0;
+}
+
+.ma-command-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  min-height: 52px;
+  background: white;
+  color: var(--command-accent);
+}
+
+.ma-command-field:focus-within,
+.ma-attach-option:focus-within,
+.modal:is([data-kind="command"], [data-kind="attachments"], [data-kind="tools"])
+  button:focus-visible {
+  outline: 2px solid var(--command-accent);
+  outline-offset: 2px;
+}
+
+.ma-command-field > svg {
+  flex: none;
+}
+
+.ma-command-field input {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 11px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  outline: none;
+  font-size: 1rem;
+}
+
+.ma-command-field input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.ma-command-results {
+  max-height: min(41dvh, 360px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-block-start: 10px;
+  padding: 2px;
+}
+
+.ma-command-group + .ma-command-group {
+  margin-block-start: 8px;
+  padding-block-start: 7px;
+  border-block-start: 1px solid var(--line);
+}
+
+.ma-command-group > p {
+  margin: 5px 8px;
+  color: var(--muted);
+  font-size: 0.79rem;
+  font-weight: 680;
+}
+
+.ma-command-option,
+.ma-attach-option,
+.ma-featured-tool {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-inline-size: 0;
+  min-block-size: 47px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  text-align: start;
+}
+
+.ma-command-option {
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.ma-command-option:hover,
+.ma-command-option[aria-selected="true"] {
+  background: var(--command-wash);
+}
+
+.ma-command-option[aria-selected="true"] {
+  border-color: #b4cab9;
+}
+
+.ma-command-icon {
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  block-size: 34px;
+  border-radius: 9px;
+  background: #e9e4da;
+  color: var(--command-accent);
+}
+
+.ma-command-option[aria-selected="true"] .ma-command-icon {
+  background: #d7e6d9;
+}
+
+.ma-command-icon svg,
+.ma-command-arrow svg,
+.ma-control-link svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.ma-command-option-copy {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+  line-height: 1.32;
+  overflow-wrap: anywhere;
+}
+
+.ma-command-option-copy b {
+  font-weight: 660;
+}
+
+.ma-command-option-copy small {
+  color: var(--muted);
+  font-size: 0.79rem;
+}
+
+.ma-command-arrow {
+  display: grid;
+  color: var(--command-accent);
+  opacity: 0;
+}
+
+.ma-command-option:hover .ma-command-arrow,
+.ma-command-option[aria-selected="true"] .ma-command-arrow {
+  opacity: 1;
+}
+
+[dir="rtl"] :is(.ma-command-arrow, .ma-featured-tool > svg) {
+  transform: scaleX(-1);
+}
+
+.ma-command-empty {
+  color: var(--muted);
+  padding: 0 8px;
+}
+
+.ma-command-hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-block-start: 1px solid var(--line);
+  margin-block-start: 10px;
+  padding: 11px 3px 0;
+  color: var(--muted);
+  font-size: 0.77rem;
+}
+
+.ma-command-hint kbd {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 20px;
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--ink);
+}
+
+.modal[data-kind="attachments"] {
+  width: min(30rem, calc(100% - 32px));
+}
+
+.ma-attach-options {
+  display: grid;
+  gap: 7px;
+}
+
+.ma-attach-option {
+  position: relative;
+  min-block-size: 66px;
+  margin: 0;
+  padding: 11px;
+  background: var(--command-wash);
+  color: var(--ink);
+}
+
+.ma-attach-option .ma-command-icon {
+  background: #d8e6da;
+}
+
+.ma-attach-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ma-attach-option:has(input:disabled) {
+  opacity: 0.66;
+}
+
+.ma-attach-option input:disabled {
+  cursor: wait;
+}
+
+.ma-attach-option > svg,
+.ma-featured-tool > svg {
+  color: var(--command-accent);
+  flex: none;
+}
+
+.modal[data-kind="tools"] {
+  width: min(46rem, calc(100% - 32px));
+}
+
+.ma-featured-tool {
+  width: 100%;
+  min-block-size: 72px;
+  padding: 12px;
+  background: var(--command-accent);
+  color: white;
+  font-size: 1rem;
+}
+
+.ma-featured-tool .ma-command-icon {
+  background: #ffffff26;
+  color: white;
+}
+
+.ma-featured-tool :is(small, svg) {
+  color: white;
+}
+
+.ma-control-groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-block-start: 10px;
+}
+
+.ma-control-groups section {
+  padding: 6px;
+  background: #f0ece2;
+  border: 1px solid #e6e0d4;
+  border-radius: 13px;
+}
+
+.ma-control-groups h3 {
+  margin: 6px 6px 3px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 680;
+  overflow-wrap: anywhere;
+}
+
+.ma-control-link {
+  justify-content: flex-start;
+  width: 100%;
+  min-block-size: 44px;
+  padding: 6px;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 0.86rem;
+  line-height: 1.26;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.ma-control-link svg {
+  color: var(--command-accent);
+}
+
+.ma-control-link:hover {
+  background: var(--command-wash);
+}
+
+.ma-tool-settings {
+  margin-block-start: 8px;
+  padding-inline: 8px;
+  background: transparent;
+  color: var(--command-accent);
+  font-size: 0.86rem;
+  text-align: start;
+}
+
+.ma-tool-settings svg {
+  width: 18px;
+}
+
+.contrast
+  .modal:is(
+    [data-kind="command"],
+    [data-kind="attachments"],
+    [data-kind="tools"]
+  ) {
+  --command-wash: white;
+  --command-paper: white;
+}
+
+.contrast .ma-command-option[aria-selected="true"],
+.contrast .ma-control-groups section,
+.contrast .ma-attach-option {
+  border: 1px solid var(--ink);
+}
+
+@media (max-width: 640px) {
+  .modal[data-kind="command"] {
+    margin-block-start: max(12px, env(safe-area-inset-top));
+  }
+
+  .modal:is([data-kind="attachments"], [data-kind="tools"]) {
+    width: min(100%, 38rem);
+    max-width: 100%;
+    max-height: 80dvh;
+    margin: auto auto 0;
+    border-radius: 24px 24px 0 0;
+    padding-block-end: max(18px, env(safe-area-inset-bottom));
+  }
+
+  .ma-control-groups {
+    grid-template-columns: 1fr;
+  }
+
+  .ma-control-groups section {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ma-control-groups h3 {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (pointer: coarse) {
+  .ma-command-hint {
+    display: none;
+  }
+}
