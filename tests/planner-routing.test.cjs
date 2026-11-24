@@ -120,6 +120,20 @@ test("이미 끝난 예약 뒤에는 그 장소에서 다음 방문까지 이동
   assert.ok(result.stops[0]?.time >= "15:05" && result.stops[0].end <= "17:00");
 });
 
+test("공항을 고르기 전에도 날짜와 시각이 정해진 귀국편은 비워 둬요", () => {
+  const day = "2026-11-25", flightDay = "2026-11-26";
+  const flight = { clock: "02:00", place: "hotel" };
+  const trip = { departure: "2026-11-29", datedJourneyChoices: { [flightDay]: { seoul: { departure: flight } } } };
+  const options = { trip, dates: [day], now: { date: day, time: "12:00" }, interests: ["view"] };
+  assert.match(preview("seoul", "12:00", options).reason || "", /02:00.*22:00/);
+  assert.equal(preview("seoul", "12:00", { ...options, dates: [flightDay] }).stops.length, 0);
+  flight.clock = "00:10";
+  assert.equal(preview("seoul", "12:00", options, "deok").stops.length, 0);
+  delete flight.clock;
+  assert.ok(preview("seoul", "12:00", options, "deok").stops.length);
+  assert.ok(preview("seoul", "12:00", { ...options, dates: [flightDay] }).stops.length);
+});
+
 test("제주 도착 기록이 있으면 이미 끝난 부산 방문을 남기고 제주 남은 시간만 짜요", () => {
   const busan = { date, place: "busanMuseum", time: "09:40", end: "10:40" };
   const local = { date, place: "jejuMok", time: "14:00", end: "14:50" };

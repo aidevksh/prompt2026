@@ -145,8 +145,9 @@ function plannerFlight(trip, city, date, leg) {
   if (!tripDate && !saved) return null;
   const airport = plannerAirportCity(saved?.airport || (tripDate ? trip[leg + "Airport"] : ""));
   const clock = plannerMinutes(saved?.clock) ?? (tripDate ? plannerMinutes(trip[leg + "Time"]) : null);
-  // On other dates the airport card can also contain just a hotel or transport preference.
-  if (!tripDate && (!airport || clock === null)) return null;
+  // A dated departure time reserves flight time even before the airport is chosen.
+  // An arrival needs its airport to establish where the traveler landed.
+  if (!tripDate && (clock === null || (leg === "arrival" && !airport))) return null;
   return { airport, clock, viaHotel: saved?.place === "hotel" };
 }
 
