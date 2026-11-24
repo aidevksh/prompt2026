@@ -11,7 +11,7 @@ function loadApp() {
   const nodes = {};
   const storage = { getItem: (key) => saved.get(key), setItem: (key, value) => saved.set(key, value) };
   const context = vm.createContext({
-    assert, nodes, structuredClone, URL, URLSearchParams, AbortController, crypto: webcrypto,
+    assert, nodes, structuredClone, URL, URLSearchParams, AbortController, AbortSignal, crypto: webcrypto,
     setTimeout, clearTimeout, fetch() {}, FormData: class { constructor(form) { return new Map(Object.entries(form.values)); } },
     location: { hash: "", protocol: "http:" },
     localStorage: storage, sessionStorage: storage,
@@ -174,4 +174,85 @@ test("photo encoding retains the requested resolution and retries when upload si
   assert.equal(canvas.height, 2048);
   assert.equal(canvas.width, 683);
   assert.deepEqual(qualities, [0.9, 0.75]);
+});
+
+test("photo tools link to all three scanners and mark the active screen", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    for (const [page, action, label] of [["menu", "scan/menu", "Menu"],
+      ["receipt", "scan/receipt", "Receipt"], ["docent", "go/docent", "Exhibit guide"]]) {
+      const html = imageNavigation(page, "en");
+      assert.match(html, /aria-label="Photo tools"/);
+      assert.equal(html.match(/aria-current="page"/g).length, 1);
+      assert.ok(html.includes('data-action="' + action + '" aria-current="page"'));
+      assert.ok(html.includes(label));
+    }
+  `);
+});
+
+test("malformed photo results can be retried without accepting a menu, receipt or exhibit guide", async () => {
+  const { run } = loadApp();
+  await run(String.raw`
+    (async () => {
+      photoJpeg = async () => "test-image";
+      menuScan.photo = "blob:menu";
+      fetch = async () => ({ ok: true, json: async () => ({ items: [null] }) });
+      await readMenuPhoto();
+      assert.equal(menuScan.result, null);
+      assert.equal(menuScan.error, "model");
+      receiptAvailable = true;
+      receiptScan.photo = "blob:receipt";
+      fetch = async () => ({ ok: true, json: async () => ({
+        status: "readable", items: [{ name: "Test" }], adjustments: [null],
+      }) });
+      await readReceiptPhoto();
+      assert.equal(receiptScan.error, "model");
+      assert.equal(getReceiptDraft(), undefined);
+      docentProvider = "ollama";
+      docentScan.photo = "blob:docent";
+      fetch = async () => ({ ok: true, json: async () => ({ status: "readable", explanation: {} }) });
+      await readDocentPhoto();
+      assert.equal(docentScan.error, "model");
+      assert.equal(docentScan.source, null);
+    })()
+  `);
+});
+
+test("malformed transit results use the unavailable state", async () => {
+  const { run } = loadApp();
+  await run(String.raw`
+    (async () => {
+      for (const routes of [[], [{ minutes: 22 }], [{ minutes: 22, rides: [null] }]]) {
+        fetch = async () => ({ ok: true, json: async () => ({ status: "ok", routes }) });
+        await submitTransit({ from: "서울역", to: "경복궁", date: "", time: "", buffer: "15" });
+        assert.equal(transitLookup.result.status, "unavailable");
+        assert.equal(transitLookup.request, null);
+      }
+    })()
+  `);
+});
+
+test("weather rejects a mismatched forecast and keeps the last good sample during a failed refresh", async () => {
+  const { run } = loadApp();
+  await run(String.raw`
+    (async () => {
+      const target = chatWeatherTarget();
+      const key = weatherKey(target);
+      let sample = { status: "ok", source: "ecmwf", at: "2026-12-10T08:00", temperature: 8 };
+      fetch = async () => ({ ok: true, json: async () => sample });
+      assert.equal((await refreshWeather(target, true)).status, "unavailable");
+      sample = { ...sample, at: target.at };
+      assert.equal((await refreshWeather(target, true)).temperature, 8);
+      const original = weatherSamples.get(key);
+      original.saved -= 301000;
+      sample = { status: "unavailable" };
+      const pending = refreshWeather(target, true);
+      assert.equal(cachedWeather(target).temperature, 8);
+      assert.equal(cachedWeather(target).stale, true);
+      assert.equal((await pending).stale, true);
+      assert.equal(weatherSamples.get(key).received, original.received);
+      weatherSamples.get(key).received -= 3601000;
+      assert.equal((await refreshWeather(target, true)).status, "unavailable");
+    })()
+  `);
 });

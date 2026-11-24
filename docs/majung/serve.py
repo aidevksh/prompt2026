@@ -203,7 +203,8 @@ RECEIPT_SCHEMA = {
 RECEIPT_INSTRUCTIONS = (
     "Read the Korean-won receipt in the image. Transcribe the merchant and item names as printed. "
     "Return the printed transaction date as YYYY-MM-DD. Use an empty string for an unclear date or name. "
-    "Keep up to 25 item rows in order. quantity is the printed count, unitPrice is the per-item price, "
+    "Keep up to 25 purchased item rows in order. Put the final payment line only in total. "
+    "quantity is the printed count, unitPrice is the per-item price, "
     "and amount is the printed total for that row. Use null for missing values. Do not calculate or guess a missing value. "
     "total is the final amount paid or due, not a subtotal, tendered cash, or change. Return separate discounts as negative "
     "adjustments and separately added fees as positive adjustments. Do not include subtotal, change, taxes included in prices, "
@@ -472,12 +473,16 @@ def analyze_receipt(image):
         purchased_on = date.fromisoformat(result["date"]).isoformat()
     except (ValueError, TypeError):
         purchased_on = ""
+    total = receipt_number(result["total"])
     items = [{"name": row["name"].strip()[:120], "quantity": receipt_number(row["quantity"], 1, 999),
               "unitPrice": receipt_number(row["unitPrice"]), "amount": receipt_number(row["amount"])}
              for row in result["items"][:25]]
+    if total is not None:
+        items = [row for row in items if not (row["amount"] == total and re.fullmatch(
+            r"\s*(?:결제\s*(?:합계|금액)|총\s*(?:합계|결제\s*금액|금액)|합계|총액|(?:grand\s+)?total)\s*[:：]?\s*",
+            row["name"], flags=re.IGNORECASE))]
     adjustments = [{"name": row["name"].strip()[:100], "amount": receipt_number(row["amount"], -99_999_999)}
                    for row in result["adjustments"][:15]]
-    total = receipt_number(result["total"])
     readable = bool(merchant or purchased_on or total is not None or
                     any(row["name"] and row["amount"] is not None for row in items))
     return {"status": "readable" if readable else "unreadable",
@@ -559,9 +564,14 @@ class App(SimpleHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", 0))
             if length < 1 or length > (6_000_000 if self.path in {"/api/vision", "/api/menu", "/api/docent", "/api/receipt"} else 180_000):
                 return self.reply(413, {})
-            data = json.loads(self.rfile.read(length))
+            try:
+                data = json.loads(self.rfile.read(length))
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                return self.reply(400, {"error": "invalid_json"})
+            if not isinstance(data, dict):
+                return self.reply(400, {"error": "invalid_request"})
             if self.path == "/api/transit":
-                lang = data.get("lang") if isinstance(data, dict) else None
+                lang = data.get("lang")
                 if not isinstance(lang, str) or lang not in VISION_LANGUAGES:
                     return self.reply(400, {"error": "invalid_route_request"})
                 try:
@@ -573,8 +583,6 @@ class App(SimpleHTTPRequestHandler):
                 is_docent = self.path == "/api/docent"
                 input_error = {"error": {"/api/menu": "invalid_menu_input", "/api/docent": "invalid_exhibit_photo",
                                          "/api/receipt": "invalid_receipt_photo"}[self.path]}
-                if not isinstance(data, dict):
-                    return self.reply(400, input_error)
                 image, language = data.get("image"), data.get("lang")
                 if (is_menu or is_docent) and (not isinstance(language, str) or language not in VISION_LANGUAGES):
                     return self.reply(400, input_error)

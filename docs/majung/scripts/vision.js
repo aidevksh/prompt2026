@@ -119,6 +119,11 @@ async function readReceiptPhoto() {
     });
     if (!response.ok) throw new Error("Receipt analysis unavailable");
     const result = await response.json();
+    if (result?.status !== "unreadable" && (result?.status !== "readable" ||
+        !Array.isArray(result.items) || !Array.isArray(result.adjustments) ||
+        ![...result.items, ...result.adjustments].every((item) => typeof item?.name === "string"))) {
+      throw new Error("Invalid receipt result");
+    }
     if (receiptScan.pending === request) {
       if (result.status === "unreadable") {
         receiptScan.error = "unreadable";
@@ -264,6 +269,11 @@ async function readDocentPhoto() {
       throw new Error("Exhibit guide unavailable");
     }
     const result = await response.json();
+    if (!["unreadable", "translation_unavailable", "readable", "partial"].includes(result?.status) ||
+        (["readable", "partial"].includes(result.status) &&
+          (typeof result.sourceText !== "string" || typeof result.explanation !== "string"))) {
+      throw new Error("Invalid exhibit guide result");
+    }
     if (docentScan.pending === request) {
       if (typeof result.sourceText === "string" && result.sourceText) {
         docentScan.source = { sourceText: result.sourceText, sourceLanguage: result.sourceLanguage,

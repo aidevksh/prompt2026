@@ -136,6 +136,11 @@ async function readMenuPhoto() {
       throw new Error("Menu analysis unavailable");
     }
     const result = await response.json();
+    if (!Array.isArray(result?.items) || !result.items.every((item) =>
+      typeof item?.original === "string" && typeof item.korean === "string" &&
+      typeof item.translated === "string" && (item.price === null || Number.isInteger(item.price)))) {
+      throw new Error("Invalid menu result");
+    }
     if (menuScan.pending !== request) return;
     menuScan.result = { ...result, language };
   } catch {

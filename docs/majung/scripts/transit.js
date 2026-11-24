@@ -103,6 +103,8 @@ function transitResults() {
       <small>${esc(t("도보", "Walk") + " " + (row.walkMinutes === null ? "–" : travelMinutes(row.walkMinutes)) +
         " · " + t("환승", "Transfers") + " " + row.transfers)}</small>
     </button>`).join("")}</div>${transitRouteDetail(route)}
+    <p class="ma-travel-source">${esc(t("경로 조회", "Route checked"))} ·
+      ${esc(travelTimeLabel(new Date(transitLookup.checkedAt).toISOString()))}</p>
     ${result.partial ? note(t("일부 경로 조건을 조회하지 못했어요.", "Some route preferences could not be checked.")) : ""}`;
 }
 
@@ -177,6 +179,12 @@ async function submitTransit(values) {
     });
     if (!response.ok) throw new Error("route lookup failed");
     const result = await response.json();
+    if (!["ok", "outside_window", "unconfigured", "no_route", "unavailable"].includes(result?.status) ||
+        (result.status === "ok" && (!Array.isArray(result.routes) || !result.routes.length ||
+          !result.routes.every((route) => Number.isFinite(route?.minutes) && Array.isArray(route.rides) &&
+            route.rides.every((ride) => ride && typeof ride === "object"))))) {
+      throw new Error("invalid route result");
+    }
     if (request === transitLookup.request) {
       transitLookup.result = result;
       transitLookup.checkedAt = Date.now();

@@ -440,6 +440,23 @@ function workspaceNav(destination) {
     "</nav>"
   );
 }
+function featureNavigation() {
+  const group = ["images", "scan", "docent"].includes(ui.page) || ui.menuOrder ||
+    (ui.page === "expense" && !ui.edit && ui.receipt?.receipt) ? "images"
+    : ui.page === "weather" ? "weather" : ["transit", "access"].includes(ui.page) ? "transit" : "";
+  if (!group && ui.page !== "home") return "";
+  const entries = [
+    ["images", "go/images", t("이미지", "Images"), "camera"],
+    ["transit", "travel-transit", t("교통", "Transit"), "train"],
+    ["weather", "travel-weather", t("날씨", "Weather"), "cloud"],
+  ];
+  return `<nav class="ma-feature-nav" aria-label="${esc(t("여행 도구 바로가기", "Travel feature shortcuts"))}">
+    ${entries.map(([id, action, label, glyph]) =>
+      `<button type="button" data-action="${action}"${id === group ? ' aria-current="page"' : ""}>
+        ${icon(glyph)}<span>${esc(label)}</span></button>`).join("")}
+  </nav>`;
+}
+
 function drawWorkspace(focus, activeCommand) {
   const chat = ui.page === "home",
     hasThread = chat && turns().length;
@@ -461,7 +478,9 @@ function drawWorkspace(focus, activeCommand) {
   const sideY = shell.querySelector(".ma-inspector")?.scrollTop || 0;
   const inputFocus = document.activeElement?.name === "request",
     caret = inputFocus ? document.activeElement.selectionStart : 0;
-  const title = chat ? label : pair(pages[ui.page]);
+  let title = chat ? label : pair(pages[ui.page]);
+  if (ui.page === "scan") title = ui.scan === "menu"
+    ? t("메뉴판", "Menu", menuLanguage()) : t("영수증", "Receipt");
   const brand =
     '<button type="button" class="ma-brand" data-action="go/home" aria-label="' +
     esc("마중 Majung · " + label) +
@@ -471,7 +490,7 @@ function drawWorkspace(focus, activeCommand) {
     "</button>";
   document.title = title + " · 마중 Majung";
   const content = chat
-    ? screens.home()
+    ? featureNavigation() + screens.home()
     : '<div class="task-body' +
       (tripPage ? " ma-trip-page" : "") +
       '"><div class="ma-task-title">' +
@@ -485,7 +504,7 @@ function drawWorkspace(focus, activeCommand) {
           )) +
       "<h1>" +
       esc(title) +
-      "</h1></div>" +
+      "</h1></div>" + featureNavigation() +
       (tripPage
         ? '<div class="ma-trip-grid">' + inspectorContent() + "</div>"
         : screens[ui.page]()) +

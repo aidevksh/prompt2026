@@ -48,8 +48,15 @@ const weatherKey = (target) => target && target.point.map((part) => part.toFixed
   "/" + target.at.slice(0, 13);
 
 function cachedWeather(target) {
-  const sample = weatherSamples.get(weatherKey(target));
-  return sample && Date.now() - sample.saved < 300000 ? sample.value : null;
+  const key = weatherKey(target);
+  const sample = weatherSamples.get(key);
+  if (!sample) return null;
+  const now = Date.now();
+  if (now - sample.saved < 300000) return sample.value;
+  if (weatherRequests.has(key) && sample.value.status === "ok" && now - sample.received < 3600000) {
+    return { ...sample.value, stale: true };
+  }
+  return null;
 }
 
 function weatherSummary(sample) {
@@ -67,7 +74,7 @@ function weatherSummary(sample) {
 function forecastBody(target = chatWeatherTarget(), saved = null) {
   if (!target) return note(t("경로를 먼저 조회하면 출발지와 도착 시간대 예보를 볼 수 있어요.", "Look up a route to check the forecast for your travel times."));
   const sample = saved || cachedWeather(target);
-  if (!saved && weatherRequests.has(weatherKey(target)))
+  if (!sample && weatherRequests.has(weatherKey(target)))
     return `<p role="status">${esc(t("예보를 불러오고 있어요.", "Loading the forecast…"))}</p>`;
   if (!sample) return "";
   if (sample.status === "outside_window")
@@ -111,7 +118,11 @@ async function requestForecast(target) {
   const response = await fetch("/api/weather?" + params, { signal: AbortSignal.timeout(22000) });
   if (!response.ok) throw new Error("weather unavailable");
   const data = await response.json();
-  if (!["ok", "outside_window", "unavailable"].includes(data.status)) throw new Error("invalid forecast");
+  if (!["ok", "outside_window", "unavailable"].includes(data?.status) ||
+      (data.status === "ok" && (!Number.isFinite(data.temperature) ||
+        !["kma", "ecmwf"].includes(data.source) || data.at !== target.at.slice(0, 13) + ":00"))) {
+    throw new Error("invalid forecast");
+  }
   return data;
 }
 
@@ -121,8 +132,12 @@ function refreshWeather(target = chatWeatherTarget(), force = false) {
   if (weatherRequests.has(key)) return weatherRequests.get(key);
   const pending = requestForecast(target).catch(() => ({ status: "unavailable" })).then((value) => {
     weatherRequests.delete(key);
+    const old = weatherSamples.get(key);
+    const now = Date.now();
+    const keepPrevious = value.status === "unavailable" && old?.value.status === "ok" && now - old.received < 3600000;
+    if (keepPrevious) value = { ...old.value, stale: true };
     weatherSamples.delete(key);
-    weatherSamples.set(key, { value, saved: Date.now() });
+    weatherSamples.set(key, { value, saved: now, received: keepPrevious ? old.received : now });
     if (weatherSamples.size > 48) weatherSamples.delete(weatherSamples.keys().next().value);
     if (["weather", "home"].includes(ui.page)) render();
     return value;
@@ -139,12 +154,13 @@ function weatherPage() {
   const periods = Object.entries(weatherPeriods).map(([period, label]) => {
     const option = weatherTarget(period, stop);
     return `<button type="button" data-action="weatherperiod/${period}" aria-pressed="${period === (ui.weatherPeriod || "now")}">
-      <strong>${esc(pair(label))}</strong>${option ? `<small>${esc(option.at.slice(11, 16))}</small>` : ""}</button>`;
+      <strong>${esc(pair(label))}</strong><small>${esc(option ? option.at.slice(11, 16) : t("경로 필요", "Route needed"))}</small></button>`;
   }).join("");
   return panel(t("이동 중 날씨", "Weather for the trip"), `
     ${stop ? `<p>${esc(nameOf(stop))} · ${esc(dateLabel(stop.date))} ${esc(stop.time)}</p>` : ""}
     <div class="ma-travel-choices ma-travel-periods" role="group" aria-label="${esc(t("예보 시점", "Forecast time"))}">${periods}</div>
     ${forecastBody(target)}
+    ${pending && cachedWeather(target) ? `<p role="status">${esc(t("최신 예보를 확인하고 있어요.", "Checking for a newer forecast…"))}</p>` : ""}
     <div class="actions ma-travel-links">
       ${target && !pending ? button("refreshweather", t("예보 다시 조회", "Refresh forecast"), "chip", "cloud") : ""}
       ${!target ? button("travel-transit", t("교통 경로 조회", "Find a route"), "primary", "route") : ""}

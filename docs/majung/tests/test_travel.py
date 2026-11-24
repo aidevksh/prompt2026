@@ -1,18 +1,46 @@
 import unittest
 from collections import OrderedDict
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 from sys import path
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.error import URLError
 
 path.insert(0, str(Path(__file__).resolve().parents[1]))
 from server import travel
+from serve import App, analyze_receipt
 
 
 SEOUL = (37.5665, 126.978)
 NOW = datetime(2026, 12, 10, 9, 30, tzinfo=travel.KST)
 SAMPLE = {"temperature": 7, "condition": "rain", "rainChance": 60, "rainMm": 1}
+
+
+class RequestValidationTests(unittest.TestCase):
+    def test_malformed_post_bodies_get_a_client_error(self):
+        for endpoint in ("menu", "docent", "receipt", "transit"):
+            for payload, error in ((b"{", "invalid_json"), (b"\xff", "invalid_json"),
+                                   (b"[]", "invalid_request")):
+                with self.subTest(endpoint=endpoint, payload=payload):
+                    request = SimpleNamespace(
+                        path=f"/api/{endpoint}", local_host=lambda: True, rfile=BytesIO(payload),
+                        headers={"Host": "localhost", "Origin": "http://localhost",
+                                 "Content-Length": str(len(payload))},
+                        reply=lambda status, body: (status, body),
+                    )
+                    self.assertEqual(App.do_POST(request), (400, {"error": error}))
+
+    def test_receipt_does_not_count_the_final_total_as_a_purchased_item(self):
+        model_result = {"merchant": "마중 식당", "date": "2026-11-25", "total": 20000,
+                        "items": [{"name": "비빔밥", "amount": 20000, "quantity": 1, "unitPrice": 20000},
+                                  {"name": "결제 합계", "amount": 20000, "quantity": None, "unitPrice": None}],
+                        "adjustments": [], "needsReview": False}
+        with patch("serve.windows_ocr", return_value={"original": ""}), patch("serve.completion", return_value=model_result):
+            result = analyze_receipt("synthetic-image")
+        self.assertEqual(result["total"], 20000)
+        self.assertEqual([row["name"] for row in result["items"]], ["비빔밥"])
 
 
 def google_route():

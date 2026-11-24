@@ -335,21 +335,21 @@ function imageTools() {
   return `<ul class="ma-image-tools">${cards}</ul>`;
 }
 
+function imageNavigation(current, language = state.lang) {
+  const entries = [
+    ["menu", "scan/menu", t("메뉴판", "Menu", language)],
+    ["receipt", "scan/receipt", t("영수증", "Receipt", language)],
+    ["docent", "go/docent", t("도슨트", "Exhibit guide", language)],
+  ];
+  return `<nav class="ma-feature-nav ma-feature-subnav" aria-label="${esc(t("사진 도구", "Photo tools", language))}">
+    ${entries.map(([id, action, label]) =>
+      `<button type="button" data-action="${action}"${id === current ? ' aria-current="page"' : ""}>${esc(label)}</button>`).join("")}
+  </nav>`;
+}
+
 function scan() {
   const menu = ui.scan === "menu";
-  const language = menu ? menuScan.language || state.lang : state.lang;
-  const tabs =
-    '<div class="choices">' +
-    button("scan/menu", t("메뉴판", "Menu", language), menu ? "active" : "", "cup") +
-    button(
-      "scan/receipt",
-      t("영수증", "Receipt", language),
-      !menu ? "active" : "",
-      "wallet",
-    ) +
-    "</div>";
-  if (menu) return tabs + menuScanner();
-  return tabs + receiptScanner();
+  return imageNavigation(ui.scan, menu ? menuLanguage() : state.lang) + (menu ? menuScanner() : receiptScanner());
 }
 function phrases() {
   return panel(
@@ -766,7 +766,7 @@ const screens = {
   wallet,
   expense,
   images: imageTools,
-  docent: () => docentScreen(),
+  docent: () => imageNavigation("docent", docentLanguage()) + docentScreen(),
   scan,
   phrases,
   showcard,
