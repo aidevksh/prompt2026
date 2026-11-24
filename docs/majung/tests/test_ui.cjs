@@ -37,6 +37,11 @@ function loadApp() {
   return { run, context, events };
 }
 
+function clickSample(events, selector, dataset) {
+  const target = { closest: (query) => query === selector ? { dataset } : null };
+  for (const listener of events.click) listener({ target });
+}
+
 test("menu-verified price and quantity carry into the current order", () => {
   const { run } = loadApp();
   run(String.raw`
@@ -335,9 +340,7 @@ test("image rehearsal finds an extra charge without writing to the real order or
     fetch = () => { throw new Error("sample started a live request"); };
   `);
   for (const action of ["start", "bibimbap", "qty-2", "compare"]) {
-    for (const listener of events.click) listener({ target: { closest: (selector) =>
-      selector === "[data-image-demo]" ? { dataset: { imageDemo: action } } : null,
-    } });
+    clickSample(events, "[data-image-demo]", { imageDemo: action });
   }
   run(String.raw`
     assert.equal(imageDemoReceipt().cost, 33000);
@@ -350,38 +353,80 @@ test("image rehearsal finds an extra charge without writing to the real order or
   `);
 });
 
-test("the guided trip restores the bill, route, weather and final decision without using live data", () => {
+test("the demo chooser offers separate image and mobility starting points", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    let requests = 0;
+    fetch = () => { requests++; throw new Error("the demo chooser started a live request"); };
+    route("demo");
+    readRoute();
+    assert.equal(ui.page, "demo");
+    assert.equal(ui.imageSample, false);
+    assert.equal(ui.sampleJourney, null);
+    const chooser = sampleDemoChooser();
+    assert.match(chooser, /href="#images\?sample=1"/);
+    assert.match(chooser, /href="#transit\?journey=1"/);
+    assert.doesNotMatch(chooser, /[?&](?:dish|qty)=/);
+    assert.equal(requests, 0);
+  `);
+});
+
+test("the focused image example ends at the receipt and leaves mobility and wallet state alone", () => {
   const { run, events, context } = loadApp();
   context.nodes.shell.querySelector = () => null;
   run(String.raw`
     let requests = 0;
-    fetch = () => { requests++; throw new Error("guided trip started a live request"); };
+    fetch = () => { requests++; throw new Error("the image example started a live request"); };
     state.orderItems = [{ id: "real-order", name: "기존 주문", quantity: 1, unitPrice: 5000 }];
     const initialState = JSON.stringify(state);
-    route("images", { journey: 1 });
+    route("images", { sample: 1 });
     readRoute();
-    assert.match(sampleJourneyHeader(), /aria-current="step"/);
+    assert.equal(ui.imageSample, true);
+    assert.equal(ui.sampleJourney, null);
+    assert.equal(ui.travelSample, false);
     assert.doesNotMatch(imageTools(), /data-action="scan\/menu"/);
   `);
-  for (const [attribute, action] of [
-    ["image-demo", "start"], ["image-demo", "bibimbap"], ["image-demo", "qty-2"], ["image-demo", "compare"],
-  ]) {
-    for (const listener of events.click) listener({ target: { closest: (selector) =>
-      selector === `[data-${attribute}]` ? { dataset: { imageDemo: action } } : null,
-    } });
+  for (const action of ["start", "bibimbap", "qty-2", "compare"]) {
+    clickSample(events, "[data-image-demo]", { imageDemo: action });
   }
   run(String.raw`
-    assert.equal(location.hash, "#images?journey=1&dish=bibimbap&qty=2");
-    const imageCheckpoint = location.hash;
-    assert.match(imageTools(), /박물관 가는 길 고르기/);
-    location.hash = sampleJourneyHref("transit");
+    assert.equal(imageDemo.step, "compare");
+    assert.match(imageTools(), /더 청구된 금액 <bdi>₩11,000/);
+    assert.doesNotMatch(imageTools(), /#(?:transit|weather)|박물관/);
+    assert.equal(ui.sampleJourney, null);
+    assert.equal(JSON.stringify(state), initialState);
+    assert.equal(getReceiptDraft(), undefined);
+    assert.equal(requests, 0);
+  `);
+  clickSample(events, "[data-image-demo]", { imageDemo: "close" });
+  run(String.raw`
+    assert.equal(imageDemo.step, "intro");
+    assert.equal(ui.page, "images");
+    route("images", { journey: 1, dish: "bibimbap", qty: 2 });
+    readRoute();
+    assert.equal(ui.imageSample, true);
+    assert.equal(ui.sampleJourney, null);
+    assert.doesNotMatch(imageTools(), /#(?:transit|weather)|박물관/);
+    assert.equal(requests, 0);
+  `);
+});
+
+test("the mobility example runs from routes to weather without an order or live requests", () => {
+  const { run, events, context } = loadApp();
+  context.nodes.shell.querySelector = () => null;
+  run(String.raw`
+    let requests = 0;
+    fetch = () => { requests++; throw new Error("the mobility example started a live request"); };
+    state.orderItems = [{ id: "real-order", name: "기존 주문", quantity: 1, unitPrice: 5000 }];
+    const initialState = JSON.stringify(state);
+    route("transit", { journey: 1 });
     readRoute();
     assert.equal(ui.travelSample, true);
     assert.match(transportView(), /도착 날씨 확인하기/);
+    assert.doesNotMatch(transportView(), /주문|영수증|#images/);
+    assert.equal((sampleJourneyHeader().match(/<li(?=[\s>])/g) || []).length, 2);
   `);
-  for (const listener of events.click) listener({ target: { closest: (selector) =>
-    selector === "[data-transit-sample-route]" ? { dataset: { transitSampleRoute: "less-transfer" } } : null,
-  } });
+  clickSample(events, "[data-transit-sample-route]", { transitSampleRoute: "less-transfer" });
   run(String.raw`
     assert.equal(ui.sampleJourney.routeId, "less-transfer");
     assert.match(location.hash, /journey=1.*route=less-transfer/);
@@ -391,24 +436,24 @@ test("the guided trip restores the bill, route, weather and final decision witho
     assert.match(weatherPage(), /final=fastest/);
     location.hash = sampleJourneyHref("weather", { weather: "rain", finalRoute: weatherDemoPlan("rain") });
     readRoute();
-    assert.match(weatherPage(), /오늘의 선택/);
-    assert.match(weatherPage(), /비빔밥 × 2 · ₩22,000/);
-    assert.match(weatherPage(), /덜 걷기.*13:45/);
+    const summary = weatherPage();
+    assert.match(summary, /덜 걷기.*13:45/);
+    assert.doesNotMatch(summary, /주문|영수증|비빔밥|₩|[?&](?:dish|qty)=/);
     assert.doesNotMatch(sampleJourneyHeader(), /aria-current="step"/);
     assert.equal(JSON.stringify(state), initialState);
     assert.equal(getReceiptDraft(), undefined);
     assert.equal(requests, 0);
-    location.hash = imageCheckpoint;
-    readRoute();
-    assert.equal(imageDemo.step, "compare");
-    assert.equal(imageDemo.quantity, 2);
     dispatch("samplejourney-restart");
     readRoute();
+    assert.equal(location.hash, "#transit?journey=1");
+    assert.equal(ui.imageSample, false);
     assert.equal(imageDemo.step, "intro");
-    assert.equal(ui.sampleJourney.dish, null);
-    location.hash = "#weather?journey=1&dish=does-not-exist&qty=2&final=fastest";
+    location.hash = "#weather?journey=1&dish=bibimbap&qty=2&final=fastest";
     readRoute();
-    assert.equal(location.hash, "#images?journey=1");
+    assert.equal(ui.page, "weather");
+    assert.equal(ui.sampleJourney.finalRoute.id, "fastest");
+    assert.deepEqual(Object.keys(ui.sampleJourney).sort(), ["finalRoute", "routeId", "weather"]);
+    assert.doesNotMatch(sampleJourneyHref("weather"), /[?&](?:dish|qty)=/);
     assert.equal(requests, 0);
   `);
 });

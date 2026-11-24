@@ -441,16 +441,17 @@ function workspaceNav(destination) {
   );
 }
 function featureNavigation() {
-  const group = ["images", "scan", "docent"].includes(ui.page) || ui.menuOrder ||
-    (ui.page === "expense" && !ui.edit && ui.receipt?.receipt) ? "images"
-    : ui.page === "weather" ? "weather" : ["transit", "access"].includes(ui.page) ? "transit" : "";
-  if (!group && ui.page !== "home") return "";
-  const entries = [
+  const home = ui.page === "home";
+  const group = ui.page === "weather" ? "weather" : ["transit", "access"].includes(ui.page) ? "transit" : "";
+  if (!group && !home) return "";
+  const entries = home ? [
     ["images", "go/images", t("이미지", "Images"), "camera"],
+    ["transit", "travel-transit", t("이동 · 교통과 날씨", "Getting around · Transit and weather"), "route"],
+  ] : [
     ["transit", "travel-transit", t("교통", "Transit"), "train"],
     ["weather", "travel-weather", t("날씨", "Weather"), "cloud"],
   ];
-  return `<nav class="ma-feature-nav" aria-label="${esc(t("여행 도구 바로가기", "Travel feature shortcuts"))}">
+  return `<nav class="ma-feature-nav ma-feature-pair" aria-label="${esc(home ? t("여행 도구 바로가기", "Travel feature shortcuts") : t("이동 도구", "Getting-around tools"))}">
     ${entries.map(([id, action, label, glyph]) =>
       `<button type="button" data-action="${action}"${id === group ? ' aria-current="page"' : ""}>
         ${icon(glyph)}<span>${esc(label)}</span></button>`).join("")}
@@ -461,7 +462,8 @@ function drawWorkspace(focus, activeCommand) {
   const chat = ui.page === "home",
     hasThread = chat && turns().length;
   const tripPage = ui.page === "mytrip";
-  const showInspector = studio.inspector && !tripPage && !ui.sampleJourney;
+  const sampleMode = ui.sampleJourney || ui.imageSample || ui.page === "demo";
+  const showInspector = studio.inspector && !tripPage && !sampleMode;
   const label = t("대화", "Conversation"),
     myTrip = pair(pages.mytrip);
   const receiptReview = ui.page === "expense" && !ui.edit && !!ui.receipt?.receipt;
@@ -489,8 +491,8 @@ function drawWorkspace(focus, activeCommand) {
     wordmark +
     "</button>";
   document.title = title + " · 마중 Majung";
-  const content = ui.sampleJourney
-    ? '<div class="task-body ma-journey-demo-body">' + sampleJourneyHeader() + screens[ui.page]() + '</div>'
+  const content = sampleMode
+    ? '<div class="task-body ma-journey-demo-body">' + (ui.sampleJourney ? sampleJourneyHeader() : sampleDemoHeader(title)) + screens[ui.page]() + '</div>'
     : chat
     ? featureNavigation() + screens.home()
     : '<div class="task-body' +
@@ -518,7 +520,7 @@ function drawWorkspace(focus, activeCommand) {
   shell.innerHTML =
     '<div class="ma-window' +
     (showInspector ? "" : " hide-inspector") +
-    (ui.sampleJourney ? " ma-guided-journey" : "") +
+    (sampleMode ? " ma-guided-journey" : "") +
     '"><div class="ma-rail"><div class="ma-rail-brand">' +
     brand +
     "</div>" +
@@ -606,7 +608,7 @@ function drawWorkspace(focus, activeCommand) {
           topSpace -
           12
         : scroll.scrollHeight;
-  } else scroll.scrollTop = focus && ui.sampleJourney ? 0 : studio.scrollPositions.get(routeKey) ?? 0;
+  } else scroll.scrollTop = focus && sampleMode ? 0 : studio.scrollPositions.get(routeKey) ?? 0;
   const inspector = shell.querySelector(".ma-inspector");
   if (inspector) inspector.scrollTop = sideY;
   const toggle = shell.querySelector(".ma-trip-toggle");

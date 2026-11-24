@@ -220,8 +220,7 @@ function transitSampleView() {
     </div>
     <div class="ma-sample-actions">
       ${ui.sampleJourney ? `
-        <a class="ma-sample-link" href="${esc(sampleJourneyHref("weather"))}">${esc(t("도착 날씨 확인하기", "Check the weather at arrival"))}</a>
-        <a href="${esc(sampleJourneyHref("images"))}">${esc(t("주문 내역으로 돌아가기", "Back to the bill"))}</a>` : `
+        <a class="ma-sample-link" href="${esc(sampleJourneyHref("weather"))}">${esc(t("도착 날씨 확인하기", "Check the weather at arrival"))}</a>` : `
         <a class="ma-sample-link" href="#weather?sample=1&amp;route=${selected.id}">${esc(t("이 경로의 날씨 예시 보기", "See sample weather for this route"))}</a>
         <a href="#transit">${esc(t("내 일정 경로로 돌아가기", "Back to my itinerary routes"))}</a>`}
     </div>
@@ -245,9 +244,9 @@ function transportView() {
     origin = trip.from === trip.to ? t("출발지와 목적지가 같아요. 다른 곳에 있다면 현재 위치를 사용하세요.", "The origin and destination are the same. Use your current location if you're elsewhere.")
       : previous ? t("같은 날 직전 일정에서 출발", "Origin is the previous stop that day") : t("숙소에서 출발", "Origin is your accommodation");
   }
-  return travelSampleEntry("#transit?sample=1", "route", t("예시 경로로 비교해 보기", "Try comparing sample routes"),
+  return travelSampleEntry("#transit?journey=1", "route", t("이동 예시 체험", "Try a travel example"),
     t("빨리 도착하는 길, 덜 걷는 길, 환승이 적은 길을 비교해요.", "Compare earlier arrival, less walking and fewer transfers."),
-    t("예시 경로 비교", "Compare sample routes")) +
+    t("이동 예시 시작", "Try the travel example")) +
     panel(t("추천 경로 찾기", "Find recommended routes"), context +
       (origin ? `<p>${esc(origin)}</p>` : "") +
       `<div ${busy ? "inert" : ""}>` +

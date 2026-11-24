@@ -95,6 +95,7 @@
   background: var(--wash);
 }
 .ma-feature-subnav { max-inline-size: 36rem; }
+.ma-feature-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .ma-sample-entry {
   display: grid;
@@ -157,7 +158,7 @@
 .ma-journey-demo-summary .ma-sample-actions > * { display: inline-flex; align-items: center; min-block-size: 44px; }
 .ma-journey-demo-steps {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .5rem;
   padding: 0;
   margin: 0;

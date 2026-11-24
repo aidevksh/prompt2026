@@ -340,7 +340,8 @@ function resetImageDemo(step = "intro") {
   Object.assign(imageDemo, { step, dish: null, quantity: 1 });
 }
 
-function imageDemoReceipt(dish = imageDemo.dish, quantity = imageDemo.quantity) {
+function imageDemoReceipt() {
+  const { dish, quantity } = imageDemo;
   const billedQuantity = quantity + 1;
   return {
     cost: dish.price * billedQuantity,
@@ -359,7 +360,7 @@ function imageDemoButton(action, label, style = "chip") {
 function imageDemoContent() {
   if (imageDemo.step === "intro") {
     return `<p>${esc(t("예시 메뉴를 고르고, 한국어로 주문한 뒤 영수증이 주문과 맞는지 확인해 보세요.", "Pick a sample dish, order it in Korean, then check the receipt against your order."))}</p>
-      ${imageDemoButton("start", ui.sampleJourney ? t("예시 메뉴 고르기", "Choose a sample dish") : t("예시로 따라가기", "Try the sample"), "primary")}`;
+      ${imageDemoButton("start", ui.imageSample ? t("예시 메뉴 고르기", "Choose a sample dish") : t("예시로 따라가기", "Try the sample"), "primary")}`;
   }
   if (imageDemo.step === "choose") {
     return `<ul class="ma-image-demo-dishes">${imageDemoDishes.map((dish) => `<li>
@@ -393,10 +394,7 @@ function imageDemoContent() {
   <section class="ma-receipt-check">${receiptCheckContent(draft, true)}</section>
   <div class="actions">
     ${imageDemoButton("back", t("주문 다시 보기", "Back to order"))}
-    ${ui.sampleJourney ? `<a class="ma-sample-link" href="${esc(sampleJourneyHref("transit", {
-      dish: imageDemo.dish, quantity: imageDemo.quantity,
-    }))}">${esc(t("박물관 가는 길 고르기", "Choose a route to the museum"))}</a>`
-      : imageDemoButton("close", t("예시 끝내기", "Finish sample"))}
+    ${imageDemoButton("close", t("예시 끝내기", "Finish sample"))}
   </div>`;
 }
 
@@ -413,7 +411,7 @@ function imageOrderDemo() {
       ${imageDemo.step === "intro" ? "" : `<small>${esc(t("예시 · 여행 지갑에 저장되지 않아요", "Sample · nothing is saved to your travel wallet"))}</small>`}
     </div>
     ${imageDemoContent()}
-    ${imageDemo.step === "choose" && !ui.sampleJourney ? imageDemoButton("close", t("예시 닫기", "Close sample")) : ""}
+    ${imageDemo.step === "choose" ? imageDemoButton("close", t("예시 닫기", "Close sample")) : ""}
   </section>`;
 }
 
@@ -428,11 +426,6 @@ document.addEventListener("click", (event) => {
   else if (action === "close") resetImageDemo();
   else if (action === "qty-1" || action === "qty-2") imageDemo.quantity = Number(action.slice(-1));
   else return;
-  if (ui.sampleJourney && (action === "start" || action === "compare")) {
-    ui.sampleJourney.dish = imageDemo.dish;
-    ui.sampleJourney.quantity = imageDemo.dish ? imageDemo.quantity : null;
-    history.replaceState(history.state, "", sampleJourneyHref("images"));
-  }
   render();
   const focus = action.startsWith("qty-") ? document.querySelector(`[data-image-demo="${action}"]`)
     : document.getElementById("image-demo-title");
@@ -440,7 +433,7 @@ document.addEventListener("click", (event) => {
 });
 
 function imageTools() {
-  if (ui.sampleJourney) return imageOrderDemo();
+  if (ui.imageSample) return imageOrderDemo();
   const tools = [
     ["menu", "scan/menu", "cup", t("메뉴판", "Menu"), t("메뉴명을 번역하고 가격을 확인해 한국어로 주문해요.", "Translate dish names, check prices, and order in Korean.")],
     ["receipt", "scan/receipt", "wallet", t("영수증", "Receipt"), t("품목과 총액을 읽고 주문과 비교한 뒤 지출에 기록해요.", "Read the items and total, check your order, and save the expense.")],
@@ -455,9 +448,7 @@ function imageTools() {
         <span id="image-${mode}-description">${esc(description)}</span>
       </span>
     </button></li>`).join("");
-  return travelSampleEntry("#images?journey=1", "route", t("한 번에 체험하는 서울 여행", "Try a Seoul journey"),
-    t("경복궁 근처 점심부터 국립중앙박물관까지 세 화면을 이어서 체험해 보세요.", "Try all three tools on one journey from lunch near Gyeongbokgung to the museum."),
-    t("여행 시나리오 시작", "Start the sample journey")) + `${imageOrderDemo()}<ul class="ma-image-tools">${cards}</ul>`;
+  return `<ul class="ma-image-tools">${cards}</ul>${imageOrderDemo()}`;
 }
 
 function imageNavigation(current, language = state.lang) {
@@ -879,6 +870,7 @@ function settings() {
 }
 const screens = {
   home: () => (turns().length ? threadView() : intro()),
+  demo: () => sampleDemoChooser(),
   plan,
   explore: () => discover(false),
   saved: () => discover(true),
