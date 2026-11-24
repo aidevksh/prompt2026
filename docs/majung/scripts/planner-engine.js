@@ -255,7 +255,8 @@ function planPreview(input) {
   const typedNames = new Set(booked.filter(row => !row.place && row.name?.trim())
     .map(row => row.name.trim().toLowerCase()));
   for (const [id] of visits) {
-    if (plannerPlaceNames(id).some(name => typedNames.has(name.toLowerCase()))) used.add(id);
+    const names = plannerPlaceNames(id);
+    if ([...names, pair(names)].some(name => typedNames.has(name.toLowerCase()))) used.add(id);
   }
   const order = [...new Set(input.order || [])].filter((id) => visits.some(([known]) => known === id));
   const localRain = conditions.city ? conditions.city === city :

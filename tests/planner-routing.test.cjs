@@ -208,6 +208,22 @@ test("여행 중 직접 적어 둔 장소는 비가 와도 다시 추천하지 �
   }
 });
 
+test("일본어와 중국어 화면에서 본 이름으로 예약해도 같은 장소를 알아봐요", t => {
+  const previousLanguage = app.state.lang;
+  t.after(() => { app.state.lang = previousLanguage; });
+  for (const [lang, name, partial] of [["ja", "釜山博物館", "博物館"], ["zh", "釜山博物馆", "博物馆"]]) {
+    const filename = path.join(__dirname, "../docs/majung/locales", lang + ".js");
+    vm.runInContext(readFileSync(filename, "utf8"), app, { filename });
+    app.state.lang = lang;
+    const tomorrow = "2026-11-25";
+    const anchor = { date: tomorrow, time: "10:00", name, locked: true, place: "" };
+    const options = { itineraryDates: [date, tomorrow], anchors: [anchor], interests: ["art"] };
+    assert.equal(preview("busan", "13:00", options, "busanMuseum").stops.length, 0, name);
+    assert.equal(preview("busan", "13:00", { ...options, anchors: [{ ...anchor, name: partial }] },
+      "busanMuseum").stops.length, 1, partial);
+  }
+});
+
 test("덕수궁 야경은 관람 중 비가 오면 다음 마른 시간에 시작해요", () => {
   const forecast = { closedIds: places.filter(id => id !== "deok"), sample: false,
     rainSource: "forecast", weatherDate: date, rain: false, rainByHour: { "19:00": true, "20:00": false } };
