@@ -5,8 +5,8 @@
 // handler already understand, so date handling, confirmations and saved
 // choices stay in one place. Unknown or Korean input returns null.
 // plannerLanguageInstall() runs once on DOMContentLoaded and passes the
-// canonical sentence to those three handlers; the visible message keeps
-// the traveler's original words.
+// canonical sentence to those handlers and to plannerArrivalVisit() when it
+// exists; the visible message keeps the traveler's original words.
 
 const plannerKanjiDigits = { 〇: 0, 零: 0, 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 
@@ -128,8 +128,9 @@ const plannerLanguageAirports = [
   [/金海|キメ|\bPUS\b/i, "김해공항"], [/[济濟済]州|チェジュ|\bCJU\b/i, "제주공항"],
 ];
 const plannerLanguageAreas = [
-  [/ソウル駅|首[尔爾]站|首[尔爾]火[车車]站/, "서울역"], [/明洞|ミョンドン/, "명동"], [/弘大|ホンデ/, "홍대"],
-  [/釜山駅|釜山站/, "부산역"], [/海[雲云]台|ヘウンデ/, "해운대"], [/西[帰归歸]浦|ソギポ/, "서귀포"],
+  [/ソウル駅|首[尔爾]站|首[尔爾]火[车車]站|\bseoul station\b/i, "서울역"], [/明洞|ミョンドン|\bmyeong-?dong\b/i, "명동"],
+  [/弘大|ホンデ|\bhongdae\b/i, "홍대"], [/釜山駅|釜山站|\bbusan station\b/i, "부산역"],
+  [/海[雲云]台|ヘウンデ|\bhaeundae\b/i, "해운대"], [/西[帰归歸]浦|ソギポ|\bseogwipo\b/i, "서귀포"],
 ];
 
 // "夜10時", "22時半", "晚上10点", "下午3点30分" → "22시 30분". A bare 1–12 hour stays ambiguous.
@@ -143,6 +144,41 @@ function plannerLanguageClock(s) {
   if (/中午/.test(m[1] || "") && hour < 12) hour += 12;
   if (hour > 23 || minute > 59 || (!m[1] && hour <= 12)) return "";
   return hour + "시" + (minute ? " " + minute + "분" : "");
+}
+
+const plannerLanguageParts = [
+  [/早朝|明け方|凌晨|\bearly morning\b/i, "새벽"], [/夕方|傍晚|\bevening\b/i, "저녁"], [/夜|晚上|夜里|夜裡|\bnight\b/i, "밤"],
+  [/午前|上午/, "오전"], [/午後|下午|\bafternoon\b/i, "오후"], [/朝|早上|\bmorning\b/i, "아침"],
+];
+const plannerLanguagePart = (text) => plannerLanguageParts.find(([re]) => re.test(text || ""))?.[1] || "";
+const plannerLanguageCities = [[/ソウル|首[尔爾]|\bseoul\b/i, "서울"], [/釜山|\bbusan\b/i, "부산"], [/[济濟済]州|\bjeju\b/i, "제주"]];
+
+// "仁川空港に着いたらすぐソウル観光したい" / "27号晚上到仁川机场，29号下午回国，想在首尔观光"
+// → the Korean arrival-and-sightseeing sentence plannerArrivalVisit() reads, keeping dates, city and stay.
+function plannerLanguageArrival(s) {
+  if (!/空港|[机機][场場]|airport|仁川|金浦|\bincheon\b|\bgimpo\b/i.test(s) ||
+      !/着|到着|到[达達]|抵[达達]|落地|下[飞飛][机機]|入国|入境|一到|到(?:了)?(?=\s*[^，,。.]{0,6}[机機][场場])|\bland(?:ing|s)?\b|\barriv/i.test(s) ||
+      !/観光|見物|見て回|巡|观光|觀光|旅游|旅遊|逛|游览|遊覽|\bsightsee|\bexplore\b|\btour\b/i.test(s)) return null;
+  const city = plannerLanguageCities.find(([re]) => re.test(s))?.[1] || "";
+  const day = String.raw`(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*(?:日|号|號)\s*(?:の|的)?\s*`;
+  const arrive = s.match(new RegExp(day + String.raw`([^\d、，,。.]{0,4}?)[^\d。.]{0,16}?(?:着|到着|到[达達]|抵[达達]|落地|入国|入境|到(?:了)?(?=\s*[^，,。.]{0,6}[机機][场場]))`)) ||
+    s.match(/\b(?:arriv\w*|land\w*)\b[^.]{0,30}?\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b([^.]{0,20})/i);
+  const leave = s.match(new RegExp(day + String.raw`([^\d、，,。.]{0,4}?)[^\d。.]{0,12}?(?:帰国|出国|帰る|[回归歸]国|[回歸]國|离开|離開|返回)`)) ||
+    s.match(/\b(?:leav\w*|fly(?:ing)? (?:back|home)|depart\w*)\b[^.]{0,30}?\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b([^.]{0,20})/i);
+  const pick = (m) => m && (m.length > 3 ? { month: m[1], day: m[2], part: plannerLanguagePart(m[3]) || plannerLanguagePart(m[0]) }
+    : { month: "", day: m[1], part: plannerLanguagePart(m[2]) || plannerLanguagePart(m[0]) });
+  const a = pick(arrive), d = pick(leave);
+  const stay = plannerLanguageAreas.find(([re]) => re.test(s.replace(/空港|[机機][场場]/g, "")))?.[1];
+  const parts = [];
+  if (a && d) {
+    parts.push((a.month ? a.month + "월 " : "") + a.day + "일 " + (a.part ? a.part + " " : "") + "공항 도착.");
+    parts.push((d.month ? d.month + "월 " : "") + d.day + "일 " + (d.part ? d.part + " " : "") + "귀국.");
+  } else {
+    parts.push("공항 도착하면 바로");
+  }
+  if (stay && ["명동", "홍대", "해운대", "서귀포"].includes(stay)) parts.push("숙소는 " + stay + ".");
+  parts.push((city ? city + " " : "") + "관광하고 싶어");
+  return parts.join(" ");
 }
 
 // Direction comes from explicit arrival/departure words first, then from word order:
@@ -198,6 +234,8 @@ function plannerLanguageCanonical(q) {
 
   const hanbok = plannerLanguageHanbok(s);
   if (hanbok) return hanbok;
+  const arrival = plannerLanguageArrival(s);
+  if (arrival) return arrival;
   const trip = plannerLanguageTrip(s);
   if (trip) return trip;
   // English transfer requests already reach the native handler with airport names intact.
@@ -226,7 +264,7 @@ function plannerLanguageExamples(lang) {
 function plannerLanguageInstall() {
   if (plannerLanguageInstall.done) return;
   plannerLanguageInstall.done = true;
-  for (const name of ["handlePlannerJourneyRequest", "plannerRequest", "itineraryRequest"]) {
+  for (const name of ["plannerArrivalVisit", "handlePlannerJourneyRequest", "plannerRequest", "itineraryRequest"]) {
     const original = globalThis[name];
     if (typeof original !== "function" || original.plannerLanguage) continue;
     const wrapped = function (q, ...rest) {
