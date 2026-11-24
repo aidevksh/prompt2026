@@ -688,6 +688,7 @@ function submitForm(f) {
     return;
   }
   if (kind === "depart") {
+    if (plannerJourney.blockStaleWrite(pair(pages.depart))) return;
     Object.assign(state, {
       departTarget: d.target,
       travelMinutes: Number(d.minutes),

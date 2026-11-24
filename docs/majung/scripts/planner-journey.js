@@ -165,10 +165,10 @@ const plannerJourney = (() => {
       [leg + "Airport"]: selection.airport || "", [leg + "Flight"]: "", flight: "",
       journeyChoices: { [cityId]: { [leg]: selection } } };
   }
-  function blockStaleWrite() {
+  function blockStaleWrite(title = t("공항 이동 계획", "Airport transfer plan")) {
     const message = plannerStorageConflict();
     if (!message) return false;
-    dialog(t("공항 이동 계획", "Airport transfer plan"), "<p>" + esc(message) +
+    dialog(title, "<p>" + esc(message) +
       '</p><button type="button" class="primary" data-journey-reload autofocus>' +
       esc(t("새로고침", "Refresh")) + "</button>", "journey-conflict");
     return true;
@@ -499,7 +499,7 @@ const plannerJourney = (() => {
     observed.add(host);
     refreshPreview();
   }
-  return { panelHtml, handle, prepareArrival, watchResult, tripForPreview };
+  return { panelHtml, handle, prepareArrival, watchResult, tripForPreview, blockStaleWrite };
 })();
 
 function plannerJourneyPanel() {

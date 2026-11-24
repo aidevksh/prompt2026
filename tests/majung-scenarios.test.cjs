@@ -117,6 +117,70 @@ test('a stale itinerary preview preserves the airport calculation from another t
   assert.deepEqual(after.itinerary.filter(row => row.locked), before.itinerary.filter(row => row.locked));
 });
 
+test('오래된 홈과 출발 계산기에서 다른 탭의 새 귀국편을 지켜요', async t => {
+  const page = await openApp(t, { mobile: true, mobileViewport: { width: 375, height: 667 } });
+  const edit = await page.context().newPage();
+  await edit.goto(new URL('/#trip', url).href);
+  const tripForm = edit.locator('.task-body [data-form=trip]');
+  for (const [key, value] of Object.entries({ arrival: '2026-11-25', departure: '2026-11-30', departureTime: '07:20', hotel: '홍대 호텔' }))
+    await tripForm.locator('[name=' + key + ']').fill(value);
+  await tripForm.locator('[type=submit]').tap();
+  const raw = () => edit.evaluate(() => localStorage.getItem('majung.travel.v1'));
+  const latest = await raw();
+  assert.equal(JSON.parse(latest).trip.departureTime, '07:20');
+  const conflict = page.locator('dialog[open][data-kind=journey-conflict]');
+  const calculation = '공항에는 내일 00:20에 도착하고 싶어. 숙소에서 공항까지는 50분 걸려.';
+  for (const words of [calculation, '서울에서 오늘 뭐 할까?', '오늘 서울에 비가 와. 일정을 다시 짜줘']) {
+    await ask(page, words, true);
+    await conflict.getByText(/다른 탭에서 여행이 변경/).waitFor();
+    assert.equal(await raw(), latest);
+    await conflict.locator('[data-action=close]').tap();
+  }
+  await page.goto(new URL('/#depart', url).href);
+  const calculator = page.locator('.task-body [data-form=depart]');
+  await calculator.locator('[name=buffer]').fill('0');
+  await calculator.locator('[type=submit]').tap();
+  await conflict.waitFor();
+  assert.equal(await raw(), latest);
+  await conflict.locator('[data-journey-reload]').tap();
+  await calculator.locator('[name=buffer]').waitFor();
+  assert.equal(await calculator.locator('[name=buffer]').inputValue(), '30');
+  await page.goto(new URL('/#home', url).href);
+  await ask(page, calculation, true);
+  await page.locator('.ma-answer').last().getByText(/전날 23:00/).waitFor();
+  assert.deepEqual(JSON.parse(await raw()).trip, JSON.parse(latest).trip);
+});
+
+test('모델 답을 기다리는 동안 다른 탭에서 고친 여행을 지켜요', async t => {
+  const page = await openApp(t, { mobile: true });
+  await page.route('**/api/status', r => r.fulfill({ json: { ready: true } }));
+  let release;
+  const delayed = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/intent', async r => {
+    await delayed;
+    await r.fulfill({ json: { message: '늦게 도착한 모델 답변' } });
+  });
+  await page.reload();
+  await page.waitForFunction(() => modelReady);
+  const pending = page.waitForRequest('**/api/intent');
+  await ask(page, 'Which shade would suit my pencil case?', true);
+  await pending;
+  const second = await page.context().newPage();
+  let latest;
+  try {
+    await second.goto(new URL('/#trip', url).href);
+    const form = second.locator('.task-body [data-form=trip]');
+    await form.locator('[name=departureTime]').fill('07:20');
+    await form.locator('[type=submit]').tap();
+    latest = await second.evaluate(() => localStorage.getItem('majung.travel.v1'));
+    assert.equal(JSON.parse(latest).trip.departureTime, '07:20');
+  } finally {
+    release();
+  }
+  await page.locator('dialog[open]').getByText(/다른 탭에서 여행이 변경/).waitFor();
+  assert.equal(await second.evaluate(() => localStorage.getItem('majung.travel.v1')), latest);
+});
+
 test('one mobile trip from the home request through a rainy day and departure', async t => {
   const page = await openApp(t, { mobile: true, mobileViewport: { width: 360, height: 740 } });
   await ask(page, trip, true);
