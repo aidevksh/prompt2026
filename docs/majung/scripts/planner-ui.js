@@ -29,11 +29,90 @@ function plannerValidDate(date) {
     Number.isFinite(Date.parse(date)) && plannerDayOffset(date, 0) === date;
 }
 
+function plannerNamedCity(text) {
+  const names = {
+    seoul: /서울|명동|성수|홍대|seoul|myeong-?dong|seongsu|ソウル|首尔|首爾/i,
+    busan: /부산|광안리|해운대|busan|gwangalli|haeundae|釜山|広安里|广安里/i,
+    jeju: /제주|서귀포|jeju|seogwipo|済州|济州|濟州/i,
+  };
+  const matches = Object.keys(names).filter(city => names[city].test(text || ""));
+  return matches.length === 1 ? matches[0] : "";
+}
+
+function plannerTripCity() {
+  return plannerNamedCity(state.trip.city) || plannerNamedCity(state.trip.hotel);
+}
+
+function plannerNextDate(baseDate, month, day) {
+  const base = new Date(baseDate + "T12:00:00Z");
+  for (let offset = 0; offset < 48; offset++) {
+    const candidate = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + offset, day, 12));
+    const date = candidate.toISOString().slice(0, 10);
+    if (date >= baseDate && candidate.getUTCDate() === day && (!month || candidate.getUTCMonth() + 1 === month))
+      return date;
+  }
+  return "";
+}
+
+function plannerArrivalVisit(q) {
+  if (!/(?:공항|airport)/i.test(q) || !/(?:도착|입국|arriv|landing)/i.test(q) ||
+      !/(?:관광|둘러보|구경|sightsee|explore)/i.test(q)) return null;
+  const arrival = q.match(/(?:(\d{1,2})월\s*)?(\d{1,2})일\s*(새벽|아침|오전|오후|저녁|밤)?[^.!?]{0,30}(?:도착|입국)/);
+  const departure = q.match(/(?:(\d{1,2})월\s*)?(\d{1,2})일\s*(새벽|아침|오전|오후|저녁|밤)?[^.!?]{0,20}(?:돌아가|돌아갈|귀국|출국)/);
+  const city = plannerNamedCity(q);
+  if (!arrival || !departure || !city) return { kind: "arrival-visit", city };
+  const basis = itineraryClock().date;
+  const start = plannerNextDate(basis, Number(arrival[1]), Number(arrival[2]));
+  const end = start && plannerNextDate(start, Number(departure[1]), Number(departure[2]));
+  if (!end || end > plannerDayOffset(start, 98)) return { kind: "arrival-visit", city };
+  const params = { scope: "request", basis, start, end, city };
+  if (["저녁", "밤"].includes(arrival[3])) params.lateArrival = "1";
+  if (departure[3] === "오후") params.afternoonReturn = "1";
+  const hotel = q.match(/(?:숙소|호텔)(?:는|은|가|이)?\s*(홍대|명동|해운대|서귀포)/);
+  if (hotel) params.stay = hotel[1];
+  return { kind: "planner-link", params };
+}
+
+function plannerChatRequest(q) {
+  const named = plannerNamedCity(q);
+  const last = turns().at(-1);
+  if (named && ui.page === "home" && last?.kind === "planner-city" &&
+      /^(?:지금\s*)?(?:서울|부산|제주(?:도)?|seoul|busan|jeju|ソウル|首尔|釜山|済州|济州)(?:이야|야|예요|이에요|에\s*있어(?:요)?)?[.!?。？！]*$/i.test(q.trim()))
+    return { ...last.params, city: named };
+  const rainyAfternoon = named && /오후|afternoon|午後|下午/i.test(q) &&
+    /비\s*(?:가|와|오|내)|\brain(?:ing|y)?\b|雨/i.test(q) && !/내일|어제|tomorrow|明天|明日/i.test(q);
+  const localCourse = named && /(?:당일|여행|관광|하루|오늘).{0,12}(?:코스|추천)|코스.{0,8}(?:짜|추천)|(?:에서|인데)\s*뭐\s*(?:할까|하지)|what (?:can|should) (?:i|we) do in/i.test(q);
+  const params = rainyAfternoon ? { scope: "today", report: "rain", replan: "1" } :
+    plannerRequest(q) || (localCourse ? { scope: "today" } : null);
+  if (!params) return null;
+  if (params.report === "rain" && /오후|afternoon|午後|下午/i.test(q)) params.window = "afternoon";
+  const currentDate = itineraryClock().date;
+  const inTrip = currentDate >= state.trip.arrival && currentDate <= state.trip.departure;
+  const activeCity = ui.page === "planner" && plannerSession?.cityChosen && !plannerSession.journey
+    ? plannerPreferences.city : "";
+  const city = named || activeCity || ((inTrip || params.scope !== "today") && plannerTripCity());
+  if (city) params.city = city;
+  return params;
+}
+
 function plannerRequest(q) {
   const words = q.trim().replace(/[.!?。？！]+$/g, "");
+  const duration = words.match(/(?:plan|build|create)\s+(?:me\s+)?(?:a|my|our)\s+(\d{1,2})[ -]days?\b.*(?:trip|itinerary)/i);
+  if (duration && !/\b(?:from|starting|on the)\b/i.test(words) && Number(duration[1]) > 0) {
+    const start = state.trip.arrival, basis = itineraryClock().date;
+    if (plannerValidDate(start) && start >= basis)
+      return { scope: "request", start, end: plannerDayOffset(start, Number(duration[1]) - 1), basis, fromArrival: "1" };
+  }
+  if (plannerNamedCity(words)) {
+    if (/(?:비가|비\s*(?:오|와|온|내)|rain(?:ing)?)/i.test(words) &&
+        /오후|실내|다시|대신|재계획|afternoon|indoors|replan/i.test(words))
+      return { scope: "today", report: "rain", replan: "1" };
+    if (/오늘\s*뭐\s*(?:할까|하지)|what (?:should|can) (?:i|we) do today/i.test(words))
+      return { scope: "today" };
+  }
   if (/^(?:나\s*)?오늘\s*뭐\s*(?:할까|하지)(?:요)?$|^what (?:should|can|could|shall) (?:i|we) do today$|^what to do today$/i.test(words))
     return { scope: "today" };
-  if (/오늘/.test(words) && /비\s*(?:가\s*)?(?:와|오|내려)/.test(words) &&
+  if (!/내일|모레|어제/.test(words) && /비\s*(?:가\s*)?(?:와|오|내려)/.test(words) &&
       /(?:다시|새로)\s*(?:세워|짜|잡아)|재계획/.test(words))
     return { scope: "today", report: "rain", replan: "1" };
   if (/rain(?:ing|ed|y)?.*(?:replan|new plan|plan.*(?:fell apart|ruined))|(?:replan|plan.*(?:ruined|fell apart)).*rain/i.test(words))
@@ -47,14 +126,8 @@ function plannerRequest(q) {
   const month = Number(period[1]), day = Number(period[2]), count = Number(period[3]);
   if (day < 1 || day > 31 || count < 1 || (period[1] && (month < 1 || month > 12))) return null;
   const today = itineraryClock().date;
-  const base = new Date(today + "T12:00:00Z");
-  for (let offset = 0; offset < 48; offset++) {
-    const candidate = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + offset, day, 12));
-    const start = candidate.toISOString().slice(0, 10);
-    if (start >= today && candidate.getUTCDate() === day && (!month || candidate.getUTCMonth() + 1 === month))
-      return { scope: "request", start, end: plannerDayOffset(start, count - 1), basis: today };
-  }
-  return null;
+  const start = plannerNextDate(today, month, day);
+  return start ? { scope: "request", start, end: plannerDayOffset(start, count - 1), basis: today } : null;
 }
 
 function plannerEntry(scope) {
@@ -65,17 +138,21 @@ function plannerEntry(scope) {
 }
 
 function enterPlanner(params) {
-  if (Object.hasOwn(plannerCities, params.get("city"))) plannerPreferences.city = params.get("city");
+  const city = params.get("city");
+  const chosen = Object.hasOwn(plannerCities, city);
+  plannerPreferences.city = chosen ? city : plannerTripCity() || "seoul";
   const start = params.get("start"), end = params.get("end");
   const requested = params.get("scope") === "request" && plannerValidDate(start) &&
     plannerValidDate(end) && end >= start && end <= plannerDayOffset(start, 98);
   plannerSession = {
     scope: requested ? "request" : params.get("scope") === "trip" ? "trip" : "today",
-    requested: requested ? { start, end, basis: params.get("basis") } : null,
+    requested: requested ? { start, end, basis: params.get("basis"), fromArrival: params.get("fromArrival") === "1",
+      lateArrival: params.get("lateArrival") === "1", afternoonReturn: params.get("afternoonReturn") === "1",
+      stay: ["홍대", "명동", "해운대", "서귀포"].includes(params.get("stay")) ? params.get("stay") : "" } : null,
     report: params.get("report") === "rain", replan: params.get("replan") === "1" || params.get("report") === "rain",
     demo: false, scenario: "", details: false, options: false, sources: false,
     journey: ["arrival", "departure"].includes(params.get("journey")),
-    stepfree: !!state.stepfree, revision: 0,
+    afternoon: params.get("window") === "afternoon", cityChosen: chosen, stepfree: !!state.stepfree, revision: 0,
   };
   generatePlanner();
 }
@@ -101,6 +178,32 @@ function plannerDrawResult() {
   }
 }
 
+function plannerVisitPreview(input, session) {
+  if (session.afternoon && session.scope === "today") {
+    const now = { ...input.now, time: input.now.time < "12:00" ? "12:00" : input.now.time };
+    const preview = planPreview({ ...input, now });
+    for (const day of preview.days) {
+      const visits = day.stops.filter(s => s.end <= "18:00");
+      if (day.stops.length && !visits.length)
+        day.reason = t("오후 6시까지 마칠 수 있는 방문지가 없어요.", "No suggested visit finishes by 6 pm.");
+      day.stops = visits;
+    }
+    return preview;
+  }
+  const period = session.scope === "request" && session.requested;
+  if (!period || (!period.lateArrival && !period.afternoonReturn)) return planPreview(input);
+  const dates = input.dates.filter(date => !period.lateArrival || date !== period.start);
+  const preview = planPreview({ ...input, dates });
+  if (period.lateArrival) preview.days.unshift({ date: period.start, stops: [],
+    reason: t("저녁 도착 · 이날은 공항에서 숙소로 이동해요.", "Evening arrival · this day is for the trip from the airport to your stay.") });
+  if (period.afternoonReturn) {
+    const last = preview.days.at(-1);
+    last.reason = [t("오후 귀국 · 오전 코스는 항공편 시각을 확인한 뒤 결정하세요.",
+      "Afternoon return · check your flight time before committing to a morning visit."), last.reason].filter(Boolean).join(" · ");
+  }
+  return preview;
+}
+
 async function generatePlanner(previous) {
   const session = plannerSession;
   const revision = ++session.revision;
@@ -119,26 +222,44 @@ async function generatePlanner(previous) {
   }
   const dates = plannerDates(session, now);
   session.context = plannerSaveContext(dates, now, session.replan, scenario);
+  if (session.afternoon && session.scope === "today") {
+    const outside = state.itinerary.filter(row => session.context.replaceIds.includes(row.id) &&
+      (row.time < "12:00" || row.time >= "18:00" || row.end > "18:00"));
+    const protectedIds = new Set(outside.map(row => row.id));
+    session.context.replaceIds = session.context.replaceIds.filter(id => !protectedIds.has(id));
+    session.context.anchors.push(...outside.map(row => ({ ...row })));
+  }
   session.saveResult = null;
   session.replacing = state.itinerary.filter(a => session.context.replaceIds.includes(a.id));
+  const trip = { ...state.trip };
+  const period = session.scope === "request" && session.requested;
+  if (period && (period.lateArrival || period.afternoonReturn || period.stay)) {
+    if (trip.arrival !== period.start) trip.arrivalTime = "";
+    if (trip.departure !== period.end) trip.departureTime = "";
+    trip.arrival = period.start;
+    trip.departure = period.end;
+    if (period.stay) trip.hotel = period.stay;
+  }
+  const hotelCity = plannerNamedCity(trip.hotel) || plannerNamedCity(trip.city);
+  if (hotelCity && hotelCity !== city) trip.hotel = "";
   const input = { ...plannerPreferences, interests: [...plannerPreferences.interests],
     dates, now, anchors: session.context.anchors,
-    trip: state.trip, stepfree: session.stepfree, conditions: session.conditions };
+    trip, stepfree: session.stepfree, conditions: session.conditions };
   session.input = input;
   session.previous = previous;
   session.awaitingConditions = true;
   session.pending = true;
-  session.preview = planPreview(input);
+  session.preview = plannerVisitPreview(input, session);
   plannerDrawResult();
   const conditions = await session.pendingConditions;
   if (!current()) return;
   session.awaitingConditions = false;
   session.conditions = input.conditions = conditions;
-  session.preview = planPreview(input);
+  session.preview = plannerVisitPreview(input, session);
   plannerDrawResult();
   try {
     const order = await plannerOrder(input);
-    if (current() && order?.length) session.preview = planPreview({ ...input, order });
+    if (current() && order?.length) session.preview = plannerVisitPreview({ ...input, order }, session);
   } catch {
     // The regular-hours preview remains usable when model ordering is unavailable.
   } finally {
@@ -297,7 +418,7 @@ function plannerResult(session) {
   const { input, preview, scope, requested } = session;
   const { now, dates } = input;
   const range = dates.length ? [dates[0], dates.length > 1 ? dates.at(-1) : ""].filter(Boolean).join(" – ") : "";
-  const period = scope === "request" ? t("말한 기간", "Requested dates") : scope === "trip" ?
+  const period = scope === "request" ? (requested.fromArrival ? t("저장된 도착일부터", "From your saved arrival date") : t("말한 기간", "Requested dates")) : scope === "trip" ?
     t("저장된 여행 기간", "Saved trip dates") : t("오늘 남은 시간", "Rest of today");
   const basis = scope === "request" && plannerValidDate(requested.basis) ? requested.basis : now.date;
   const change = plannerChange(session.previous, preview.days);
@@ -312,7 +433,9 @@ function plannerResult(session) {
   return '<h2>' + esc(period) + '</h2><p class="planner-range">' + esc(range) + '</p>' +
     '<p>' + esc((session.demo || itineraryDemo ? t("시연 기준", "Demo clock") : t("한국 시각 기준", "Korea time")) +
       ' · ' + basis + (scope === "today" ? ' ' + now.time : '')) +
-      (state.trip.hotel ? ' · ' + esc(t("숙소", "Hotel") + ' ' + state.trip.hotel) : '') + '</p>' +
+      (input.trip.hotel ? ' · ' + esc(t("숙소", "Hotel") + ' ' + input.trip.hotel) : '') + '</p>' +
+    (scope === "request" && requested.lateArrival ? '<p>' + esc(requested.start + ' · ' +
+      t("저녁 공항 도착 후 숙소 이동", "Evening airport arrival, then transfer to your stay")) + '</p>' : '') +
     '<p class="planner-source">' + esc(mode) + (session.pending ? ' · ' + t("추천 갱신 중…", "Updating…") : '') +
       '<br>' + esc(source) + (session.conditions.sample || session.conditions.rainSource === "reported" ?
       '<br>' + plannerEvidence(session) : '') + '</p>' +
@@ -365,6 +488,7 @@ document.addEventListener("click", (e) => {
   if (group === "scope") session.scope = value;
   if (group === "city") {
     plannerPreferences.city = value;
+    session.cityChosen = true;
     if (session.scenario === "closure") session.scenario = "";
   }
   if (group === "companion") plannerPreferences.companion = plannerPreferences.companion === value ? "any" : value;
