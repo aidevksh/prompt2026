@@ -20,6 +20,7 @@
 .planner-entry span { flex: 1 }
 .planner-entry small { display: block; font-weight: 400; color: var(--muted) }
 .planner-transfers { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem }
+.planner-transfers time { flex-basis: 100%; font-weight: 650 }
 .planner-transfers a { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; white-space: normal }
 .planner-home .planner-entry + .planner-entry {
   width: fit-content;

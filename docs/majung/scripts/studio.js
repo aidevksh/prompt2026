@@ -199,12 +199,9 @@ function journeyContext() {
       ? journeyDirections("next")
       : linkPage("plan", "ma-journey-action");
   } else if (phase === 3) {
-    label = t("숙소 출발 시각", "Leave your hotel at");
-    const departure = airportDeparture();
-    detail =
-      (departure.previousDay ? t("전날 ", "Previous day ") : "") +
-      departure.time;
-    action = linkPage("depart", "ma-journey-action");
+    label = state.trip.sampleDates ? t("예시 날짜", "Sample dates") : t("귀국일", "Departure");
+    detail = dateLabel(state.trip.departure);
+    action = plannerTransferLink("departure", {}, "ma-journey-action");
   } else {
     label = t("기록한 지출", "Recorded spending");
     detail = money(sum(state.expenses));

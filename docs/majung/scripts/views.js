@@ -212,11 +212,20 @@ function external(id, url, label) {
     " ↗</a>"
   );
 }
+function plannerTransferLink(leg, params = {}, style = "chip") {
+  const query = new URLSearchParams({ scope: "trip", ...params, journey: leg });
+  const label = leg === "arrival" ? t("입국 · 숙소로", "Arrival · to accommodation") : t("귀국 · 공항으로", "Departure · to airport");
+  return '<a class="' + style + '" href="#planner?' + esc(query.toString()) + '">' + esc(label) + '</a>';
+}
+function plannerTransferChoices(params = {}) {
+  const day = params.start && dateLabel(params.start, { weekday: "short", month: "short", day: "numeric" });
+  const label = [t("공항 이동 계획", "Airport transfer plan"), day].filter(Boolean).join(" · ");
+  return '<nav class="planner-transfers" aria-label="' + esc(label) + '">' +
+    (day ? '<time datetime="' + esc(params.start) + '">' + esc(day) + '</time>' : '') +
+    plannerTransferLink("arrival", params) + plannerTransferLink("departure", params) + '</nav>';
+}
 function plan() {
-  const transfers = '<nav class="planner-transfers" aria-label="' + esc(t("공항 이동 계획", "Airport transfer plan")) + '">' +
-    '<a class="chip" href="#planner?scope=trip&amp;journey=arrival">' + esc(t("입국 · 숙소로", "Arrival · to accommodation")) + '</a>' +
-    '<a class="chip" href="#planner?scope=trip&amp;journey=departure">' + esc(t("귀국 · 공항으로", "Departure · to airport")) + '</a></nav>';
-  return plannerEntry("trip") + transfers + panel(
+  return plannerEntry("trip") + plannerTransferChoices() + panel(
     t("방문 순서", "Your stops"),
     '<div class="actions">' +
       button("new/entry", t("일정 추가", "Add a stop"), "primary", "plus") +

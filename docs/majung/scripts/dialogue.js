@@ -265,6 +265,15 @@ function renderReply(row) {
     );
   const msg = row.text ? replyParagraphs(row.text) : "";
   switch (row.kind) {
+    case "airport-departure":
+      return msg + '<div class="actions">' + plannerTransferLink("departure") +
+        button("go/depart", t("출발 시각 계산", "Calculate departure"), "chip") + '</div>';
+    case "planner-transfers": {
+      const choices = row.dates.length ? row.dates.map(day => plannerTransferChoices({
+        ...row.params, scope: "request", start: day, end: day, basis: row.basis,
+      })).join("") : plannerTransferChoices(row.params);
+      return '<p>' + esc(t("공항 이동 계획", "Airport transfer plan")) + '</p>' + choices;
+    }
     case "planner-city":
       return msg + '<div class="actions planner-city-links">' +
         Object.entries(plannerCities).map(([city, names]) => '<a class="chip" href="#planner?' +
@@ -542,29 +551,11 @@ function actionReply(action, text, label, glyph) {
 function localPage(key) {
   return actionReply("go/" + key, "", pair(pages[key]), pages[key][2]);
 }
-const airportReply = () => {
-  const departure = airportDeparture();
-  return {
-    ...localPage("depart"),
-    text:
-      t("출발 권장 시각", "Recommended departure") +
-      " · " +
-      departure.time +
-      (departure.previousDay ? " · " + t("전날", "Previous day") : "") +
-      "\n" +
-      t("공항 도착 목표", "Target arrival") +
-      " " +
-      state.departTarget +
-      " · " +
-      t("이동", "Travel") +
-      " " +
-      state.travelMinutes +
-      t("분 ", " min ") +
-      " + " +
-      state.extraMinutes +
-      t("분 ", " min "),
-  };
-};
+const airportReply = () => ({
+  kind: "airport-departure",
+  text: t("탑승권의 터미널과 수속 마감을 기준으로 출발 시각을 정하세요.",
+    "Plan your departure around the terminal and check-in deadline on your ticket."),
+});
 function rescueReply() {
   const { target, anchor, available } = rescueContext();
   const options = ["gallery", "rest"]
@@ -1154,6 +1145,7 @@ async function sendTravelRequest(q, starter, proposal) {
         "Which city are you in? Choose it to see an indoor route for the rain.") };
     }
     if (!reply && !arrival && submitPlannerJourney(q)) return;
+    if (!reply && !params) reply = plannerTransferQuestion(q);
     if (reply || params) {
       turn("user", "text", { text: q });
       studio.draft = "";

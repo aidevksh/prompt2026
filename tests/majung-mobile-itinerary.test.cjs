@@ -6,6 +6,83 @@ const { chromium } = require('playwright');
 
 const app = process.env.MAJUNG_URL || pathToFileURL(path.resolve(__dirname, '../docs/majung/index.html')).href;
 
+test('귀국 단계에서는 저장한 귀국일을 보고 출발 시각 계산을 따로 열어요', async t => {
+  const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ locale: 'en-US', viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
+  await page.goto(app + '#trip');
+  const form = page.locator('form[data-form=trip]');
+  for (const [key, value] of Object.entries({ arrival: '2026-12-11', departure: '2026-12-16', departureTime: '20:10', hotel: '명동역 호텔' })) {
+    await form.locator('[name=' + key + ']').fill(value);
+  }
+  await form.locator('[type=submit]').tap();
+  await page.goto(app + '#mytrip');
+  await page.locator('.ma-phase').first().tap();
+  await page.locator('[data-action="stage/3"]').tap();
+  await page.waitForURL(url => url.hash === '#home');
+  const summary = page.locator('.ma-home-context.ma-journey');
+  assert.match(await summary.innerText(), /Dec 16/);
+  assert.doesNotMatch(await summary.innerText(), /06:45|08:30/);
+  await summary.getByRole('link', { name: 'Departure · to airport' }).tap();
+  const card = page.locator('#planner-journey [aria-live]');
+  assert.match(await card.innerText(), /2026-12-16.*20:10/s);
+  await page.goBack();
+  await page.locator('[data-action="travel-context/ask/airport"]').first().tap();
+  const answer = page.locator('.ma-answer').last();
+  await answer.getByRole('link', { name: 'Departure · to airport' }).waitFor();
+  assert.doesNotMatch(await answer.innerText(), /06:45|08:30/);
+  await answer.getByRole('button', { name: 'Calculate departure' }).tap();
+  const calculator = page.locator('form[data-form=depart]');
+  await calculator.locator('[name=target]').fill('11:15');
+  await calculator.locator('[name=minutes]').fill('60');
+  await calculator.locator('[name=buffer]').fill('15');
+  await calculator.locator('[type=submit]').tap();
+  await page.goto(app + '#depart');
+  assert.equal(await page.locator('.number').innerText(), '10:00');
+});
+
+test('방향이 모호한 공항 질문은 날짜와 입국·귀국을 직접 골라요', async t => {
+  const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
+  t.after(() => browser.close());
+  const questions = {
+    ko: '오늘이나 내일 공항 이동은 어떻게 해? 공항은 아직 몰라.',
+    en: 'How do airport transfers work today or tomorrow? I don’t know my airport yet.',
+    ja: '今日か明日、空港の移動はどうすればいいですか？空港はまだ決まっていません。',
+    zh: '今天还是明天，机场接送怎么走？机场还没定。',
+  };
+  for (const [locale, question] of Object.entries(questions)) {
+    await t.test(locale, async t => {
+      const page = await browser.newPage({ locale, viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
+      t.after(() => page.close());
+      await page.clock.setFixedTime(new Date('2026-11-25T13:00:00+09:00'));
+      await page.goto(app + '#settings');
+      await page.locator('[data-action="toggle/large"]').tap();
+      await page.goto(app + '#home');
+      const trip = await page.evaluate(() => state.trip);
+      await page.locator('#askForm textarea').fill(question);
+      await page.locator('#askForm [type=submit]').tap();
+      const choices = page.locator('.ma-answer .planner-transfers');
+      await choices.first().waitFor();
+      assert.equal(await choices.count(), 2);
+      assert.doesNotMatch(await page.locator('.ma-answer').last().innerText(), /06:45|08:30/);
+      for (const [index, leg] of ['arrival', 'departure'].entries()) {
+        const day = '2026-11-' + (25 + index);
+        const link = choices.nth(index).locator('a[href*="journey=' + leg + '"]');
+        assert.ok((await link.boundingBox()).height >= 44);
+        await link.tap();
+        const panel = page.locator('#planner-journey');
+        await panel.locator('[data-choice=' + leg + '][aria-pressed=true]').waitFor();
+        assert.ok((await panel.locator('[aria-live]').innerText()).includes(day));
+        assert.equal(await panel.locator('[data-journey=airport][aria-pressed=true]').count(), 0);
+        await page.clock.setFixedTime(new Date('2026-11-27T09:00:00+09:00'));
+        await page.goBack();
+        await page.reload();
+      }
+      assert.deepEqual(await page.evaluate(() => state.trip), trip);
+    });
+  }
+});
+
 test('날짜 없는 비 링크는 오늘 비가 온다고 누른 뒤에만 변경안을 열어요', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());

@@ -46,6 +46,19 @@ function plannerTripCity() {
   return plannerNamedCity(state.trip.city) || plannerNamedCity(state.trip.hotel);
 }
 
+function plannerTransferQuestion(q) {
+  if (!/공항\s*(?:이동|교통|픽업|샌딩)|\bairport\s+(?:transfers?|transport(?:ation)?)\b|空港(?:の|での)?(?:移動|送迎|アクセス)|[机機][场場](?:接送|交通)/i.test(q)) return null;
+  const city = plannerNamedCity(q);
+  const basis = itineraryClock().date;
+  const mentions = q.match(/오늘|내일|모레|\b(?:day after tomorrow|today|tomorrow)\b|今日|今天|明後日|明日|明天|[后後]天|\d{4}-\d{2}-\d{2}|(?:\d{4}년\s*)?\d{1,2}월\s*\d{1,2}일/gi) || [];
+  const dates = mentions.map(words => {
+    if (/\d/.test(words)) return spokenDate(words, basis);
+    const offset = /모레|day after|明後日|[后後]天/i.test(words) ? 2 : /내일|tomorrow|明日|明天/i.test(words) ? 1 : 0;
+    return plannerDayOffset(basis, offset);
+  });
+  return { kind: "planner-transfers", params: city ? { city } : {}, basis, dates: [...new Set(dates.filter(plannerValidDate))] };
+}
+
 function plannerNextDate(baseDate, month, day) {
   const base = new Date(baseDate + "T12:00:00Z");
   for (let offset = 0; offset < 48; offset++) {

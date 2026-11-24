@@ -440,7 +440,7 @@ function airportDeparture() {
 function depart() {
   const departure = airportDeparture();
   return panel(
-    t("숙소 출발 시각", "Leave your hotel at"),
+    t("출발 시각 계산", "Calculate departure"),
     '<strong class="number">' +
       (departure.previousDay ? t("전날 ", "Previous day ") : "") +
       departure.time +
