@@ -43,7 +43,8 @@ class FakeOllama(BaseHTTPRequestHandler):
         time.sleep(FakeOllama.delay)
         if payload["format"] == "json":
             # The chat concierge (/api/intent) asks for free-form JSON.
-            return self.send({"message": {"content": json.dumps({"action": None, "message": FakeOllama.reply})}})
+            reply = FakeOllama.reply if isinstance(FakeOllama.reply, dict) else {"action": None, "message": FakeOllama.reply}
+            return self.send({"message": {"content": json.dumps(reply)}})
         ids = payload["format"]["properties"]["order"]["items"]["enum"]
         # A model that also tries an unknown place and repeats an approved one.
         self.send({"message": {"content": json.dumps({"order": ["lotteWorld", *reversed(ids), ids[0]]})}})
@@ -122,14 +123,45 @@ class DepartureTimeWithoutFlight(unittest.TestCase):
             self.assertEqual(self.reply(query, lang, message), serve.ASK_FLIGHT[lang], query)
 
     def test_answers_with_the_travelers_own_time_or_without_times_stay(self):
-        self.assertEqual(self.reply("My flight is at 19:50 from Incheon. When should I leave the hotel?", "en",
-                                    "Leave around 16:20."), "Leave around 16:20.")
-        self.assertEqual(self.reply("귀국날 몇 시에 호텔에서 나가?", "ko", "16:20에 나가세요.",
+        # With the travel time given too, a computed leave time is grounded in what the traveler said.
+        self.assertEqual(self.reply("My flight is at 19:50 from Incheon and it takes 60 minutes. When should I leave the hotel?",
+                                    "en", "Leave around 16:20."), "Leave around 16:20.")
+        self.assertEqual(self.reply("귀국날 몇 시에 호텔에서 나가? 공항까지 1시간 걸려.", "ko", "16:20에 나가세요.",
                                     trip={"departure": "2026-12-07", "departureTime": "19:50"}), "16:20에 나가세요.")
+        # A saved flight time alone: acknowledged, and the missing travel time is asked for.
+        self.assertEqual(self.reply("귀국날 몇 시에 호텔에서 나가?", "ko", "16:20에 나가세요.",
+                                    trip={"departure": "2026-12-07", "departureTime": "19:50"}), serve.ASK_TARGET["ko"])
         self.assertEqual(self.reply("귀국날 몇 시에 호텔에서 나가?", "ko", "항공편 시각을 알려 주세요."), "항공편 시각을 알려 주세요.")
         # Not a leave-time question: opening hours may carry times.
         self.assertEqual(self.reply("공항철도 매표소가 지금 영업 중이야?", "ko", "보통 06:00~22:00이지만 미확인이에요."),
                          "보통 06:00~22:00이지만 미확인이에요.")
+
+    def test_a_given_flight_time_is_acknowledged_not_asked_again(self):
+        # Hotel and travel time are unknown, so a computed leave time is a guess: ask for the missing parts.
+        for lang, query, message in [
+            ("en", "My flight is at 6pm from Incheon. When should I leave the hotel?", "Leave the hotel around 2:30 PM."),
+            ("zh", "我的航班是晚上7点，几点从酒店出发？", "建议您下午4点左右从酒店出发。"),
+            ("ja", "フライトは18時、仁川空港です。ホテルは何時に出ればいい？", "14時半ごろにホテルを出てください。"),
+            ("ko", "비행기가 오후 6시 인천 출발이야. 호텔에서 몇 시에 나가?", "공항 도착 목표 08:30으로 계산할게요."),
+        ]:
+            self.assertEqual(self.reply(query, lang, message, history=[]), serve.ASK_TARGET[lang], query)
+        # Repeating the traveler's own time in another form is fine.
+        for query, message in [("My flight is at 6pm from Incheon. When should I leave the hotel?", "Your flight is at 18:00 from Incheon."),
+                               ("비행기가 오후 6시 인천 출발이야. 호텔에서 몇 시에 나가?", "18:00 인천 출발 항공편이군요.")]:
+            self.assertEqual(self.reply(query, "en", message, history=[]), message)
+
+    def test_clock_minutes_reads_every_written_form(self):
+        for text, minutes in [("6pm", [1080]), ("7 a.m.", [420]), ("晚上7点", [1140]), ("下午4点半", [990]), ("18時", [1080]),
+                              ("오후 6시 반", [1110]), ("8시 30분", [510]), ("06:45", [405]), ("十八時", [1080]), ("午後3時", [900])]:
+            self.assertEqual(serve.clock_minutes(text), minutes, text)
+
+    def test_hour_only_answers_without_a_given_time_are_also_blocked(self):
+        for lang, query, message in [
+            ("zh", "回国那天我几点离开酒店？", "建议您下午4点左右离开酒店。"),
+            ("en", "So what time do I leave the hotel on my last day?", "Leave around 7am."),
+            ("ko", "귀국날 몇 시에 호텔에서 나가?", "보통 오전 7시에 나가면 돼요."),
+        ]:
+            self.assertEqual(self.reply(query, lang, message), serve.ASK_FLIGHT[lang], query)
 
 
 class QuietApp(serve.App):
@@ -216,9 +248,34 @@ class PlannerOrderApi(unittest.TestCase):
         system = FakeOllama.chats[0]["messages"][0]["content"]
         # Departure times copied from earlier default-based replies must not come back as facts.
         self.assertIn("Earlier assistant replies and form default values are not the traveler's facts", system)
+        self.assertIn("in any form (6pm, 晚上7点, 18時, 오후 6시) counts as given", system)
+        self.assertIn("An airport or city they named (Incheon, Gimpo, 仁川, 인천) is the departure airport", system)
         for words in ("wheelchairs, strollers, baby-changing tables", "never say you checked",
                       "written only in Hangul", "유모차로 안까지 다닐 수 있나요?", "own last paragraph"):
             self.assertIn(words, system)
+
+    def test_form_values_copied_from_field_defaults_are_dropped(self):
+        depart = {"id": "form/depart", "label": "Departure", "fields": [
+            {"key": "target", "type": "time", "value": "08:30"}, {"key": "minutes", "type": "number", "value": "75"},
+            {"key": "buffer", "type": "number", "value": "30"}]}
+        FakeOllama.reply = {"action": "form/depart", "values": {"target": "08:30", "minutes": 75, "buffer": 30},
+                            "message": "18時のフライトですね。"}
+
+        def ask(query):
+            request = Request(self.base + "/api/intent", data=json.dumps({
+                "query": query, "lang": "ja", "history": [], "context": {}, "catalog": [depart]}).encode(),
+                headers={"Content-Type": "application/json", "Origin": self.base})
+            with urlopen(request, timeout=20) as response:
+                return json.load(response)
+
+        self.assertEqual(ask("フライトは18時、仁川空港です。ホテルは何時に出ればいい？")["values"], {})
+        # Values the traveler actually said stay, in any written form.
+        self.assertEqual(ask("공항에 8시 30분까지 가고 이동은 75분 걸려")["values"], {"target": "08:30", "minutes": 75})
+        # The flight time is never the airport arrival target.
+        FakeOllama.reply = {"action": "form/depart", "values": {"target": "18:00"}, "message": ""}
+        self.assertEqual(ask("My flight is at 6pm from Incheon. When should I leave the hotel?")["values"], {})
+        FakeOllama.reply = {"action": "form/depart", "values": {"target": "15:00"}, "message": ""}
+        self.assertEqual(ask("My flight is at 6pm and I want to be at the airport by 3pm.")["values"], {"target": "15:00"})
 
     def test_chat_reply_keeps_the_korean_question_in_its_own_paragraph(self):
         FakeOllama.reply = "Please ask staff on site about wheelchair access. 휠체어로 들어갈 수 있는 입구가 있나요?"

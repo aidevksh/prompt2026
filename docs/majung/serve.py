@@ -241,7 +241,12 @@ def korean_question_reply(message, query, lang):
 
 # Leave-time questions ("when do I leave the hotel for my flight?"). Earlier replies built on
 # default values (06:45 for an 08:30 target) were being repeated by the model as fact.
-CLOCK = re.compile(r"(?<!\d)(?:[01]?\d|2[0-3])\s*(?::|：|시|時|点|點)\s*[0-5]\d(?!\d)")
+# A clock time in the forms travelers and the model use: 06:45, 6pm, 7 a.m., 18時, 晚上7点, 七点,
+# 오후 6시. Durations such as 1시간 or 2時間 are not times.
+CLOCK = re.compile(r"(?<!\d)(?:[01]?\d|2[0-3])\s*[:：]\s*[0-5]\d(?!\d)"
+                   r"|(?<![\d.:])(?:1[0-2]|0?[1-9])\s*[ap]\.?\s?m\b"
+                   r"|(?<!\d)(?:[01]?\d|2[0-3])\s*(?:시(?!간)|時(?!間)|点|點)"
+                   r"|[一二两三四五六七八九十]{1,3}\s*(?:点|點|時(?!間))", re.I)
 LEAVE_WORDS = re.compile(r"leave|depart|출발|나가|나서|出(?:発|る|れ|て)|出发|出發|离开|離開", re.I)
 TRIP_END_WORDS = re.compile(r"airport|flight|hotel|last day|공항|비행기|항공편|귀국|호텔|숙소|마지막\s*날|"
                             r"空港|フライト|帰国|ホテル|最終日|机场|機場|航班|回国|回國|酒店|最后一天", re.I)
@@ -254,19 +259,89 @@ ASK_FLIGHT = {
 }
 
 
-def departure_time_reply(message, data):
-    query = str(data.get("query") or "")
-    if not (LEAVE_WORDS.search(query) and TRIP_END_WORDS.search(query)) or not CLOCK.search(message):
-        return message
+def traveler_texts(data):
+    """The traveler's own words in this conversation; earlier assistant replies are not included."""
     history = data.get("history") if isinstance(data.get("history"), list) else []
-    own = [query] + [str(item.get("text") or "") for item in history
-                     if isinstance(item, dict) and item.get("role") == "user"]
+    return [str(data.get("query") or "")] + [str(item.get("text") or "") for item in history
+                                             if isinstance(item, dict) and item.get("role") == "user"]
+
+
+def copied_default(value, default, texts):
+    """A form value that only repeats the field's default (08:30 for an 18:00 flight) and that the
+    traveler never said. Numbers are compared in any written form: 08:30 matches 8시 30분."""
+    numbers = lambda text: [int(n) for n in re.findall(r"\d+", str(text))]
+    if default is None or (numbers(value) or str(value)) != (numbers(default) or str(default)):
+        return False
+    wanted = numbers(value)
+    if wanted and not re.search(r"[:：]", str(value)):
+        # A plain number such as 30 minutes is not the 30 inside "8시 30분".
+        texts = [re.sub(r"\d{1,2}\s*(?:[:：]|시|時|点|點)\s*\d{1,2}\s*(?:분|分)?", " ", text) for text in texts]
+    return not any(all(n in numbers(text) for n in wanted) if wanted else str(value) in text for text in texts)
+
+
+ASK_TARGET = {
+    "ko": "항공편 시각은 알겠어요. 숙소에서 공항까지 걸리는 시간과 공항에 도착할 목표 시각을 알려 주시면 출발 시각을 계산해 드릴게요.",
+    "en": "Got your flight time. Tell me how long it takes from your hotel to the airport and when you want to be "
+          "at the airport, and I'll work out when to leave.",
+    "ja": "フライトの時刻はわかりました。ホテルから空港までの所要時間と、空港に着きたい時刻を教えていただければ、出発時刻を計算します。",
+    "zh": "已了解您的航班时间。请告诉我从酒店到机场需要多长时间，以及您想几点到达机场，我来帮您算出发时间。",
+}
+PM_WORDS = re.compile(r"(?:오후|저녁|밤|下午|晚上|傍晚|午後|夜)\s*$")
+CJK_HOURS = dict(zip("一二两三四五六七八九", (1, 2, 2, 3, 4, 5, 6, 7, 8, 9)))
+FLIGHT_WORDS = re.compile(r"flight|비행기|항공편|航班|フライト|飛行機|航空便", re.I)
+TRAVEL_TIME = re.compile(r"\d+\s*(?:min(?:ute)?s?\b|hours?\b|hrs?\b|분|시간|分|小时|小時|時間)", re.I)
+
+
+def clock_minutes(text):
+    """Minutes after midnight for each clock time in the text, in any form CLOCK reads."""
+    found = []
+    for match in CLOCK.finditer(str(text)):
+        written, digits = match.group(0), re.findall(r"\d+", match.group(0))
+        if digits:
+            hour = int(digits[0])
+        else:
+            tens, _, ones = re.match(r"[一二两三四五六七八九十]+", written).group(0).rpartition("十")
+            hour = (CJK_HOURS.get(tens, 1) * 10 + CJK_HOURS.get(ones, 0)) if _ else CJK_HOURS.get(ones, 0)
+        minute = int(digits[1]) if len(digits) > 1 else 0
+        half = re.match(r"\s*(반|半|(\d{1,2})\s*(?:분|分))", str(text)[match.end():match.end() + 6])
+        if len(digits) <= 1 and half:
+            minute = 30 if half.group(1) in ("반", "半") else int(half.group(2))
+        if re.search(r"p\.?\s?m", written, re.I) and hour < 12:
+            hour += 12
+        elif re.search(r"a\.?\s?m", written, re.I) and hour == 12:
+            hour = 0
+        elif hour < 12 and PM_WORDS.search(str(text)[max(0, match.start() - 4):match.start()]):
+            hour += 12
+        found.append(hour * 60 + minute)
+    return found
+
+
+def flight_time_as_target(key, value, texts):
+    """The airport arrival target can't be the flight time itself (the latest time the traveler gave)."""
+    said = [t for text in texts if FLIGHT_WORDS.search(text) for t in clock_minutes(text)]
+    target = clock_minutes(value) if key == "target" else []
+    return bool(said and target) and target[0] == max(said)
+
+
+def departure_time_reply(message, data):
+    """In a leave-time answer only the traveler's own times may appear: without the hotel and travel time a
+    computed leave time is a guess, and earlier default-based replies (06:45) must not come back as fact."""
+    query = str(data.get("query") or "")
+    times = clock_minutes(message)
+    if not (LEAVE_WORDS.search(query) and TRIP_END_WORDS.search(query)) or not times:
+        return message
     context = data.get("context") if isinstance(data.get("context"), dict) else {}
     trip = context.get("trip") if isinstance(context.get("trip"), dict) else {}
     saved = [str(value) for key, value in trip.items() if re.search(r"depart|flight", str(key), re.I)]
-    if any(CLOCK.search(text) for text in own + saved):
-        return message  # A time the traveler gave or saved may be used and built on.
-    return ASK_FLIGHT.get(data.get("lang"), ASK_FLIGHT["en"])
+    own = traveler_texts(data)
+    given = [t for text in own + saved for t in clock_minutes(text)]
+    if not given:
+        return ASK_FLIGHT.get(data.get("lang"), ASK_FLIGHT["en"])
+    # Times the traveler gave may be repeated; a computed time needs their travel time as well.
+    travel = any(TRAVEL_TIME.search(text) for text in own)
+    if all(t in given for t in times) or travel:
+        return message
+    return ASK_TARGET.get(data.get("lang"), ASK_TARGET["en"])
 
 
 def completion(model, instruction, content, image=None):
@@ -400,9 +475,13 @@ class App(SimpleHTTPRequestHandler):
                 "Describe what would change, never claim an action has been executed. "
                 "Earlier assistant replies and form default values are not the traveler's facts: never state when to leave "
                 "the hotel, an airport arrival target or a flight time unless the traveler said it in this conversation or "
-                "it is saved in trip (flight, departureTime), and never give typical or usual times instead. When they ask "
-                "when to leave for the airport or the hotel and no flight time is known, ask for their flight time and "
-                "departure airport in one short sentence. "
+                "it is saved in trip (flight, departureTime), and never give typical or usual times instead. A flight time "
+                "the traveler mentions in any form (6pm, 晚上7点, 18時, 오후 6시) counts as given: use it with the airport "
+                "they named and do not ask for it or a flight number again. An airport or city they named (Incheon, Gimpo, "
+                "仁川, 인천) is the departure airport. The airport arrival target is never the flight time. Without their "
+                "travel time to the airport, do not work out a leave time; ask for that travel time and when they want "
+                "to be at the airport. When they ask when to leave for the airport or "
+                "the hotel and no flight time is known, ask for their flight time and departure airport in one short sentence. "
                 "Accessibility (steps or stairs, ramps, elevators, wheelchairs, strollers, baby-changing tables, "
                 "accessible toilets) is unverified in this app: never say a place is or is not accessible, and never say "
                 "you checked, are checking or will check it. Write the message in the language of the lang code "
@@ -416,8 +495,12 @@ class App(SimpleHTTPRequestHandler):
             item = actions.get(action, {})
             schema = actions.get(item.get("fieldsFrom"), item)
             keys = {field["key"] for field in schema.get("fields", [])}
+            defaults = {field["key"]: field.get("value") for field in schema.get("fields", [])
+                        if field.get("value") not in (None, "")}
+            own = traveler_texts(data)
             values = {k: v for k, v in (result.get("values") or {}).items()
-                      if k in keys and isinstance(v, (int, float, str))}
+                      if k in keys and isinstance(v, (int, float, str))
+                      and not copied_default(v, defaults.get(k), own) and not flight_time_as_target(k, v, own)}
             message = departure_time_reply(str(result.get("message", ""))[:1200], data)
             self.reply(200, {"action": action if action in actions else None, "values": values,
                              "message": korean_question_reply(message, data.get("query"), data.get("lang"))})
