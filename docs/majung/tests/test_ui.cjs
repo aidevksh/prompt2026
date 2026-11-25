@@ -342,6 +342,28 @@ test("the default transit tab retains the six mode guides and Google Maps handof
   `);
 });
 
+test("transit details show boarding, intermediate stop counts, and exact map pins", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    const rides = [
+      { vehicle: "SUBWAY", line: "4호선", headsign: "오이도", from: "서울역", to: "이촌역", stopCount: 4,
+        fromLocation: [37.555, 126.9707], toLocation: [37.5223, 126.9735], boardAt: "2026-12-10T09:13:00+09:00" },
+      { vehicle: "BUS", line: "400", from: "이촌역", to: "박물관", stopCount: 1, fromLocation: [999, 126.97] },
+      { vehicle: "BUS", line: "502", from: "박물관", to: "용산역" },
+    ];
+    const details = transitRouteDetail({ rides, fareKrw: null });
+    assert.match(details, /승차[\s\S]*서울역[\s\S]*중간 정차 · 3곳[\s\S]*하차[\s\S]*이촌역/);
+    assert.match(details, /오이도 · 방면/);
+    assert.match(details, /datetime="2026-12-10T09:13:00\+09:00"/);
+    assert.match(details, /query=37\.555%2C126\.9707/);
+    assert.match(details, /query=37\.5223%2C126\.9735/);
+    assert.match(details, /aria-label="승차 · 서울역 · 지도에서 보기"/);
+    assert.match(details, /중간 정차 없음/);
+    assert.equal([...details.matchAll(/ma-transit-stop-count/g)].length, 2);
+    assert.equal([...details.matchAll(/maps\/search/g)].length, 2);
+  `);
+});
+
 test("the home mobility shortcut opens the route finder with a GPS origin control", () => {
   const { run } = loadApp();
   run(String.raw`

@@ -209,6 +209,32 @@ function rideVehicle(vehicle) {
   return t("대중교통", "Public transit");
 }
 
+function transitStop(label, name, location, at) {
+  const point = coordinatePair(location);
+  const time = at && travelTimeLabel(at);
+  if (!name && !point && !time) return "";
+  const mapUrl = point ? "https://www.google.com/maps/search/?" + new URLSearchParams({ api: "1", query: point.join(",") }) : "";
+  const mapLabel = [label, name, t("지도에서 보기", "View on map")].filter(Boolean).join(" · ");
+  return `<div class="ma-transit-stop-row">
+    <div><small>${esc(label)}</small>${name ? `<strong dir="auto">${esc(name)}</strong>` : ""}
+      ${time ? `<time datetime="${esc(at)}">${esc(time)}</time>` : ""}</div>
+    ${mapUrl ? `<a class="chip" href="${esc(mapUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(mapLabel)}">
+      ${icon("pin")}${esc(t("지도", "Map"))}</a>` : ""}
+  </div>`;
+}
+
+function transitRideDetail(ride) {
+  const board = transitStop(t("승차", "Board"), ride.from, ride.fromLocation, ride.boardAt);
+  const alight = transitStop(t("하차", "Get off"), ride.to, ride.toLocation, ride.alightAt);
+  const count = Number.isSafeInteger(ride.stopCount) && ride.stopCount > 0 ? ride.stopCount - 1 : null;
+  const intermediate = count === null ? "" : count === 0 ? t("중간 정차 없음", "No stops in between")
+    : t("중간 정차", "Stops in between") + " · " + new Intl.NumberFormat(state.lang).format(count) + t("곳", "");
+  return `<li><strong dir="auto">${esc([rideVehicle(ride.vehicle), ride.line].filter(Boolean).join(" · "))}</strong>
+    ${ride.headsign ? `<small dir="auto">${esc(ride.headsign)} · ${esc(t("방면", "Direction"))}</small>` : ""}
+    ${board || alight || intermediate ? `<div class="ma-transit-stops">${board}
+      ${intermediate ? `<p class="ma-transit-stop-count">${esc(intermediate)}</p>` : ""}${alight}</div>` : ""}</li>`;
+}
+
 function transitRouteDetail(route) {
   const departure = route.departure && travelTimeLabel(route.departure);
   const arrival = route.arrival && travelTimeLabel(route.arrival);
@@ -223,9 +249,7 @@ function transitRouteDetail(route) {
       ${arrival ? `<span>${esc(t("도착 예상", "Expected arrival"))} ${esc(arrival)}</span>` : ""}</div>` : ""}
     ${!route.timed && departure ? note(t("소요 시간을 바탕으로 계산했어요. 세부 출발 시각은 지도에서 확인하세요.", "Calculated from the trip duration. Verify exact times in Maps.")) : ""}
     ${minutesLate > 0 ? note(t("이 경로로 지금 출발하면 목표 시각보다 ", "Leaving now on this route is expected to be late by ") + travelMinutes(minutesLate) + t(" 늦게 도착할 수 있어요.", ".")) : ""}
-    ${route.rides.length ? `<ol class="ma-travel-rides">${route.rides.map((ride) => `<li><strong dir="auto">${esc([rideVehicle(ride.vehicle), ride.line].filter(Boolean).join(" · "))}</strong>
-      ${ride.from || ride.to ? `<span dir="auto">${esc([ride.from, ride.to].filter(Boolean).join(" → "))}</span>` : ""}
-      ${ride.headsign ? `<small dir="auto">${esc(ride.headsign)} · ${esc(t("방면", "Direction"))}</small>` : ""}</li>`).join("")}</ol>` : ""}
+    ${route.rides.length ? `<ol class="ma-travel-rides">${route.rides.map(transitRideDetail).join("")}</ol>` : ""}
     <p>${route.fareKrw === null ? esc(t("제공된 요금 정보 없음", "No fare provided")) : esc(t("예상 교통비", "Estimated fare") + " · " + money(route.fareKrw))}</p>
     ${operators.length ? `<p dir="auto">${esc(t("운영사", "Operators") + " · " + operators.join(" · "))}</p>` : ""}
     ${warnings.map((warning) => note(warning)).join("")}

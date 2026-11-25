@@ -66,6 +66,26 @@
 }
 .ma-travel-rides li > * { display: block; }
 .ma-travel-rides li { padding-inline-start: .15rem; }
+.ma-transit-stops {
+  margin-block-start: .35rem;
+  padding-inline-start: .7rem;
+  border-inline-start: 2px solid var(--line);
+}
+.ma-transit-stop-row, .ma-transit-stop-row > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .2rem .55rem;
+}
+.ma-transit-stop-row { align-items: center; justify-content: space-between; }
+.ma-transit-stop-row .chip {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+}
+.ma-transit-stop-row :is(small, time), .ma-transit-stop-count { color: var(--muted); font-size: .9em; }
+.ma-transit-stop-count { margin-block: .25rem; }
 .ma-access-stages li > .line { display: flex; flex-wrap: wrap; gap: .35rem .65rem; }
 .ma-travel-source { color: var(--muted); font-size: .85em; }
 .ma-google-attribution { font: 400 .875rem Roboto, sans-serif; white-space: nowrap; }

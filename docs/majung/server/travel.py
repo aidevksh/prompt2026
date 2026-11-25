@@ -24,6 +24,7 @@ ROUTE_FIELDS = ",".join((
     "routes.legs.startLocation.latLng", "routes.legs.endLocation.latLng",
     "routes.legs.steps.travelMode", "routes.legs.steps.staticDuration",
     "routes.legs.steps.transitDetails.stopDetails",
+    "routes.legs.steps.transitDetails.stopCount",
     "routes.legs.steps.transitDetails.headsign",
     "routes.legs.steps.transitDetails.transitLine.name",
     "routes.legs.steps.transitDetails.transitLine.nameShort",
@@ -296,7 +297,9 @@ def route_timestamp(value):
 
 
 def location_of(location):
-    point = location.get("latLng", {})
+    point = location.get("latLng") if isinstance(location, dict) else None
+    if not isinstance(point, dict):
+        return None
     try:
         return list(coordinates(point.get("latitude"), point.get("longitude")))
     except ValueError:
@@ -323,6 +326,11 @@ def normalize_route(route, target):
             continue
         details = step.get("transitDetails", {})
         stops = details.get("stopDetails", {})
+        boarding = stops.get("departureStop", {})
+        alighting = stops.get("arrivalStop", {})
+        board_at = route_time(stops.get("departureTime"))
+        alight_at = route_time(stops.get("arrivalTime"))
+        stop_count = details.get("stopCount")
         line = details.get("transitLine", {})
         for agency in line.get("agencies", []):
             name = agency.get("name")
@@ -332,20 +340,23 @@ def normalize_route(route, target):
             "line": str(line.get("nameShort") or line.get("name") or "")[:80],
             "vehicle": line.get("vehicle", {}).get("type", ""),
             "headsign": str(details.get("headsign") or "")[:100],
-            "from": str(stops.get("departureStop", {}).get("name") or "")[:100],
-            "to": str(stops.get("arrivalStop", {}).get("name") or "")[:100],
+            "from": str(boarding.get("name") or "")[:100],
+            "to": str(alighting.get("name") or "")[:100],
+            "fromLocation": location_of(boarding.get("location")),
+            "toLocation": location_of(alighting.get("location")),
+            "boardAt": route_timestamp(board_at),
+            "alightAt": route_timestamp(alight_at),
+            "stopCount": stop_count if type(stop_count) is int and stop_count > 0 else None,
         }
         rides.append(ride)
         if len(rides) == 1:
-            first = route_time(stops.get("departureTime"))
             before = [seconds(item.get("staticDuration")) for item in steps[:index]]
-            if first and all(value is not None for value in before):
-                depart = first - timedelta(seconds=sum(before))
+            if board_at and all(value is not None for value in before):
+                depart = board_at - timedelta(seconds=sum(before))
         if len(rides) == transfer_count:
-            last = route_time(stops.get("arrivalTime"))
             after = [seconds(item.get("staticDuration")) for item in steps[index + 1:]]
-            if last and all(value is not None for value in after):
-                arrive = last + timedelta(seconds=sum(after))
+            if alight_at and all(value is not None for value in after):
+                arrive = alight_at + timedelta(seconds=sum(after))
     timed = bool(depart and arrive and depart < arrive)
     if not timed and target:
         arrive = target
