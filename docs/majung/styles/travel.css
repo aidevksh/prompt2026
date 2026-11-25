@@ -52,7 +52,10 @@
 .ma-travel-links { gap: .4rem .7rem; margin-block: .7rem; }
 .ma-travel-links :is(a, button), .ma-travel-tips summary { min-block-size: 44px; }
 .ma-travel-links a { display: inline-flex; align-items: center; }
-.ma-travel-links a[hidden] { display: none; }
+.ma-travel-links [hidden] { display: none; }
+.ma-travel-links #travel-position-trigger[aria-disabled="true"] { cursor: wait; }
+.ma-travel-position-status { margin-block: 0; }
+.ma-travel-position-status:not(:empty) { margin-block-end: .45rem; }
 .ma-travel-tips summary { align-content: center; cursor: pointer; }
 .ma-travel-rides {
   display: grid;

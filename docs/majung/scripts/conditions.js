@@ -101,12 +101,13 @@ function locateWeather() {
       point: point.map((part) => Number(part.toFixed(2))),
       position: ++currentWeatherPosition,
     };
-    route("weather", { journeyWeather: 1, ...(ui.travelStopId ? { stop: ui.travelStopId } : {}), period: "now" });
+    route("weather", { journeyWeather: 1, ...travelRouteParams(), period: "now" });
   });
 }
 
 function clearWeatherLocation() {
   pendingTravelPosition = null;
+  travelPositionFeedback = null;
   currentWeatherLocation = null;
   render();
   refreshWeather(weatherTarget());
@@ -348,12 +349,12 @@ function weatherPage() {
   if (ui.travelSample) return weatherDemo();
   if (!ui.routeWeather) {
     return panel(t("서울 날씨", "Live weather"),
-      defaultForecastBody() + defaultWeatherNotice() + `<div class="actions">
+      defaultForecastBody() + defaultWeatherNotice() + `<div class="actions ma-travel-links">
       ${button("refreshweather", t("현재 예보 조회", "Update weather"), "primary", "cloud")}
-      ${button("weather-location", t("내 주변 날씨", "Weather near me"), "chip", "pin")}
+      ${travelPositionButtons("weather-location", t("내 주변 날씨", "Weather near me"))}
       ${linkPage("rescue", "chip")}
       <a class="chip" href="#weather?journeyWeather=1">${esc(t("이동 중 날씨", "Weather for the trip"))}</a>
-      </div>${weatherLocationNote()}` + external("provider", "https://open-meteo.com/en/docs", t("날씨 출처", "Weather source"))) +
+      </div>${travelPositionStatus()}${weatherLocationNote()}` + external("provider", "https://open-meteo.com/en/docs", t("날씨 출처", "Weather source"))) +
       weatherSampleEntry();
   }
   const stop = travelStop();
@@ -371,12 +372,12 @@ function weatherPage() {
     ${pending && cachedWeather(target) ? `<p role="status">${esc(t("최신 예보를 확인하고 있어요.", "Checking for a newer forecast…"))}</p>` : ""}
     <div class="actions ma-travel-links">
       ${target && !pending ? button("refreshweather", t("예보 다시 조회", "Refresh forecast"), "chip", "cloud") : ""}
-      ${button("weather-location", t("내 주변 날씨", "Weather near me"), "chip", "pin")}
+      ${travelPositionButtons("weather-location", t("내 주변 날씨", "Weather near me"))}
       ${currentWeatherLocation ? button("weather-location-clear", t("위치 사용 취소", "Stop using my location"), "chip") : ""}
       ${!target ? button("travel-transit", t("교통 경로 조회", "Find a route"), "primary", "route") : ""}
       <a class="chip" href="#weather">${esc(t("서울 날씨", "Seoul weather"))}</a>
       ${external("warnings", "https://www.weather.go.kr/w/weather/warning/status.do", t("기상청 특보 확인", "Check KMA weather alerts"))}
-    </div>${weatherLocationNote()}`);
+    </div>${travelPositionStatus()}${weatherLocationNote()}`);
 }
 
 function weatherLocationNote() {

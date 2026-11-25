@@ -2,6 +2,7 @@
 
 const transitLookup = { request: null, result: null, selected: 0, stop: "", stopVersion: "", checkedAt: 0 };
 let pendingTravelPosition = null;
+let travelPositionFeedback = null;
 const transitSample = {
   appointment: "14:00", departure: "13:04",
   origin: ["경복궁", "Gyeongbokgung Palace"], destination: ["국립중앙박물관", "National Museum of Korea"],
@@ -60,8 +61,45 @@ function coordinatePair(value) {
   return pair.length === 2 && pair.every(Number.isFinite) && Math.abs(pair[0]) <= 90 && Math.abs(pair[1]) <= 180 ? pair : null;
 }
 
+function travelPositionButtons(action, label) {
+  const pending = pendingTravelPosition?.hash === location.hash;
+  return `<button type="button" class="chip" data-action="${esc(action)}" id="travel-position-trigger"
+    aria-disabled="${pending}" aria-describedby="travel-position-status">${icon("pin")}<span>${esc(label)}</span></button>
+    <button type="button" class="chip" data-action="travel-position-cancel" id="travel-position-cancel" ${pending ? "" : "hidden"}>
+    <span>${esc(t("위치 확인 취소", "Cancel location check"))}</span></button>`;
+}
+
+function travelPositionStatus() {
+  const message = travelPositionFeedback?.hash === location.hash ? travelPositionFeedback.message : "";
+  return `<p id="travel-position-status" class="ma-travel-position-status" role="status">${esc(message)}</p>`;
+}
+
+function setTravelPositionFeedback(message) {
+  travelPositionFeedback = message ? { hash: location.hash, message } : null;
+  const status = document.getElementById("travel-position-status");
+  if (!status) {
+    if (message) notify(message);
+    return;
+  }
+  status.textContent = message;
+  const pending = pendingTravelPosition?.hash === location.hash;
+  const trigger = document.getElementById("travel-position-trigger");
+  const cancel = document.getElementById("travel-position-cancel");
+  trigger?.setAttribute("aria-disabled", String(pending));
+  if (cancel) {
+    if (!pending && document.activeElement === cancel) trigger?.focus();
+    cancel.hidden = !pending;
+  }
+}
+
+function cancelTravelPosition() {
+  if (pendingTravelPosition?.hash !== location.hash) return;
+  pendingTravelPosition = null;
+  setTravelPositionFeedback(t("위치 확인을 취소했어요.", "Location check cancelled."));
+}
+
 function requestTravelPosition(maxAccuracy, fallback, apply) {
-  const unavailable = (message) => notify(message + " " + fallback);
+  const unavailable = (message) => setTravelPositionFeedback(message + " " + fallback);
   if (globalThis.isSecureContext === false || location.protocol === "file:") {
     unavailable(t("휴대폰 위치는 HTTPS 주소에서 사용할 수 있어요.", "Location on a phone requires an HTTPS address."));
     return;
@@ -79,7 +117,7 @@ function requestTravelPosition(maxAccuracy, fallback, apply) {
     pendingTravelPosition = null;
     return location.hash === hash;
   };
-  notify(t("현재 위치를 확인하고 있어요.", "Finding your location…"));
+  setTravelPositionFeedback(t("현재 위치를 확인하고 있어요.", "Finding your location…"));
   navigator.geolocation.getCurrentPosition(({ coords }) => {
     if (!finish()) return;
     const point = coordinatePair([coords.latitude, coords.longitude]);
@@ -87,7 +125,7 @@ function requestTravelPosition(maxAccuracy, fallback, apply) {
       unavailable(t("현재 위치를 정확히 확인하기 어려워요.", "Your location is not accurate enough."));
       return;
     }
-    notify("");
+    setTravelPositionFeedback("");
     apply(point);
   }, (error) => {
     if (!finish()) return;
@@ -343,10 +381,10 @@ function transportView() {
           field("buffer", t("도착 여유 (분)", "Arrival buffer (min)"), "number", trip.buffer, 'required min="0" max="60" step="1" inputmode="numeric"'),
         t("추천 경로 조회", "Find routes")) +
       `</div><div class="actions ma-travel-links">
-        ${busy ? "" : button("transit-location", t("현재 위치를 출발지로", "Use my location as origin"), "chip", "pin")}
+        ${busy ? "" : travelPositionButtons("transit-location", t("현재 위치를 출발지로", "Use my location as origin"))}
         ${transitDirections(trip)}
       </div>` +
-      (busy ? "" : `<small>${esc(t("허용한 출발 좌표는 Google 경로 조회에 사용돼요.", "If you allow it, your origin coordinates are used to request routes from Google."))}</small>`) +
+      (busy ? "" : travelPositionStatus() + `<small>${esc(t("허용한 출발 좌표는 Google 경로 조회에 사용돼요.", "If you allow it, your origin coordinates are used to request routes from Google."))}</small>`) +
       `<div data-transit-results>${transitResults()}
       <div class="actions ma-travel-links">
         ${button("travel-access", t("엘리베이터·출구 확인", "Check lifts and exits"), "chip", "sliders")}
@@ -373,6 +411,7 @@ async function submitTransit(values) {
     return;
   }
   pendingTravelPosition = null;
+  travelPositionFeedback = null;
   cancelTransitLookup();
   const stop = ui.travelStopId || "";
   const query = { from, to, date, time, buffer, stop, stopVersion: stopVersion(travelStop()), useCurrentLocation };
@@ -429,8 +468,11 @@ function locateTransitOrigin() {
     const field = formElement?.querySelector('[name="from"]');
     if (!field || field.value !== previousOrigin) return;
     field.value = point.map((value) => value.toFixed(5)).join(",");
+    if (field.dataset) field.dataset.locatedOrigin = field.value;
     field.dispatchEvent(new Event("input", { bubbles: true }));
     if (formElement.reportValidity()) submitTransit({ ...Object.fromEntries(new FormData(formElement)), useCurrentLocation: true });
+    else setTravelPositionFeedback(t("현재 위치를 출발지로 입력했어요. 목적지를 확인한 뒤 경로를 조회하세요.",
+      "Your location is set as the origin. Check the destination, then find routes."));
   });
 }
 

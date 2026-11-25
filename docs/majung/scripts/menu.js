@@ -95,9 +95,9 @@ function menuOrderPhrase(menu) {
 }
 
 function koreanOrderSpeech(phrase) {
-  const servings = /(?:\s*[（(]\s*)?([1-9]\d?)\s*[-–—−~∼～]\s*([1-9]\d?)\s*인(?:분|용)?(?![가-힣])(?:\s*[)）])?/gu;
+  const servings = /(?<![\d０-９])(?:\s*[（(]\s*)?([1-9１-９][\d０-９]?)\s*[-–—−－~∼～〜]\s*([1-9１-９][\d０-９]?)\s*인(?:\s*[분용])?(?![가-힣])(?:\s*[)）])?/gu;
   return phrase.replace(servings, (_, first, last, offset) =>
-    `${offset ? ", " : ""}${koreanQuantity(Number(first))} 명에서 ${koreanQuantity(Number(last))} 명이 먹는 양으로`,
+    `${offset ? ", " : ""}${koreanQuantity(Number(first.normalize("NFKC")))} 명에서 ${koreanQuantity(Number(last.normalize("NFKC")))} 명이 먹는 양으로`,
   ).replace(/\s+,/g, ",");
 }
 
@@ -160,6 +160,7 @@ function selectMenuItem(index) {
   if (!item) return;
   state.lastMenu = {
     original: item.korean,
+    printedName: item.original === item.korean ? undefined : item.original,
     translation: menuItemName(item, menuScan.result.language),
     language: menuScan.result.language,
     price: item.price,
@@ -212,14 +213,20 @@ function recordOrderItem() {
   if (!price?.reportValidity()) return;
   const quantity = menu.quantity;
   const unitPrice = price.value === "" ? null : price.valueAsNumber;
-  const row = state.orderItems.find((item) => item.name === menu.original && item.unitPrice === unitPrice);
+  const row = state.orderItems.find((item) => item.name === menu.original && item.unitPrice === unitPrice &&
+    (!item.printedName || !menu.printedName || receiptKey(item.printedName) === receiptKey(menu.printedName)));
   if (row && row.quantity + quantity > 999) {
     notify(t("한 품목은 최대 999개까지 기록할 수 있어요.", "Record up to 999 of each item.", menu.language));
     return;
   }
   menu.price = unitPrice;
-  if (row) row.quantity += quantity;
-  else state.orderItems.push({ id: newRecordId(), name: menu.original, label: menu.translation, quantity, unitPrice });
+  if (row) {
+    row.quantity += quantity;
+    if (!row.printedName && menu.printedName) row.printedName = menu.printedName;
+  } else {
+    state.orderItems.push({ id: newRecordId(), name: menu.original, printedName: menu.printedName,
+      label: menu.translation, quantity, unitPrice });
+  }
   persist();
   render();
   notify(t("이번 주문에 추가했어요.", "Added to your current order.", menu.language));

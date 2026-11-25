@@ -112,9 +112,15 @@ function route(key, params = {}) {
   }
   location.hash = hash;
 }
+function travelRouteParams(stop = ui.travelStopId) {
+  if (stop) return { stop };
+  const params = new URLSearchParams(location.hash.split("?")[1]);
+  return params.get("manual") === "1" ? { manual: 1 } : {};
+}
 function readRoute() {
   closeDialog(false);
   if (pendingTravelPosition?.hash !== location.hash) pendingTravelPosition = null;
+  if (travelPositionFeedback?.hash !== location.hash) travelPositionFeedback = null;
   const wasImageSample = ui.imageSample;
   const [raw, query] = location.hash.slice(1).split("?"),
     params = new URLSearchParams(query);
@@ -470,7 +476,7 @@ function dispatch(id, onComplete) {
     return;
   }
   if (action === "weatherperiod" && Object.hasOwn(weatherPeriods, key)) {
-    if (!ui.travelSample) route("weather", { journeyWeather: 1, ...(ui.travelStopId ? { stop: ui.travelStopId } : {}), period: key });
+    if (!ui.travelSample) route("weather", { journeyWeather: 1, ...travelRouteParams(), period: key });
     return;
   }
   if (action === "journeystop") {
@@ -491,7 +497,7 @@ function dispatch(id, onComplete) {
       }
       return;
     }
-    const params = stop ? { stop } : {};
+    const params = travelRouteParams(stop);
     if (page === "weather") {
       params.journeyWeather = 1;
       if (stop || activeTransitRoute()?.arrival) params.period = "arrival";
@@ -502,6 +508,7 @@ function dispatch(id, onComplete) {
   }
   if (action === "transit-location") return locateTransitOrigin();
   if (action === "weather-location") return locateWeather();
+  if (action === "travel-position-cancel") return cancelTravelPosition();
   if (action === "weather-location-clear" && ui.routeWeather) return clearWeatherLocation();
   if (action === "mode") {
     const mode = Number(key);
@@ -726,8 +733,10 @@ function submitForm(f) {
     return;
   }
   if (kind === "transit") {
-    if (ui.transitCompare) submitTransit(d);
-    else {
+    if (ui.transitCompare) {
+      const origin = f.querySelector('[name="from"]');
+      submitTransit({ ...d, useCurrentLocation: origin?.dataset?.locatedOrigin === d.from.trim() });
+    } else {
       ui.legacyTransitQuery = { from: d.from.trim(), to: d.to.trim() };
       render();
     }

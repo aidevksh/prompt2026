@@ -118,6 +118,7 @@ function readReceiptDraft(formElement) {
         result[key] = key === "name" ? (fields[prefix + key] || "").trim() : number(fields[prefix + key]);
       }
       if (group === "items") result.orderId = fields[prefix + "orderId"] || "";
+      if (group === "orders" && result.name !== row.name) delete result.printedName;
       return result;
     });
   }
@@ -143,7 +144,8 @@ function receiptComparison(draft) {
   const unmatched = [];
   for (const line of charges) {
     const key = receiptKey(line.name);
-    const exact = key ? orders.filter((row) => receiptKey(row.name) === key) : [];
+    const exact = key ? orders.filter((row) => receiptKey(row.name) === key ||
+      (typeof row.printedName === "string" && receiptKey(row.printedName) === key)) : [];
     const shortened = key && !exact.length && key === receiptKey(baseReceiptName(line.name))
       ? orders.filter((row) => receiptKey(baseReceiptName(row.name)) === key) : [];
     const id = matches.has(line.orderId) ? line.orderId :

@@ -57,6 +57,69 @@ test("menu-verified price and quantity carry into the current order", () => {
   `);
 });
 
+test("an English menu keeps the printed serving amount on the card and speaks it in Korean", () => {
+  const { context, run } = loadApp();
+  const spoken = [];
+  const koreanVoice = { lang: "ko-KR" };
+  context.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  context.window.speechSynthesis = context.speechSynthesis = {
+    getVoices: () => [{ lang: "en-US" }, koreanVoice], cancel() {}, speak: (utterance) => spoken.push(utterance),
+  };
+  run(String.raw`
+    const original = "매운갈비찜 （３－４ 인 분）";
+    state.menuLanguage = "en";
+    menuScan.result = { language: menuLanguage(), items: [{ original, korean: original,
+      translated: "Spicy Braised Ribs (Serves 3–4)", price: 42000 }] };
+    assert.match(menuFeedback(), /lang="en"[\s\S]*Choose a dish to order[\s\S]*Spicy Braised Ribs/);
+    dispatch("menu-item/0");
+    readRoute();
+    nodes["order-quantity"] = { valueAsNumber: 2, reportValidity: () => true };
+    dispatch("speak");
+    assert.equal(ui.customPhrase, original + " 두 개 주세요.");
+    assert.match(showcard(), /매운갈비찜 （３－４ 인 분） 두 개 주세요\./);
+    assert.equal(koreanOrderSpeech("갈비찜 (3〜4인) 한 개 주세요."), "갈비찜, 세 명에서 네 명이 먹는 양으로 한 개 주세요.");
+    assert.equal(koreanOrderSpeech("단체용 (120-30인)"), "단체용 (120-30인)");
+  `);
+  assert.equal(spoken.length, 1);
+  assert.equal(spoken[0].lang, "ko-KR");
+  assert.equal(spoken[0].voice, koreanVoice);
+  assert.equal(spoken[0].text, "매운갈비찜, 세 명에서 네 명이 먹는 양으로 두 개 주세요.");
+});
+
+test("receipt matching uses a unique printed menu name and discards that name if the order is corrected", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    menuScan.result = { language: "en", items: [{ original: "Seafood Pancake", korean: "해물파전",
+      translated: "Korean seafood fritter", price: 22000 }] };
+    dispatch("menu-item/0");
+    readRoute();
+    nodes["order-quantity"] = { valueAsNumber: 1, reportValidity: () => true };
+    nodes["order-price"] = { value: "22000", valueAsNumber: 22000, reportValidity: () => true };
+    recordOrderItem();
+    assert.equal(state.orderItems[0].printedName, "Seafood Pancake");
+    startReceiptReview({ merchant: "테스트 식당", total: 22000,
+      items: [{ name: "Seafood Pancake", quantity: 1, unitPrice: 22000, amount: 22000 }] });
+    const draft = getReceiptDraft();
+    assert.equal(receiptComparison(draft).rows[0].status, "matches");
+    assert.equal(receiptComparison(draft).unmatched.length, 0);
+    draft.receipt.orders.push({ ...draft.receipt.orders[0], name: "해산물전", id: "other" });
+    assert.equal(receiptComparison(draft).unmatched.length, 1);
+    const order = draft.receipt.orders[0];
+    draft.receipt.items[0].orderId = order.id;
+    assert.equal(receiptComparison(draft).rows[0].status, "matches");
+    ui.receipt = draft;
+    const corrected = readReceiptDraft({ values: { "receipt-orders-0-name": "김치전" } });
+    assert.equal(corrected.receipt.orders[0].printedName, undefined);
+    menuScan.result = { language: "en", items: [{ original: "House Seafood Pancake", korean: "해물파전",
+      translated: "House seafood fritter", price: 22000 }] };
+    dispatch("menu-item/0");
+    readRoute();
+    recordOrderItem();
+    assert.equal(state.orderItems.length, 2);
+    assert.equal(state.orderItems[1].printedName, "House Seafood Pancake");
+  `);
+});
+
 test("receipt may omit a serving-size suffix only when one order matches", () => {
   const { run } = loadApp();
   run(String.raw`
@@ -289,6 +352,40 @@ test("the itinerary comparison routes from the prior stop to the next itinerary 
   `);
 });
 
+test("trip weather preserves a manually entered destination when returning to routes", async () => {
+  const { run, context } = loadApp();
+  context.navigator = { geolocation: { getCurrentPosition: (success) =>
+    success({ coords: { latitude: 37.55, longitude: 126.97, accuracy: 50 } }) } };
+  await run(String.raw`
+    (async () => {
+      state.trip.hotel = "서울 호텔";
+      state.itinerary = [{ id: "next", date: "2026-12-10", time: "11:00", name: "경복궁" }];
+      const journeys = [];
+      fetch = async (url, options) => {
+        if (url === "/api/transit") journeys.push(JSON.parse(options.body).to);
+        return { ok: true, json: async () => ({ status: url === "/api/transit" ? "unconfigured" : "unavailable" }) };
+      };
+      route("transit", { compare: 1, manual: 1 });
+      readRoute();
+      await submitTransit({ from: "서울역", to: "국립중앙박물관", date: "", time: "", buffer: "15" });
+      dispatch("travel-weather");
+      readRoute();
+      assert.match(location.hash, /manual=1/);
+      dispatch("weather-location");
+      readRoute();
+      assert.match(location.hash, /manual=1/);
+      dispatch("weatherperiod/arrival");
+      readRoute();
+      assert.match(weatherPage(), /data-action="travel-transit"/);
+      dispatch("travel-transit");
+      readRoute();
+      assert.equal(ui.travelStopId, "");
+      assert.equal(currentTransitQuery().to, "국립중앙박물관");
+      assert.deepEqual(journeys, ["국립중앙박물관"]);
+    })()
+  `);
+});
+
 test("current location routes the same itinerary destination for departure now", async () => {
   const { run, context } = loadApp();
   context.navigator = { geolocation: { getCurrentPosition: (success) =>
@@ -419,6 +516,60 @@ test("location denial, insecure contexts, and leaving the screen preserve manual
   `);
   success({ coords: { latitude: 37.55, longitude: 126.97, accuracy: 50 } });
   run('assert.equal(location.hash, "#transit"); assert.equal(currentWeatherLocation, null);');
+});
+
+test("a cancelled location check ignores late callbacks and preserves the current screen", () => {
+  const { run, context } = loadApp();
+  let answer;
+  let prompts = 0;
+  context.navigator = { geolocation: { getCurrentPosition: (success) => { answer = success; prompts++; } } };
+  run(String.raw`
+    location.hash = "#weather";
+    ui.page = "weather";
+    fetch = () => { throw new Error("a cancelled location should not fetch weather"); };
+    dispatch("weather-location");
+    dispatch("weather-location");
+    assert.match(weatherPage(), /현재 위치를 확인하고 있어요/);
+    assert.match(weatherPage(), /aria-disabled="true"/);
+    dispatch("travel-position-cancel");
+    assert.match(weatherPage(), /위치 확인을 취소했어요/);
+    assert.match(weatherPage(), /aria-disabled="false"/);
+  `);
+  assert.equal(prompts, 1);
+  answer({ coords: { latitude: 37.55, longitude: 126.97, accuracy: 45 } });
+  run('assert.equal(location.hash, "#weather"); assert.equal(currentWeatherLocation, null);');
+});
+
+test("choosing GPS before entering a destination still finds a route for departure now", async () => {
+  const { run, context } = loadApp();
+  context.navigator = { geolocation: { getCurrentPosition: (success) =>
+    success({ coords: { latitude: 37.551234, longitude: 126.972345, accuracy: 25 } }) } };
+  context.Event = class {};
+  await run(String.raw`
+    (async () => {
+      ui.page = "transit";
+      ui.transitCompare = true;
+      const values = { from: "서울역", to: "", date: "2026-12-10", time: "14:00", buffer: "15" };
+      const field = { dataset: {}, get value() { return values.from; }, set value(value) { values.from = value; }, dispatchEvent() {} };
+      const form = { dataset: { form: "transit" }, values, reportValidity: () => !!values.to, querySelector: () => field };
+      shell.querySelector = () => form;
+      const requests = [];
+      fetch = async (_url, options) => {
+        requests.push(JSON.parse(options.body));
+        return { ok: true, json: async () => ({ status: "unconfigured" }) };
+      };
+      dispatch("transit-location");
+      assert.equal(requests.length, 0);
+      assert.match(transportView(), /현재 위치를 출발지로 입력했어요/);
+      values.to = "경복궁";
+      submitForm(form);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(requests[0].from, "37.55123,126.97235");
+      assert.equal(requests[0].to, "경복궁");
+      assert.equal(requests[0].arrival, "");
+      assert.equal(currentTransitQuery().useCurrentLocation, true);
+    })()
+  `);
 });
 
 test("sample transit and weather links share routes without starting a live request", () => {
