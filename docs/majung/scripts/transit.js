@@ -90,9 +90,9 @@ function currentTransitQuery(stop = travelStop()) {
     ? ui.transitQuery : transitDefaults(stop);
 }
 
-function transitMapUrl(query) {
+function transitMapUrl(query, travelmode = "transit") {
   if (!query.to) return "";
-  const params = new URLSearchParams({ api: "1", destination: query.to, travelmode: "transit" });
+  const params = new URLSearchParams({ api: "1", destination: query.to, travelmode });
   if (query.from) params.set("origin", query.from);
   return "https://www.google.com/maps/dir/?" + params;
 }
@@ -105,7 +105,7 @@ function transitDirections(query) {
 
 function openStopTransit(id) {
   if (!getItem(state.itinerary, id)) return;
-  route("transit", { stop: id });
+  route("transit", { compare: 1, stop: id });
 }
 
 function startItineraryTransit() {
@@ -222,13 +222,51 @@ function transitSampleView() {
       ${ui.sampleJourney ? `
         <a class="ma-sample-link" href="${esc(sampleJourneyHref("weather"))}">${esc(t("도착 날씨 확인하기", "Check the weather at arrival"))}</a>` : `
         <a class="ma-sample-link" href="#weather?sample=1&amp;route=${selected.id}">${esc(t("이 경로의 날씨 예시 보기", "See sample weather for this route"))}</a>
-        <a href="#transit">${esc(t("내 일정 경로로 돌아가기", "Back to my itinerary routes"))}</a>`}
+        <a href="#transit?compare=1">${esc(t("내 일정 경로로 돌아가기", "Back to my itinerary routes"))}</a>`}
     </div>
   </section>`;
 }
 
+function transitSampleEntry() {
+  return travelSampleEntry("#transit?journey=1", "route", t("이동 예시 체험", "Try a travel example"),
+    t("빨리 도착하는 길, 덜 걷는 길, 환승이 적은 길을 비교해요.", "Compare earlier arrival, less walking and fewer transfers."),
+    t("이동 예시 시작", "Try the travel example"));
+}
+
+function transportGuideView() {
+  const mode = transport[ui.mode];
+  const query = ui.legacyTransitQuery;
+  const journey = query || transitDefaults(null);
+  const directions = query && ui.mode < 3
+    ? external("directions", transitMapUrl(query, ui.mode === 2 ? "driving" : "transit"),
+      t("Google 지도에서 경로 확인", "Check route in Google Maps")) : "";
+  return `<div class="choices" role="group" aria-label="${esc(t("교통수단", "Transport modes"))}">
+      ${transport.map((item, index) => `<button type="button" data-action="mode/${index}"
+        class="${index === ui.mode ? "active" : ""}" aria-pressed="${index === ui.mode}">
+        ${icon(item[2])}<span>${esc(pair(item))}</span></button>`).join("")}
+    </div>` + panel(pair(mode),
+      `<h3>${esc(t(mode[3], mode[4]))}</h3><p>${esc(t(mode[5], mode[6]))}</p>
+      <p>${esc(t("숙소", "Hotel"))} · ${esc(state.trip.hotel || t("주소 미입력", "Address not entered"))}</p>` +
+      form("transit",
+        field("from", t("출발지", "From"), "text", journey.from, "required") +
+        field("to", t("목적지", "Destination"), "text", journey.to, "required"),
+        t("이 구간 선택", "Use this route")) +
+      (query?.from ? pill(journey.from + " → " + journey.to) : "") +
+      note(state.stepfree
+        ? t("계단 회피 설정 중 · 역무원에게 엘리베이터 동선을 확인하세요.", "Step-free preference on · Ask station staff about lift access.")
+        : t("예시 구간 · 실시간 운행 및 잔여석은 운영사에서 확인하세요.", "Sample route · Check live service and seats with the operator.")) +
+      `<div class="actions">
+        ${linkPage("access", "chip")}
+        ${button("phrase/" + (ui.mode === 2 ? 2 : 3), t("현장 대화 카드", "Show Korean card"), "chip")}
+        ${linkPage("map", "chip")}${linkPage("trip", "chip")}${directions}
+        ${external("operator", mode[7], t("운영사에서 확인", "Open operator"))}
+        <a class="chip" href="#transit?compare=1">${esc(t("내 일정 경로 비교", "Compare itinerary routes"))}</a>
+      </div>`) + transitSampleEntry();
+}
+
 function transportView() {
   if (ui.travelSample) return transitSampleView();
+  if (!ui.transitCompare) return transportGuideView();
   const stop = travelStop();
   const trip = currentTransitQuery();
   const busy = !!transitLookup.request && transitLookup.stop === (ui.travelStopId || "");
@@ -244,9 +282,7 @@ function transportView() {
     origin = trip.from === trip.to ? t("출발지와 목적지가 같아요. 다른 곳에 있다면 현재 위치를 사용하세요.", "The origin and destination are the same. Use your current location if you're elsewhere.")
       : previous ? t("같은 날 직전 일정에서 출발", "Origin is the previous stop that day") : t("숙소에서 출발", "Origin is your accommodation");
   }
-  return travelSampleEntry("#transit?journey=1", "route", t("이동 예시 체험", "Try a travel example"),
-    t("빨리 도착하는 길, 덜 걷는 길, 환승이 적은 길을 비교해요.", "Compare earlier arrival, less walking and fewer transfers."),
-    t("이동 예시 시작", "Try the travel example")) +
+  return transitSampleEntry() +
     panel(t("추천 경로 찾기", "Find recommended routes"), context +
       (origin ? `<p>${esc(origin)}</p>` : "") +
       `<div ${busy ? "inert" : ""}>` +
@@ -266,7 +302,8 @@ function transportView() {
         ${button("travel-access", t("엘리베이터·출구 확인", "Check lifts and exits"), "chip", "sliders")}
         ${button("travel-weather", t("이동 중 날씨", "Weather for the trip"), "chip", "cloud")}
         ${button("phrase/3", t("현장 대화 카드", "Show Korean card"), "chip")}
-      </div></div>`);
+      </div></div>
+      <div class="actions"><a class="chip" href="#transit">${esc(t("교통수단별 이용 안내", "Transport mode guides"))}</a></div>`);
 }
 
 async function submitTransit(values) {
@@ -372,8 +409,9 @@ function nextTripTravelCard(stop) {
 }
 
 document.addEventListener("input", (event) => {
+  if (ui.page !== "transit" || !ui.transitCompare) return;
   const formElement = event.target.closest('form[data-form="transit"]');
-  if (!formElement || ui.page !== "transit") return;
+  if (!formElement) return;
   const fields = Object.fromEntries(new FormData(formElement));
   const draft = { ...fields, from: fields.from.trim(), to: fields.to.trim() };
   const panel = formElement.closest(".panel");
@@ -394,7 +432,7 @@ document.addEventListener("input", (event) => {
 document.addEventListener("change", (event) => {
   if (event.target.id !== "transit-stop") return;
   if (event.target.value) openStopTransit(event.target.value);
-  else route("transit", { manual: 1 });
+  else route("transit", { compare: 1, manual: 1 });
 });
 
 document.addEventListener("click", (event) => {

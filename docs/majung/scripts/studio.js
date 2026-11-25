@@ -438,7 +438,7 @@ function featureNavigation() {
     ["transit", "travel-transit", t("이동 · 교통과 날씨", "Getting around · Transit and weather"), "route"],
   ] : [
     ["transit", "travel-transit", t("교통", "Transit"), "train"],
-    ["weather", "travel-weather", t("날씨", "Weather"), "cloud"],
+    ["weather", ui.travelSample || ui.transitCompare || ui.routeWeather ? "travel-weather" : "go/weather", t("날씨", "Weather"), "cloud"],
   ];
   return `<nav class="ma-feature-nav ma-feature-pair" aria-label="${esc(home ? t("여행 도구 바로가기", "Travel feature shortcuts") : t("이동 도구", "Getting-around tools"))}">
     ${entries.map(([id, action, label, glyph]) =>
@@ -629,18 +629,19 @@ shell.addEventListener("click", (e) => {
     shell.querySelector("#askForm textarea")?.focus();
   }
   if (action === "ma-journey-route/hotel") {
-    ui.transitQuery = {
-      stop: "", stopVersion: "",
+    ui.mode = 0;
+    ui.legacyTransitQuery = {
       from: t("인천국제공항", "Incheon International Airport"),
       to: state.trip.hotel,
-      date: "", time: "", buffer: 15,
     };
-    route("transit", { manual: 1 });
+    route("transit");
   }
   if (action === "ma-journey-route/next") {
     const next = nextTripStop();
     if (!next) return;
-    openStopTransit(next.id);
+    ui.mode = 0;
+    ui.legacyTransitQuery = { from: "", to: nameOf(next) };
+    route("transit");
   }
 });
 document.addEventListener("input", (e) => {

@@ -1,5 +1,9 @@
 "use strict";
 
+let defaultForecast = null;
+let defaultWeatherPending = null;
+let defaultWeatherError = false;
+
 const weatherSamples = new Map();
 const weatherRequests = new Map();
 const weatherPeriods = {
@@ -16,6 +20,70 @@ const weatherConditions = {
 function currentHour() {
   const clock = koreaClock();
   return clock.date + "T" + clock.time.slice(0, 2) + ":00";
+}
+
+function defaultForecastBody(forecast = defaultForecast) {
+  if (!forecast) return "";
+  const checked = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).format(new Date(forecast.checked));
+  const rows = forecast.rows.map(([model, temperature, precipitation]) => `<div>
+    <b>${esc(model)}</b><span>${Number.isFinite(temperature) ? esc(temperature) + " °C" : "—"}</span>
+    <span>${Number.isFinite(precipitation) ? esc(precipitation) + " mm" : "—"}</span></div>`).join("");
+  return `<div class="forecast-main"><strong>${esc(forecast.temp)}°</strong>
+    <div><b>${esc(t("서울", "Seoul"))}</b><small>${esc(t("업데이트", "Updated"))} ${esc(checked)} KST</small></div></div>
+    <div class="forecast-rows">${rows}</div>
+    <small>${esc(t("강수량 · 시간대별 모델 예보", "Precipitation"))} · ${esc(forecast.hour)} KST</small>`;
+}
+
+function defaultWeatherNotice() {
+  if (defaultWeatherPending) {
+    return `<p class="note" role="status">${esc(t("날씨를 불러오고 있어요", "Update weather"))}</p>`;
+  }
+  return defaultWeatherError ? note(t("네트워크 연결을 확인하세요", "Network unavailable")) : "";
+}
+
+async function requestDefaultForecast() {
+  let endpoint = "/api/weather";
+  if (location.protocol === "file:") {
+    const params = new URLSearchParams({
+      latitude: "37.57", longitude: "126.98", timezone: "Asia/Seoul",
+      hourly: "temperature_2m,precipitation", models: "kma_seamless,ecmwf_ifs025,best_match", forecast_days: "2",
+    });
+    endpoint = "https://api.open-meteo.com/v1/forecast?" + params;
+  }
+  const response = await fetch(endpoint, { signal: AbortSignal.timeout(14000) });
+  if (!response.ok) throw new Error("weather unavailable");
+  const { hourly } = await response.json();
+  const index = hourly?.time?.indexOf(currentHour()) ?? -1;
+  if (index < 0) throw new Error("current hour unavailable");
+  const rows = [
+    ["KMA", "kma_seamless"], ["ECMWF", "ecmwf_ifs025"], ["Open-Meteo", "best_match"],
+  ].map(([label, model]) => [
+    label,
+    hourly["temperature_2m_" + model]?.[index],
+    hourly["precipitation_" + model]?.[index],
+  ]);
+  const available = rows.filter(([, value]) => Number.isFinite(value));
+  if (!available.length) throw new Error("temperature unavailable");
+  return { temp: available[available.length - 1][1], rows, hour: hourly.time[index], checked: Date.now() };
+}
+
+function refreshDefaultWeather() {
+  if (defaultWeatherPending) return defaultWeatherPending;
+  defaultWeatherPending = requestDefaultForecast().then((forecast) => {
+    defaultForecast = forecast;
+    defaultWeatherError = false;
+    return forecast;
+  }).catch(() => {
+    defaultWeatherError = true;
+    return defaultForecast;
+  }).finally(() => {
+    defaultWeatherPending = null;
+    if (ui.page === "home" || (ui.page === "weather" && !ui.routeWeather && !ui.travelSample)) render();
+  });
+  if (ui.page === "weather" && !ui.routeWeather && !ui.travelSample) render();
+  return defaultWeatherPending;
 }
 
 function chatWeatherTarget() {
@@ -140,11 +208,11 @@ function refreshWeather(target = chatWeatherTarget(), force = false) {
     weatherSamples.delete(key);
     weatherSamples.set(key, { value, saved: now, received: keepPrevious ? old.received : now });
     if (weatherSamples.size > 48) weatherSamples.delete(weatherSamples.keys().next().value);
-    if (ui.page === "home" || (ui.page === "weather" && !ui.travelSample)) render();
+    if (ui.page === "weather" && ui.routeWeather && !ui.travelSample) render();
     return value;
   });
   weatherRequests.set(key, pending);
-  if (ui.page === "weather") render();
+  if (ui.page === "weather" && ui.routeWeather) render();
   return pending;
 }
 
@@ -252,6 +320,15 @@ document.addEventListener("click", (event) => {
 function weatherPage() {
   if (ui.sampleJourney?.finalRoute) return sampleJourneySummary();
   if (ui.travelSample) return weatherDemo();
+  if (!ui.routeWeather) {
+    return panel(t("서울 날씨", "Live weather"),
+      defaultForecastBody() + defaultWeatherNotice() + `<div class="actions">
+      ${button("refreshweather", t("현재 예보 조회", "Update weather"), "primary", "cloud")}
+      ${linkPage("rescue", "chip")}
+      <a class="chip" href="#weather?journeyWeather=1">${esc(t("이동 중 날씨", "Weather for the trip"))}</a>
+      </div>` + external("provider", "https://open-meteo.com/en/docs", t("날씨 출처", "Weather source"))) +
+      weatherSampleEntry();
+  }
   const stop = travelStop();
   const target = weatherTarget();
   const pending = weatherRequests.has(weatherKey(target));
@@ -260,12 +337,7 @@ function weatherPage() {
     return `<button type="button" data-action="weatherperiod/${period}" aria-pressed="${period === (ui.weatherPeriod || "now")}">
       <strong>${esc(pair(label))}</strong><small>${esc(option ? option.at.slice(11, 16) : t("경로 필요", "Route needed"))}</small></button>`;
   }).join("");
-  return travelSampleEntry("#weather?sample=1", "cloud",
-    t("비가 오면 어느 경로가 나을까요?", "Which route works better in the rain?"),
-    t("도착할 때 비가 내리는 예시로 실외 도보 시간과 이동 시간을 비교해 보세요.",
-      "Try an example with rain at arrival and compare outdoor walking and travel time."),
-    t("날씨 예시 열기", "Open weather example")) +
-    panel(t("이동 중 날씨", "Weather for the trip"), `
+  return weatherSampleEntry() + panel(t("이동 중 날씨", "Weather for the trip"), `
     ${stop ? `<p>${esc(nameOf(stop))} · ${esc(dateLabel(stop.date))} ${esc(stop.time)}</p>` : ""}
     <div class="ma-travel-choices ma-travel-periods" role="group" aria-label="${esc(t("예보 시점", "Forecast time"))}">${periods}</div>
     ${forecastBody(target)}
@@ -273,6 +345,15 @@ function weatherPage() {
     <div class="actions ma-travel-links">
       ${target && !pending ? button("refreshweather", t("예보 다시 조회", "Refresh forecast"), "chip", "cloud") : ""}
       ${!target ? button("travel-transit", t("교통 경로 조회", "Find a route"), "primary", "route") : ""}
+      <a class="chip" href="#weather">${esc(t("서울 날씨", "Seoul weather"))}</a>
       ${external("warnings", "https://www.weather.go.kr/w/weather/warning/status.do", t("기상청 특보 확인", "Check KMA weather alerts"))}
     </div>`);
+}
+
+function weatherSampleEntry() {
+  return travelSampleEntry("#weather?sample=1", "cloud",
+    t("비가 오면 어느 경로가 나을까요?", "Which route works better in the rain?"),
+    t("도착할 때 비가 내리는 예시로 실외 도보 시간과 이동 시간을 비교해 보세요.",
+      "Try an example with rain at arrival and compare outdoor walking and travel time."),
+    t("날씨 예시 열기", "Open weather example"));
 }

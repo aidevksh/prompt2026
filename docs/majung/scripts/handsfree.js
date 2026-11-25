@@ -222,11 +222,20 @@ function spokenTransit(q) {
       /(?:^|[,.!?]\s*)([^,!.?]{1,90}?)\s*에서\s*([^,!.?]{1,90}?)(?:\s*까지|\s*(?:로|으로)\s*가|\s+가는\s*(?:길|법)|\s+어떻게\s*가)/,
     ) ||
     q.match(
-      /\bfrom\s+(.{1,90}?)\s+to\s+(.{1,90}?)(?=\s+(?:by|via|using|please|how)|[,.!?]|$)/i,
+      /\bfrom\s+(.{1,90}?)\s+to\s+(.{1,90}?)(?=\s+(?:by|via|using|please|how|compare\b)|[,.!?]|$)/i,
     );
   if (!match) return null;
+  const compare = /경로\s*비교|환승\s*비교|compare\s+(?:the\s+)?(?:transit\s+)?routes?/i.test(q);
+  const mode = [
+    [/지하철|subway|metro/i, 0],
+    [/고속버스|express bus/i, 3],
+    [/버스|\bbus\b/i, 1],
+    [/택시|taxi|cab/i, 2],
+    [/기차|열차|KTX|\btrain\b|\brail\b/i, 4],
+    [/비행기|항공편|\bflight\b/i, 5],
+  ].find(([pattern]) => pattern.test(q))?.[1] ?? 0;
   const cleaned = (text) =>
-    text.trim().replace(/^(?:내가\s+|지금\s+|현재\s+|길\s*찾기[:\s]+)+/, "");
+    text.trim().replace(/^(?:내가\s+|지금\s+|현재\s+|(?:길\s*찾기|경로\s*비교|환승\s*비교)[:\s]+)+/, "");
   const from = cleaned(match[1]);
   const to = cleaned(match[2]);
   const hotel = /^(?:숙소|호텔|my hotel|the hotel)$/i;
@@ -247,16 +256,16 @@ function spokenTransit(q) {
       start +
         " → " +
         destination +
+        (compare ? "" : " · " + pair(transport[mode])) +
         "\n" +
-        t(
-          "추천 경로와 환승 구간을 확인할 수 있어요.",
-          "See recommended routes and transfers.",
-        ),
+        (compare ? t("추천 경로와 환승 구간을 확인할 수 있어요.", "See recommended routes and transfers.")
+          : t("경로 화면을 열었어요. 실제 운행·운임은 지도 또는 운영사에서 확인할 수 있어요.",
+            "Route details are open. Check the map or operator for live service and fares.")),
       pair(pages.transit),
-      "route",
+      compare ? "route" : transport[mode][2],
     ),
     immediate: true,
-    handsFree: { type: "transit", from: start, to: destination },
+    handsFree: { type: "transit", from: start, to: destination, mode, compare },
   };
 }
 
@@ -739,8 +748,19 @@ function applyHandsFreeReply(reply) {
   const data = reply.handsFree;
   if (!data) return false;
   if (data.type === "transit") {
-    ui.transitQuery = { ...transitDefaults(null), stopVersion: "", from: data.from, to: data.to };
-    route("transit", { manual: 1 });
+    const { from, to, mode, compare } = data;
+    if (compare) {
+      if (!transitLookup.stop) {
+        cancelTransitLookup();
+        transitLookup.result = null;
+      }
+      ui.transitQuery = { ...transitDefaults(null), stopVersion: "", from, to };
+      route("transit", { compare: 1, manual: 1 });
+    } else {
+      ui.mode = mode;
+      ui.legacyTransitQuery = { from, to };
+      route("transit");
+    }
     return true;
   }
   if (data.type === "pronounce" && expressions[data.index]) {

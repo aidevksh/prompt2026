@@ -293,10 +293,19 @@ function voiceSummary(row) {
         money(row.limit - row.spent)
       );
     case "weather": {
-      const sample = row.weatherSample || cachedWeather(chatWeatherTarget());
-      if (sample?.status !== "ok")
-        return t("현재 서울 예보를 확인하지 못했어요.", "I could not check the latest forecast for Seoul.");
-      return t("서울 도심 예보예요. ", "Central Seoul forecast. ") + weatherSummary(sample);
+      const forecast = row.weatherComparison || defaultForecast;
+      if (forecast) {
+        const rain = forecast.rows.find(([model, , amount]) => model === "Open-Meteo" && Number.isFinite(amount))?.[2];
+        const temperature = t("서울 예보는 ", "The forecast in Seoul is ") + forecast.temp +
+          t("도예요.", " degrees Celsius.");
+        const precipitation = rain === undefined ? "" : " " +
+          t("시간당 예상 강수량은 ", "Estimated hourly precipitation is ") + rain + t("밀리미터예요.", " millimeters.");
+        return temperature + precipitation;
+      }
+      if (row.weatherSample?.status === "ok") {
+        return t("서울 도심 예보예요. ", "Central Seoul forecast. ") + weatherSummary(row.weatherSample);
+      }
+      return t("현재 서울 예보를 확인하지 못했어요.", "I could not check the latest forecast for Seoul.");
     }
     case "places":
     case "saved":

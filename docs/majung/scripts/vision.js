@@ -1,13 +1,14 @@
 "use strict";
 
-function photoProviderNote(text) {
-  return imageProvider === "codex"
-    ? text("선택한 사진은 분석을 위해 OpenAI의 Codex로 전송돼요.", "The selected photo is sent to OpenAI’s Codex for analysis.")
-    : text("선택한 사진은 분석을 위해 OpenAI로 전송돼요.", "The selected photo is sent to OpenAI for analysis.");
+function photoProviderNote(text, provider) {
+  if (provider === "ollama") return text("마중 서버에서 사진을 분석해요.", "The Majung server analyzes your photo.");
+  if (provider === "claude") return text("선택한 사진은 분석을 위해 Anthropic의 Claude로 전송돼요.", "The selected photo is sent to Anthropic’s Claude for analysis.");
+  if (provider === "codex") return text("선택한 사진은 분석을 위해 OpenAI의 Codex로 전송돼요.", "The selected photo is sent to OpenAI’s Codex for analysis.");
+  return text("선택한 사진은 분석을 위해 OpenAI로 전송돼요.", "The selected photo is sent to OpenAI for analysis.");
 }
 
 function photoProviderUnavailable(text) {
-  return text("사진 분석을 사용할 수 없어요. Codex 또는 OpenAI가 연결된 마중 서버에서 열어주세요.", "Open this screen on a Majung server connected to Codex or OpenAI to analyze photos.");
+  return text("사진 분석을 사용할 수 없어요. 이미지 분석이 설정된 마중 서버에서 열어주세요.", "Open this screen on a Majung server configured for photo analysis.");
 }
 
 function photoLanguageField(id, language, label) {
@@ -91,6 +92,7 @@ function clearReceiptScan() {
 }
 
 function receiptScanner() {
+  const provider = receiptProvider || imageProvider;
   if (getReceiptDraft()) return panel(t("영수증 사진 읽기", "Read a receipt photo"), `
     <p>${esc(t("이 탭에 확인 중인 영수증이 있어요.", "You have a receipt in progress in this tab."))}</p>
     <div class="actions ma-menu-actions">
@@ -105,7 +107,7 @@ function receiptScanner() {
     cancelled: t("영수증 분석을 취소했어요.", "Receipt analysis cancelled."),
   }[receiptScan.error];
   return panel(t("영수증 사진 읽기", "Read a receipt photo"), `
-    ${imageProvider ? `<p class="ma-menu-note">${esc(photoProviderNote(t))}</p>
+    ${provider ? `<p class="ma-menu-note">${esc(photoProviderNote(t, provider))}</p>
     <p class="ma-menu-note">${esc(t("가게명부터 결제 합계까지 영수증 전체가 보이게 찍어주세요.", "Photograph the whole receipt, from the merchant to the final total."))}</p>
     ${photoPicker("receipt", receiptScan, t, t("영수증 촬영", "Take a receipt photo"))}`
     : `<p>${esc(photoProviderUnavailable(t))}</p>`}
@@ -115,7 +117,8 @@ function receiptScanner() {
 }
 
 async function readReceiptPhoto() {
-  if (!imageProvider || !receiptScan.photo || receiptScan.pending) return;
+  const provider = receiptProvider || imageProvider;
+  if (!provider || !receiptScan.photo || receiptScan.pending) return;
   const request = new AbortController();
   Object.assign(receiptScan, { pending: request, error: "" });
   render();
@@ -127,7 +130,7 @@ async function readReceiptPhoto() {
     failure = "model";
     const response = await fetch("/api/receipt", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image, provider: imageProvider }), signal: request.signal,
+      body: JSON.stringify({ image, provider }), signal: request.signal,
     });
     if (!response.ok) {
       if (response.status === 409) failure = "provider";
@@ -217,13 +220,14 @@ function docentFeedback() {
 }
 
 function docentScreen() {
+  const provider = docentProvider || imageProvider;
   const language = docentLanguage();
   const feedback = docentFeedback();
   const result = docentScan.result;
   return panel(docentText("전시 설명판 읽기", "Read an exhibit label"), `
     ${photoLanguageField("docent-language", language, docentText("해설 언어", "Guide language"))}
-    ${imageProvider ? `
-      <p class="ma-menu-note">${esc(photoProviderNote(docentText))}</p>
+    ${provider ? `
+      <p class="ma-menu-note">${esc(photoProviderNote(docentText, provider))}</p>
       <p class="ma-menu-note">${esc(docentText("설명판 전체가 보이도록 반사를 피해 찍어주세요.", "Keep the full label in the frame and avoid glare."))}</p>
       ${photoPicker("docent", docentScan, docentText, docentText("설명판 촬영", "Take a label photo"))}`
       : `<p>${esc(photoProviderUnavailable(docentText))}</p>`}
@@ -254,10 +258,10 @@ function redrawDocent() {
 }
 
 async function readDocentPhoto() {
-  if (!imageProvider || !docentScan.photo || docentScan.pending) return;
+  const provider = docentProvider || imageProvider;
+  if (!provider || !docentScan.photo || docentScan.pending) return;
   const request = new AbortController();
   const language = docentLanguage();
-  const provider = imageProvider;
   const source = docentScan.source;
   stopDocentAudio();
   Object.assign(docentScan, { pending: request, result: source, error: "" });

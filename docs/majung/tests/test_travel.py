@@ -21,6 +21,13 @@ SAMPLE = {"temperature": 7, "condition": "rain", "rainChance": 60, "rainMm": 1}
 
 
 class RequestValidationTests(unittest.TestCase):
+    def photo_request(self, endpoint, **data):
+        payload = json.dumps(data).encode()
+        return SimpleNamespace(path=f"/api/{endpoint}", local_host=lambda: True, rfile=BytesIO(payload),
+                               headers={"Host": "localhost", "Origin": "http://localhost",
+                                        "Content-Length": str(len(payload))},
+                               reply=lambda status, body: (status, body))
+
     def test_weather_keeps_planner_and_route_response_shapes(self):
         hourly = {"hourly": {"time": ["2026-12-10T10:00"], "precipitation": [0]}}
         route_sample = {"status": "ok", "at": "2026-12-10T10:00", **SAMPLE}
@@ -52,8 +59,8 @@ class RequestValidationTests(unittest.TestCase):
                         "items": [{"name": "비빔밥", "amount": 20000, "quantity": 1, "unitPrice": 20000},
                                   {"name": "결제 합계", "amount": 20000, "quantity": None, "unitPrice": None}],
                         "adjustments": [], "needsReview": False}
-        with patch.dict("os.environ", {}, clear=True), patch("serve.codex_completion", return_value=model_result):
-            result = analyze_receipt("synthetic-image")
+        with patch("serve.windows_ocr_hint", return_value=""), patch("serve.completion", return_value=model_result):
+            result = analyze_receipt("synthetic-image", ("ollama", "", "vision-model"))
         self.assertEqual(result["total"], 20000)
         self.assertEqual([row["name"] for row in result["items"]], ["비빔밥"])
 
@@ -67,16 +74,85 @@ class RequestValidationTests(unittest.TestCase):
         for endpoint, result in models.items():
             for provider, expected in (("codex", 200), ("ollama", 409), ("", 503)):
                 with self.subTest(endpoint=endpoint, provider=provider), \
-                     patch.dict("os.environ", {}, clear=True), patch("serve.shutil.which", return_value="codex" if provider else None), \
+                     patch.dict("os.environ", {"MAJUNG_IMAGE_PROVIDER": "codex"}, clear=True), \
+                     patch("serve.shutil.which", return_value="codex" if provider else None), \
                      patch("serve.codex_completion", return_value=result) as codex, patch("serve.completion") as local:
-                    payload = json.dumps({"image": image, "lang": "en", "provider": provider}).encode()
-                    request = SimpleNamespace(path=f"/api/{endpoint}", local_host=lambda: True, rfile=BytesIO(payload),
-                                              headers={"Host": "localhost", "Origin": "http://localhost",
-                                                       "Content-Length": str(len(payload))},
-                                              reply=lambda status, body: (status, body))
+                    request = self.photo_request(endpoint, image=image, lang="en", provider=provider)
                     self.assertEqual(App.do_POST(request)[0], expected)
                     self.assertEqual(codex.call_count, int(expected == 200))
                     local.assert_not_called()
+
+    def test_image_status_preserves_scoped_providers_and_shared_opt_in(self):
+        request = SimpleNamespace(path="/api/status", local_host=lambda: True,
+                                  reply=lambda status, body: (status, body))
+        env = {"MAJUNG_MENU_OPENAI_KEY": "menu-key", "MAJUNG_DOCENT_ANTHROPIC_KEY": "docent-key"}
+        with patch.dict("os.environ", env, clear=True), patch("serve.model_name", return_value="model"), \
+             patch("serve.shutil.which", return_value="codex"):
+            status, data = App.do_GET(request)
+            self.assertEqual(status, 200)
+            self.assertTrue(data["ready"])
+            self.assertIn("ocr", data)
+            self.assertEqual(data["imageProvider"], "")
+            self.assertEqual((data["menuProvider"], data["docentProvider"], data["receiptProvider"]),
+                             ("openai", "claude", "ollama"))
+            self.assertTrue(data["receiptAvailable"])
+            with patch.dict("os.environ", {"MAJUNG_OPENAI_API_KEY": "shared-key"}):
+                _, shared = App.do_GET(request)
+                self.assertEqual([shared[key] for key in ("imageProvider", "menuProvider", "docentProvider", "receiptProvider")],
+                                 ["openai"] * 4)
+
+    def test_default_menu_uses_legacy_vision_model_even_with_codex_installed(self):
+        image = base64.b64encode(b"\xff\xd8\xff\xff\xd9").decode()
+        request = self.photo_request("menu", image=image, lang="en")
+        with patch.dict("os.environ", {"MAJUNG_VISION_MODEL": "custom-local-vision"}, clear=True), \
+             patch("serve.shutil.which", return_value="codex"), patch("serve.codex_completion") as codex, \
+             patch("serve.completion", return_value={"items": [], "needsRetake": False}) as local:
+            self.assertEqual(App.do_POST(request), (200, {"items": [], "needsRetake": False}))
+        self.assertEqual(local.call_args.args[0], "custom-local-vision")
+        self.assertEqual(local.call_args.args[2]["maxItems"], 16)
+        codex.assert_not_called()
+
+    def test_legacy_menu_claude_configuration_takes_priority_over_scoped_openai(self):
+        image = base64.b64encode(b"\xff\xd8\xff\xff\xd9").decode()
+        env = {"MAJUNG_MENU_ANTHROPIC_KEY": "claude-key", "MAJUNG_MENU_OPENAI_KEY": "openai-key",
+               "MAJUNG_MENU_ANTHROPIC_MODEL": "custom-claude", "MAJUNG_MENU_CODEX_PREVIEW": "1"}
+        results = {"items": [], "needsRetake": False}
+        with patch.dict("os.environ", env, clear=True), patch("serve.claude_vision", return_value=results) as claude:
+            changed = self.photo_request("menu", image=image, lang="en", provider="openai")
+            self.assertEqual(App.do_POST(changed), (409, {"error": "menu_provider_changed"}))
+            request = self.photo_request("menu", image=image, lang="en", provider="claude")
+            self.assertEqual(App.do_POST(request), (200, results))
+        self.assertEqual(claude.call_args.args[:4], (image, {"language": "en", "languageName": "English", "maxItems": 40},
+                                                    "claude-key", "custom-claude"))
+        claude.assert_called_once()
+
+    def test_local_docent_checks_ocr_and_translates_from_its_excerpt(self):
+        image = base64.b64encode(b"\xff\xd8\xff\xff\xd9").decode()
+        request = self.photo_request("docent", image=image, lang="en")
+        excerpt = "백자 달항아리"
+        reply = {"title": "Moon Jar", "explanation": "This is a white porcelain moon jar."}
+        results = [{"sourceText": excerpt, "needsRetake": True}, reply, {"language": "en", "faithful": True}]
+        with patch.dict("os.environ", {}, clear=True), patch("serve.windows_ocr_hint", return_value=excerpt) as ocr, \
+             patch("serve.completion", side_effect=results) as local:
+            self.assertEqual(App.do_POST(request), (200, {**reply, "sourceText": excerpt, "sourceLanguage": "ko",
+                                                          "language": "en", "needsRetake": True, "status": "partial"}))
+            ocr.assert_called_once_with(image, "docent")
+            reading, translation, validation = local.call_args_list
+            self.assertEqual(reading.args[2]["ocrHint"], excerpt)
+            self.assertEqual(reading.args[3], image)
+            self.assertEqual(translation.args[2], {"sourceText": excerpt})
+            self.assertIsNone(translation.args[3])
+            self.assertEqual(validation.args[2]["sourceLabel"], excerpt)
+
+    def test_legacy_vision_uses_windows_ocr_without_a_local_model(self):
+        image = base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()
+        request = self.photo_request("vision", image=image, lang="en", mode="receipt")
+        summary = {"original": "합계 12,000", "translation": "", "amount": 12000}
+        with patch.dict("os.environ", {}, clear=True), patch("serve.os.name", "nt"), \
+             patch("serve.model_name", side_effect=URLError("offline")), \
+             patch("serve.windows_ocr", return_value=summary) as ocr:
+            self.assertEqual(App.do_POST(request), (200, summary))
+            ocr.assert_called_once_with(image, "receipt")
 
 
 def google_route():

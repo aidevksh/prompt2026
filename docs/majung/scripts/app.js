@@ -40,12 +40,16 @@ const ui = {
   place: "",
   edit: "",
   entryDay: "",
+  mode: 0,
+  legacyTransitQuery: null,
   delay: 0,
   scan: "menu",
   query: "",
   age: "",
   country: "",
   travelSample: false,
+  transitCompare: false,
+  routeWeather: false,
   imageSample: false,
   sampleJourney: null,
   receipt: null,
@@ -59,7 +63,10 @@ let messageTimer,
   confirmTask,
   returnFocus,
   modelReady = false,
-  imageProvider = "";
+  imageProvider = "",
+  menuProvider = "",
+  docentProvider = "",
+  receiptProvider = "";
 const shell = document.getElementById("shell"),
   layer = document.getElementById("layer");
 function notify(s) {
@@ -116,15 +123,19 @@ function readRoute() {
   ui.imageSample = ui.page === "images" && (params.get("sample") === "1" || params.get("journey") === "1");
   ui.sampleJourney = readSampleJourney(ui.page, params);
   ui.travelSample = ["transit", "weather"].includes(ui.page) && (ui.sampleJourney !== null || params.get("sample") === "1");
+  ui.transitCompare = ui.page === "transit" && !ui.travelSample &&
+    (params.get("compare") === "1" || params.get("manual") === "1" || !!params.get("stop"));
+  ui.routeWeather = ui.page === "weather" && !ui.travelSample &&
+    (params.get("journeyWeather") === "1" || !!params.get("stop") || Object.hasOwn(weatherPeriods, params.get("period")));
   ui.travelStopId = "";
-  if (!ui.travelSample && ["transit", "weather", "access"].includes(ui.page)) {
+  if (ui.transitCompare || ui.routeWeather || ui.page === "access") {
     const stop = getItem(state.itinerary, params.get("stop"));
     if (stop) ui.travelStopId = stop.id;
-    else if (ui.page === "transit" && params.get("manual") !== "1") ui.travelStopId = upcomingTransitStops()[0]?.id || "";
+    else if (ui.transitCompare && params.get("manual") !== "1") ui.travelStopId = upcomingTransitStops()[0]?.id || "";
   }
   ui.weatherPeriod = Object.hasOwn(weatherPeriods, params.get("period"))
     ? params.get("period") : ui.travelStopId ? "arrival" : "now";
-  if (ui.travelSample || ui.page !== "transit" || transitLookup.stop !== ui.travelStopId) cancelTransitLookup();
+  if (!ui.transitCompare || transitLookup.stop !== ui.travelStopId) cancelTransitLookup();
   if (wasImageSample !== ui.imageSample) resetImageDemo();
   ui.menuOrder = ui.page === "showcard" && params.get("from") === "menu" && params.get("order") === "1";
   ui.menuTranslationLang = "";
@@ -166,8 +177,11 @@ function readRoute() {
     shell.querySelector('form[data-form="trip"] [name="hotel"]')?.focus();
   if (ui.page === "community" && location.protocol !== "file:")
     refreshReviews();
-  if (!ui.travelSample && ui.page === "weather") refreshWeather(weatherTarget());
-  if (!ui.travelSample && ui.page === "transit") startItineraryTransit();
+  if (ui.page === "weather" && !ui.travelSample) {
+    if (ui.routeWeather) refreshWeather(weatherTarget());
+    else if (!defaultForecast && !defaultWeatherPending) refreshDefaultWeather();
+  }
+  if (ui.transitCompare) startItineraryTransit();
   window.scrollTo(0, 0);
 }
 function closeDialog(focus = true) {
@@ -449,11 +463,12 @@ function dispatch(id, onComplete) {
     return;
   }
   if (action === "refreshweather") {
-    if (!ui.travelSample) refreshWeather(ui.page === "weather" ? weatherTarget() : chatWeatherTarget(), true);
+    if (ui.routeWeather) refreshWeather(weatherTarget(), true);
+    else if (!ui.travelSample) refreshDefaultWeather();
     return;
   }
   if (action === "weatherperiod" && Object.hasOwn(weatherPeriods, key)) {
-    if (!ui.travelSample) route("weather", { ...(ui.travelStopId ? { stop: ui.travelStopId } : {}), period: key });
+    if (!ui.travelSample) route("weather", { journeyWeather: 1, ...(ui.travelStopId ? { stop: ui.travelStopId } : {}), period: key });
     return;
   }
   if (action === "journeystop") {
@@ -475,12 +490,24 @@ function dispatch(id, onComplete) {
       return;
     }
     const params = stop ? { stop } : {};
-    if (page === "weather" && (stop || activeTransitRoute()?.arrival)) params.period = "arrival";
+    if (page === "weather") {
+      params.journeyWeather = 1;
+      if (stop || activeTransitRoute()?.arrival) params.period = "arrival";
+    }
+    if (page === "transit" && (ui.routeWeather || ui.transitCompare)) params.compare = 1;
     route(page, params);
     return;
   }
   if (action === "transit-location") {
     locateTransitOrigin();
+    return;
+  }
+  if (action === "mode") {
+    const mode = Number(key);
+    if (Number.isInteger(mode) && mode >= 0 && mode < transport.length) {
+      ui.mode = mode;
+      render();
+    }
     return;
   }
   if (action === "transit-cancel" && transitLookup.request) {
@@ -698,7 +725,11 @@ function submitForm(f) {
     return;
   }
   if (kind === "transit") {
-    submitTransit(d);
+    if (ui.transitCompare) submitTransit(d);
+    else {
+      ui.legacyTransitQuery = { from: d.from.trim(), to: d.to.trim() };
+      render();
+    }
     return;
   }
   if (kind === "visitdate") {

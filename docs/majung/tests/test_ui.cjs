@@ -123,7 +123,7 @@ test("editing route inputs refreshes the map link and suppresses old route detai
   context.inputEvent = { target: { closest: () => ({
     closest: () => panel, values: { from: "서울역", to: "국립중앙박물관", buffer: "15", date: "", time: "" },
   }) }};
-  run('ui.page = "transit";');
+  run('ui.page = "transit"; ui.transitCompare = true;');
   // This is the first input handler registered by transit.js.
   events.input[0](context.inputEvent);
   assert.equal(new URL(link.href).searchParams.get("destination"), "국립중앙박물관");
@@ -237,7 +237,23 @@ test("malformed transit results use the unavailable state", async () => {
   `);
 });
 
-test("the transit tab automatically routes from the prior stop to the next itinerary item", async () => {
+test("the default transit tab retains the six mode guides and Google Maps handoff", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    fetch = () => { throw new Error("the transport guide should not automatically look up routes"); };
+    state.itinerary = [{ id: "next", date: "2026-12-10", time: "11:00", name: "경복궁" }];
+    route("transit");
+    readRoute();
+    assert.equal(ui.travelStopId, "");
+    assert.equal([...transportView().matchAll(/data-action="mode\/[0-5]"/g)].length, 6);
+    assert.match(transportView(), /#transit\?compare=1/);
+    dispatch("mode/2");
+    submitForm({ dataset: { form: "transit" }, values: { from: "서울역", to: "경복궁" }, reportValidity: () => true });
+    assert.match(transportView(), /travelmode=driving/);
+  `);
+});
+
+test("the itinerary comparison routes from the prior stop to the next itinerary item", async () => {
   const { run } = loadApp();
   await run(String.raw`
     (async () => {
@@ -253,7 +269,7 @@ test("the transit tab automatically routes from the prior stop to the next itine
         return { ok: true, json: async () => ({ status: "ok", routes: [{ minutes: 25, transfers: 1,
           walkMinutes: 4, fareKrw: null, rides: [{vehicle: "SUBWAY", line: "4호선"}, {vehicle: "BUS", line: "171"}] }] }) };
       };
-      route("transit");
+      route("transit", { compare: 1 });
       readRoute();
       await new Promise((resolve) => setTimeout(resolve, 0));
       assert.equal(ui.travelStopId, "next");
@@ -283,6 +299,7 @@ test("using the current location refreshes the same itinerary destination", asyn
       const stop = { id: "next", date: "2026-12-10", time: "11:00", name: "경복궁" };
       state.itinerary = [stop];
       ui.page = "transit";
+      ui.transitCompare = true;
       ui.travelStopId = stop.id;
       const values = { from: "이전 출발지", to: stop.name, date: stop.date, time: stop.time, buffer: "15" };
       const field = { isConnected: true, set value(value) { values.from = value; }, dispatchEvent() {} };
@@ -298,6 +315,36 @@ test("using the current location refreshes the same itinerary destination", asyn
       assert.equal(request.to, stop.name);
       assert.equal(request.arrival, "2026-12-10T11:00");
       assert.equal(ui.travelStopId, stop.id);
+    })()
+  `);
+});
+
+test("default city weather and trip weather open separate forecast views", async () => {
+  const { run } = loadApp();
+  await run(String.raw`
+    (async () => {
+      const requests = [];
+      fetch = async (url) => {
+        requests.push(url);
+        if (url !== "/api/weather") return { ok: false };
+        return { ok: true, json: async () => ({ hourly: {
+          time: ["2026-12-10T09:00"], temperature_2m_kma_seamless: [6], precipitation_kma_seamless: [0],
+          temperature_2m_ecmwf_ifs025: [5], precipitation_ecmwf_ifs025: [0],
+          temperature_2m_best_match: [7], precipitation_best_match: [0],
+        } }) };
+      };
+      route("weather");
+      readRoute();
+      await defaultWeatherPending;
+      assert.deepEqual(requests, ["/api/weather"]);
+      assert.match(weatherPage(), /KMA[\s\S]*ECMWF[\s\S]*Open-Meteo/);
+      assert.match(weatherPage(), /#weather\?journeyWeather=1/);
+      assert.doesNotMatch(weatherPage(), /data-action="weatherperiod\//);
+      route("weather", { journeyWeather: 1 });
+      readRoute();
+      assert.equal(ui.routeWeather, true);
+      assert.match(weatherPage(), /data-action="weatherperiod\/arrival"/);
+      assert.match(requests[1], /^\/api\/weather\?/);
     })()
   `);
 });

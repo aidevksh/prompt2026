@@ -84,6 +84,7 @@ function mapScreen() {
 function accessScreen() {
   const selected = activeTransitRoute(), rides = selected?.rides || [];
   const first = rides[0], last = rides.at(-1);
+  const compare = new URLSearchParams({ compare: "1", ...(ui.travelStopId ? { stop: ui.travelStopId } : {}) });
   const stages = [
     [t("출발역 승강기", "Departure station lift"),
       t("입구부터 승강장까지 엘리베이터 동선 확인", "Verify lift access from the entrance to the platform"), first?.from],
@@ -112,7 +113,8 @@ function accessScreen() {
         "primary",
         "sound",
       ) +
-      button("travel-transit", t("경로 비교로 돌아가기", "Back to route comparison"), "chip", "route") +
+      linkPage("settings", "chip") +
+      `<a class="chip" href="#transit?${esc(compare.toString())}">${icon("route")}${esc(t("내 일정 경로 비교", "Compare itinerary routes"))}</a>` +
       external("lift", "https://data.seoul.go.kr/dataList/OA-22523/L/1/datasetView.do",
         t("서울교통공사 편의시설 정보", "Seoul Metro facility information")) +
       "</div>",

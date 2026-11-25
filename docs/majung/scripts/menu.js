@@ -12,8 +12,9 @@ function clearMenuPhoto() {
 function menuScanner() {
   const language = menuLanguage();
   const text = (ko, en) => t(ko, en, language);
-  const chooseFile = imageProvider ? `
-    <p class="ma-menu-note">${esc(photoProviderNote(text))}</p>
+  const provider = menuProvider || imageProvider;
+  const chooseFile = provider ? `
+    <p class="ma-menu-note">${esc(photoProviderNote(text, provider))}</p>
     ${photoPicker("menu", menuScan, text, text("메뉴판 촬영", "Take a menu photo"))}`
     : `<p>${esc(photoProviderUnavailable(text))}</p>`;
   return panel(
@@ -107,7 +108,8 @@ function redrawMenu() {
 }
 
 async function readMenuPhoto() {
-  if (!imageProvider || !menuScan.photo || menuScan.pending) return;
+  const provider = menuProvider || imageProvider;
+  if (!provider || !menuScan.photo || menuScan.pending) return;
   const request = new AbortController();
   const language = menuLanguage();
   Object.assign(menuScan, { pending: request, error: "", result: null });
@@ -116,12 +118,12 @@ async function readMenuPhoto() {
   const timeout = setTimeout(() => request.abort(), 90000);
   let failure = "image";
   try {
-    const image = await photoJpeg(menuScan.photo, 2048);
+    const image = await photoJpeg(menuScan.photo, provider === "ollama" ? 1280 : 2048);
     failure = "model";
     const response = await fetch("/api/menu", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image, lang: language, provider: imageProvider }),
+      body: JSON.stringify({ image, lang: language, provider }),
       signal: request.signal,
     });
     if (!response.ok) {
