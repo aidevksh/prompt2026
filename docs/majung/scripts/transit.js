@@ -384,7 +384,7 @@ function transportView() {
         ${busy ? "" : travelPositionButtons("transit-location", t("현재 위치를 출발지로", "Use my location as origin"))}
         ${transitDirections(trip)}
       </div>` +
-      (busy ? "" : travelPositionStatus() + `<small>${esc(t("허용한 출발 좌표는 Google 경로 조회에 사용돼요.", "If you allow it, your origin coordinates are used to request routes from Google."))}</small>`) +
+      (busy ? "" : travelPositionStatus() + `<small>${esc(t("허용한 출발 좌표는 Google 경로 조회에 쓰여요. 이동 중 날씨를 열면 약 1km 단위의 출발지 좌표로 예보를 확인해요.", "If you allow it, your origin coordinates are sent to Google for routes. Opening trip weather checks the forecast using your origin rounded to about 1 km."))}</small>`) +
       `<div data-transit-results>${transitResults()}
       <div class="actions ma-travel-links">
         ${button("travel-access", t("엘리베이터·출구 확인", "Check lifts and exits"), "chip", "sliders")}
@@ -401,6 +401,8 @@ async function submitTransit(values) {
   const date = values.date ?? previous.date, time = values.time ?? previous.time;
   const buffer = values.buffer === undefined ? previous.buffer : Number(values.buffer);
   const useCurrentLocation = values.useCurrentLocation === true || (previous.useCurrentLocation === true && previous.from === from);
+  const gpsAcquiredAt = useCurrentLocation && Number.isFinite(values.gpsAcquiredAt) ? values.gpsAcquiredAt
+    : useCurrentLocation && previous.from === from ? previous.gpsAcquiredAt : undefined;
   if (!from || !to || from.toLocaleLowerCase() === to.toLocaleLowerCase()) {
     notify(t("서로 다른 출발지와 목적지를 입력하세요.", "Enter a different origin and destination."));
     return;
@@ -414,7 +416,7 @@ async function submitTransit(values) {
   travelPositionFeedback = null;
   cancelTransitLookup();
   const stop = ui.travelStopId || "";
-  const query = { from, to, date, time, buffer, stop, stopVersion: stopVersion(travelStop()), useCurrentLocation };
+  const query = { from, to, date, time, buffer, stop, stopVersion: stopVersion(travelStop()), useCurrentLocation, gpsAcquiredAt };
   ui.transitQuery = query;
   Object.assign(transitLookup, { stop, stopVersion: query.stopVersion, result: null, selected: 0, checkedAt: 0 });
   if (location.protocol === "file:") {
@@ -467,10 +469,16 @@ function locateTransitOrigin() {
     const formElement = shell.querySelector(formSelector);
     const field = formElement?.querySelector('[name="from"]');
     if (!field || field.value !== previousOrigin) return;
+    const gpsAcquiredAt = Date.now();
     field.value = point.map((value) => value.toFixed(5)).join(",");
-    if (field.dataset) field.dataset.locatedOrigin = field.value;
+    if (field.dataset) {
+      field.dataset.locatedOrigin = field.value;
+      field.dataset.locatedAt = String(gpsAcquiredAt);
+    }
     field.dispatchEvent(new Event("input", { bubbles: true }));
-    if (formElement.reportValidity()) submitTransit({ ...Object.fromEntries(new FormData(formElement)), useCurrentLocation: true });
+    if (formElement.reportValidity()) submitTransit({
+      ...Object.fromEntries(new FormData(formElement)), useCurrentLocation: true, gpsAcquiredAt,
+    });
     else setTravelPositionFeedback(t("현재 위치를 출발지로 입력했어요. 목적지를 확인한 뒤 경로를 조회하세요.",
       "Your location is set as the origin. Check the destination, then find routes."));
   });

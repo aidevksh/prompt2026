@@ -138,6 +138,32 @@ test("receipt may omit a serving-size suffix only when one order matches", () =>
   `);
 });
 
+test("the receipt summary flags line arithmetic even when the total matches and updates as the line is corrected", () => {
+  const { run, context, events } = loadApp();
+  context.editReceipt = (target) => events.input.forEach((listener) => listener({ target }));
+  run(String.raw`
+    const receiptValues = { name: "테스트 식당", cost: "11000", "receipt-items-0-name": "비빔밥",
+      "receipt-items-0-quantity": "2", "receipt-items-0-unitPrice": "6000", "receipt-items-0-amount": "11000" };
+    startReceiptReview({ merchant: receiptValues.name, total: 11000,
+      items: [{ name: "비빔밥", quantity: 2, unitPrice: 6000, amount: 11000 }] });
+    readRoute();
+    const check = { innerHTML: receiptCheckContent(ui.receipt),
+      querySelector: (selector) => selector === "details" ? { open: false } : null };
+    const summary = /<p class="ma-receipt-summary">([\s\S]*?)<\/p>/;
+    assert.match(check.innerHTML.match(summary)[1], /비교할 주문 기록 없음/);
+    assert.match(check.innerHTML.match(summary)[1], /영수증 자체 합계 일치/);
+    assert.match(check.innerHTML.match(summary)[1], /품목 계산 차이 1건/);
+    assert.match(check.innerHTML, /ma-receipt-staff/);
+    const formElement = { values: receiptValues,
+      querySelector: (selector) => selector === "[data-receipt-check]" ? check : null };
+    receiptValues["receipt-items-0-unitPrice"] = "5500";
+    editReceipt({ closest: (selector) => selector === 'form[data-form="expense"]' ? formElement : null });
+    assert.match(check.innerHTML.match(summary)[1], /영수증 자체 합계 일치/);
+    assert.doesNotMatch(check.innerHTML, /품목 계산 차이|ma-receipt-staff/);
+    assert.equal(getReceiptDraft().receipt.items[0].unitPrice, 5500);
+  `);
+});
+
 test("saving a receipt cannot clear an order changed since the photo review began", () => {
   const { run } = loadApp();
   run(String.raw`
@@ -487,6 +513,61 @@ test("current weather asks only on tap and sends approximate coordinates in the 
     })()
   `);
   assert.equal(prompts, 1);
+});
+
+test("trip weather uses and clears a recent rounded GPS departure origin if route lookup fails", async () => {
+  const { run, context } = loadApp();
+  context.navigator = { geolocation: { getCurrentPosition: (success) =>
+    success({ coords: { latitude: 35.179554, longitude: 129.075642, accuracy: 15 } }) } };
+  context.Event = class {};
+  await run(String.raw`
+    (async () => {
+      let now = Date.now();
+      Date.now = () => now;
+      route("transit", { compare: 1, manual: 1 });
+      readRoute();
+      const values = { from: "", to: "박물관", date: "", time: "", buffer: "15" };
+      const field = { dataset: {}, get value() { return values.from; }, set value(value) { values.from = value; }, dispatchEvent() {} };
+      const form = { values, reportValidity: () => true, querySelector: () => field };
+      shell.querySelector = () => form;
+      const requests = [];
+      fetch = async (url, options) => {
+        requests.push({ url, method: options.method, body: options.body && JSON.parse(options.body) });
+        return { ok: true, json: async () => url === "/api/transit" ? { status: "unconfigured" }
+          : { status: "ok", source: "ecmwf", at: "2026-12-10T09:00", temperature: 6 } };
+      };
+      dispatch("transit-location");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(transitLookup.result.status, "unconfigured");
+      assert.equal(currentTransitQuery().from, "35.17955,129.07564");
+      dispatch("travel-weather");
+      readRoute();
+      await weatherRequests.get(weatherKey(weatherTarget()));
+      assert.equal(weatherTarget().label, "출발지 주변");
+      assert.equal(weatherTarget("departure").at, "2026-12-10T09:00");
+      assert.equal(weatherTarget("arrival"), null);
+      assert.match(weatherPage(), /출발지 주변/);
+      assert.match(weatherPage(), /위치 사용 취소/);
+      assert.match(location.hash, /manual=1/);
+      assert.doesNotMatch(location.hash, /35\.18|129\.08/);
+      assert.doesNotMatch(JSON.stringify(state), /35\.17955/);
+      assert.deepEqual(requests[1], { url: "/api/weather", method: "POST", body: {
+        lat: "35.18", lon: "129.08", at: "2026-12-10T09:00",
+      } });
+      dispatch("weather-location-clear");
+      assert.equal(weatherTarget("now").label, "서울 도심");
+      assert.equal(weatherTarget("departure"), null);
+
+      route("transit", { compare: 1, manual: 1 });
+      readRoute();
+      dispatch("travel-weather");
+      readRoute();
+      assert.equal(weatherTarget("now").label, "출발지 주변");
+      now += 300000;
+      assert.equal(weatherTarget("now").label, "서울 도심");
+      assert.equal(weatherTarget("departure"), null);
+    })()
+  `);
 });
 
 test("location denial, insecure contexts, and leaving the screen preserve manual flows", () => {

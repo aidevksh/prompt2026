@@ -187,13 +187,17 @@ function receiptCheckContent(draft, open = false) {
     : t("영수증 자체 합계 차이", "Receipt total differs");
   const differences = rows.filter((row) => ["missing", "different"].includes(row.status)).length + (rows.length ? unmatched.length : 0);
   const unknown = rows.filter((row) => row.status === "unknown").length;
+  const counts = new Intl.NumberFormat(state.lang);
   const orderLabel = !rows.length ? t("비교할 주문 기록 없음", "No order to compare")
-    : differences ? t("주문 차이 {n}건", "{n} order differences").replace("{n}", new Intl.NumberFormat(state.lang).format(differences))
+    : differences ? t("주문 차이 {n}건", "{n} order differences").replace("{n}", counts.format(differences))
     : unknown ? t("주문 확인 필요", "Order needs checking") : t("주문 내역 일치", "Order matches");
+  const lineLabel = lineDifferences.length
+    ? t("품목 계산 차이 {n}건", "Items with a calculation mismatch · {n}").replace("{n}", counts.format(lineDifferences.length)) : "";
   const lineName = (row) => row.name || t("이름 없는 품목", "Unnamed item");
   return `<h3>${esc(t("주문·결제 확인", "Order and payment check"))}</h3>
     <p class="ma-receipt-summary"><strong>${esc(orderLabel)}</strong>
-      <span>${esc(totalLabel)}${calculated === null || total === null ? "" : esc(` · ${money(calculated)} / ${money(total)}`)}</span></p>
+      <span>${esc(totalLabel)}${calculated === null || total === null ? "" : esc(` · ${money(calculated)} / ${money(total)}`)}</span>
+      ${lineLabel ? `<span>${esc(lineLabel)}</span>` : ""}</p>
     <details${open ? " open" : ""}><summary>${esc(t("대조 상세 보기", "View comparison details"))}</summary>
     ${lineDifferences.length ? `<p>${esc(t("수량에 단가를 곱한 값과 금액이 다른 품목", "Lines where quantity × unit price differs from the charged amount"))}</p>
       <ul>${lineDifferences.map((row) => `<li>${esc(lineName(row))} · ${esc(money(row.quantity * row.unitPrice))} / ${esc(money(row.amount))}</li>`).join("")}</ul>` : ""}
@@ -205,7 +209,7 @@ function receiptCheckContent(draft, open = false) {
     ${rows.length && unmatched.length ? `<p>${esc(t("주문에 연결되지 않은 청구 품목", "Charges without a linked order item"))}</p>
       <ul>${unmatched.map((row) => `<li>${esc(lineName(row))} · ${esc(shown(row.amount, true))}</li>`).join("")}</ul>` : ""}
     </details>
-    ${differences || (calculated !== null && total !== null && calculated !== total) ? receiptStaffCard() : ""}`;
+    ${differences || lineDifferences.length || (calculated !== null && total !== null && calculated !== total) ? receiptStaffCard() : ""}`;
 }
 
 function receiptStaffCard() {

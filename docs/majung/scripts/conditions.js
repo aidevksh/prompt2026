@@ -5,6 +5,7 @@ let defaultWeatherPending = null;
 let defaultWeatherError = false;
 let currentWeatherLocation = null;
 let currentWeatherPosition = 0;
+let tripWeatherOrigin = null;
 
 const weatherSamples = new Map();
 const weatherRequests = new Map();
@@ -94,13 +95,31 @@ function chatWeatherTarget() {
   return { point: [37.57, 126.98], label: t("서울 도심", "Central Seoul"), at: currentHour() };
 }
 
+function roundedWeatherLocation(point) {
+  return { point: point.map((part) => Number(part.toFixed(2))), position: ++currentWeatherPosition };
+}
+
+function freshTripWeatherPosition(checkedAt) {
+  const age = Date.now() - checkedAt;
+  return Number.isFinite(checkedAt) && age >= 0 && age < 300000;
+}
+
+function captureTripWeatherOrigin() {
+  const query = currentTransitQuery();
+  const point = query.useCurrentLocation && freshTripWeatherPosition(query.gpsAcquiredAt) && coordinatePair(query.from);
+  tripWeatherOrigin = point ? { ...roundedWeatherLocation(point), stop: query.stop, acquiredAt: query.gpsAcquiredAt } : null;
+}
+
+function activeTripWeatherOrigin(query = currentTransitQuery()) {
+  return tripWeatherOrigin && query.useCurrentLocation && tripWeatherOrigin.stop === query.stop &&
+    tripWeatherOrigin.acquiredAt === query.gpsAcquiredAt && freshTripWeatherPosition(tripWeatherOrigin.acquiredAt)
+    ? tripWeatherOrigin : null;
+}
+
 function locateWeather() {
   if (ui.page !== "weather" || ui.travelSample) return;
   requestTravelPosition(3000, t("서울 날씨나 일정의 날씨는 계속 볼 수 있어요.", "You can still view Seoul or trip weather."), (point) => {
-    currentWeatherLocation = {
-      point: point.map((part) => Number(part.toFixed(2))),
-      position: ++currentWeatherPosition,
-    };
+    currentWeatherLocation = roundedWeatherLocation(point);
     route("weather", { journeyWeather: 1, ...travelRouteParams(), period: "now" });
   });
 }
@@ -109,6 +128,7 @@ function clearWeatherLocation() {
   pendingTravelPosition = null;
   travelPositionFeedback = null;
   currentWeatherLocation = null;
+  tripWeatherOrigin = null;
   render();
   refreshWeather(weatherTarget());
 }
@@ -117,7 +137,11 @@ function weatherTarget(period = ui.weatherPeriod || "now", stop = travelStop()) 
   const trip = activeTransitRoute(stop?.id || "");
   const query = currentTransitQuery(stop);
   const validQuery = (stop?.id || "") === query.stop;
+  const handoff = activeTripWeatherOrigin(query);
+  const origin = handoff ? { ...handoff, label: t("출발지 주변", "Near the starting point") } : null;
   if (period === "departure") {
+    if (origin) return { ...origin, at: trip?.departure?.slice(0, 16) || currentHour() };
+    if (query.useCurrentLocation) return null;
     const point = coordinatePair(trip?.origin) || (validQuery ? coordinatePair(query.from) : null);
     return point && trip?.departure ? { point, label: t("출발지", "Origin"), at: trip.departure.slice(0, 16) } : null;
   }
@@ -132,7 +156,8 @@ function weatherTarget(period = ui.weatherPeriod || "now", stop = travelStop()) 
     return point && at ? { point, label: stop && !destinationEdited ? nameOf(stop) : t("목적지", "Destination"), at } : null;
   }
   if (currentWeatherLocation) return { ...currentWeatherLocation, label: t("현재 위치 주변", "Near your location"), at: currentHour() };
-  const point = coordinatePair(trip?.origin);
+  if (origin) return { ...origin, at: currentHour() };
+  const point = query.useCurrentLocation ? null : coordinatePair(trip?.origin);
   return point ? { point, label: t("출발지", "Origin"), at: currentHour() } : chatWeatherTarget();
 }
 
@@ -373,7 +398,7 @@ function weatherPage() {
     <div class="actions ma-travel-links">
       ${target && !pending ? button("refreshweather", t("예보 다시 조회", "Refresh forecast"), "chip", "cloud") : ""}
       ${travelPositionButtons("weather-location", t("내 주변 날씨", "Weather near me"))}
-      ${currentWeatherLocation ? button("weather-location-clear", t("위치 사용 취소", "Stop using my location"), "chip") : ""}
+      ${currentWeatherLocation || activeTripWeatherOrigin() ? button("weather-location-clear", t("위치 사용 취소", "Stop using my location"), "chip") : ""}
       ${!target ? button("travel-transit", t("교통 경로 조회", "Find a route"), "primary", "route") : ""}
       <a class="chip" href="#weather">${esc(t("서울 날씨", "Seoul weather"))}</a>
       ${external("warnings", "https://www.weather.go.kr/w/weather/warning/status.do", t("기상청 특보 확인", "Check KMA weather alerts"))}

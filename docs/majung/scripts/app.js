@@ -135,6 +135,7 @@ function readRoute() {
     (params.get("compare") === "1" || params.get("manual") === "1" || !!params.get("stop"));
   ui.routeWeather = ui.page === "weather" && !ui.travelSample &&
     (params.get("journeyWeather") === "1" || !!params.get("stop") || Object.hasOwn(weatherPeriods, params.get("period")));
+  if (!ui.routeWeather) tripWeatherOrigin = null;
   ui.travelStopId = "";
   if (ui.transitCompare || ui.routeWeather || ui.page === "access") {
     const stop = getItem(state.itinerary, params.get("stop"));
@@ -499,6 +500,7 @@ function dispatch(id, onComplete) {
     }
     const params = travelRouteParams(stop);
     if (page === "weather") {
+      if (ui.page === "transit" && ui.transitCompare && stop === ui.travelStopId) captureTripWeatherOrigin();
       params.journeyWeather = 1;
       if (stop || activeTransitRoute()?.arrival) params.period = "arrival";
     }
@@ -735,7 +737,8 @@ function submitForm(f) {
   if (kind === "transit") {
     if (ui.transitCompare) {
       const origin = f.querySelector('[name="from"]');
-      submitTransit({ ...d, useCurrentLocation: origin?.dataset?.locatedOrigin === d.from.trim() });
+      const useCurrentLocation = origin?.dataset?.locatedOrigin === d.from.trim();
+      submitTransit({ ...d, useCurrentLocation, gpsAcquiredAt: useCurrentLocation ? Number(origin.dataset.locatedAt) : undefined });
     } else {
       ui.legacyTransitQuery = { from: d.from.trim(), to: d.to.trim() };
       render();
