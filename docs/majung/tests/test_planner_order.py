@@ -402,6 +402,26 @@ class PlannerOrderApi(unittest.TestCase):
         inbound = "I want to be at my hotel by 3pm. The ride from the airport takes 50 minutes."
         self.assertIsNone(serve.stated_target([inbound], require_airport=True))
 
+    def test_a_new_flight_question_does_not_reuse_numbers_from_an_earlier_one(self):
+        depart = {"id": "form/depart", "label": "Departure", "fields": [
+            {"key": "target", "type": "time", "value": "08:30"}, {"key": "minutes", "type": "number", "value": "75"},
+            {"key": "buffer", "type": "number", "value": "30"}]}
+        earlier = [{"role": "user", "text": "我明天凌晨2点的飞机，想在前一天晚上11点到机场，从酒店到机场要50分钟。我几点从酒店出发？"},
+                   {"role": "assistant", "text": "请在21:40从酒店出发。"}]
+        # The model filled in the earlier 23:00 and 50 minutes; this question gives only the flight time.
+        FakeOllama.reply = {"action": "form/depart", "values": {"target": "23:00", "minutes": 50},
+                            "message": "21:40にホテルを出発してください。"}
+        for lang, query in [("ja", "明日の深夜2時の便です。ホテルを何時に出ればいいですか？"),
+                            ("zh", "我明天凌晨两点的飞机。需要几点从酒店出发去机场？"),
+                            ("en", "My plane leaves at 2 am tomorrow. When should I leave the hotel?")]:
+            request = Request(self.base + "/api/intent", data=json.dumps({
+                "query": query, "lang": lang, "history": earlier, "context": {}, "catalog": [depart]}).encode(),
+                headers={"Content-Type": "application/json", "Origin": self.base})
+            with urlopen(request, timeout=20) as response:
+                body = json.load(response)
+            self.assertEqual((body["action"], body["values"], body["message"]),
+                             ("form/depart", {"target": "", "minutes": ""}, serve.ASK_TARGET[lang]), query)
+
     def test_chat_reply_keeps_the_korean_question_in_its_own_paragraph(self):
         FakeOllama.reply = "Please ask staff on site about wheelchair access. 휠체어로 들어갈 수 있는 입구가 있나요?"
         request = Request(self.base + "/api/intent", data=json.dumps({

@@ -518,7 +518,7 @@ ASK_ARRIVAL = {
 }
 PM_WORDS = re.compile(r"(?:오후|저녁|밤|下午|晚上|傍晚|午後|夜)\s*$")
 CJK_HOURS = dict(zip("一二两三四五六七八九", (1, 2, 2, 3, 4, 5, 6, 7, 8, 9)))
-FLIGHT_WORDS = re.compile(r"flight|비행기|항공편|航班|フライト|飛行機|航空便", re.I)
+FLIGHT_WORDS = re.compile(r"flight|plane|비행기|항공편|航班|飞机|飛機|フライト|飛行機|航空便|の便", re.I)
 
 
 def cjk_number(text):
@@ -1093,12 +1093,17 @@ class App(SimpleHTTPRequestHandler):
             defaults = {field["key"]: field.get("value") for field in schema.get("fields", [])
                         if field.get("value") not in (None, "")}
             own = traveler_texts(data)
+            query = str(data.get("query") or "")
+            # A question that states its own flight time starts over: numbers from an earlier question
+            # (another day's target or travel time) must not fill this one. Follow-ups keep the history.
+            if FLIGHT_WORDS.search(query) and clock_minutes(query):
+                own = [query]
             values = {k: v for k, v in (result.get("values") or {}).items()
                       if k in keys and isinstance(v, (int, float, str))
                       and not copied_default(v, defaults.get(k), own) and not flight_time_as_target(k, v, own)}
             message, composed = str(result.get("message", ""))[:1200], None
             depart = actions.get("form/depart", {})
-            query, lang = str(data.get("query") or ""), data.get("lang")
+            lang = data.get("lang")
             leave_question = bool(LEAVE_WORDS.search(query) and TRIP_END_WORDS.search(query))
             stated = stated_depart_values(own)
             # "I want to get to the airport at 00:20. It takes 50 minutes." is the same request as a question.
