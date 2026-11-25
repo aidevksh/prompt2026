@@ -31,7 +31,7 @@ function travelAreaFor(latitude, longitude, accuracy) {
 }
 
 function travelNextStop() {
-  const { date } = koreaClock();
+  const { date } = itineraryClock();
   if (state.contextManualStage && state.stage === 2 &&
       (date < state.trip.arrival || date > state.trip.departure)) {
     return ordered().find((item) => item.date === localDate()) || nextTripStop();
@@ -145,7 +145,7 @@ function contextReply(key) {
     case "next": {
       const next = travelNextStop();
       return next
-        ? { ...localPage("plan"), text: `${dateLabel(next.date)} · ${next.time} · ${nameOf(next)}` }
+        ? { kind: "nextJourney", stopId: next.id }
         : agendaReply();
     }
     case "indoors":

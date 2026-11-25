@@ -57,6 +57,7 @@ try {
 
 const receiptDraftId = (id = "") => id ? `expense:${id}` : "new";
 const getReceiptDraft = (id) => receiptDrafts[receiptDraftId(id)];
+const orderRevision = (rows) => rows.length ? JSON.stringify(rows.map(({ id, quantity, unitPrice }) => [id, quantity, unitPrice])) : "";
 
 function setReceiptDraft(draft, id) {
   const key = receiptDraftId(id);
@@ -85,6 +86,7 @@ function startReceiptReview(result = {}, photo = "") {
       items: result.items || [],
       adjustments: result.adjustments || [],
       orders: structuredClone(state.orderItems),
+      orderRevision: orderRevision(state.orderItems),
       needsReview: result.needsReview === true,
     },
   });
@@ -97,6 +99,9 @@ const receiptGroups = {
   orders: { name: ["주문 품목", "Ordered item"], fields: ["name", "quantity", "unitPrice"] },
 };
 const receiptKey = (name) => name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const baseReceiptName = (name) => name.normalize("NFKC").replace(
+  /(?:\s*\(\s*[1-9]\d?(?:\s*[-–—~∼]\s*[1-9]\d?)?\s*인(?:분|용)?\s*\)|\s+[1-9]\d?(?:\s*[-–—~∼]\s*[1-9]\d?)?\s*인(?:분|용)?)$/u, "",
+);
 const knownSum = (rows, key) => rows.every((row) => Number.isInteger(row[key]))
   ? rows.reduce((sum, row) => sum + row[key], 0) : null;
 const hasReceiptItem = (row) => row.name || [row.quantity, row.unitPrice, row.amount].some(Number.isInteger);
@@ -113,11 +118,13 @@ function readReceiptDraft(formElement) {
         result[key] = key === "name" ? (fields[prefix + key] || "").trim() : number(fields[prefix + key]);
       }
       if (group === "items") result.orderId = fields[prefix + "orderId"] || "";
+      if (group === "orders" && result.name !== row.name) delete result.printedName;
       return result;
     });
   }
   return { ...ui.receipt, name: (fields.name || "").trim(),
-    cost: number(fields.cost) ?? "", item: fields.item || "", receipt };
+    cost: number(fields.cost) ?? "", item: fields.item || "",
+    finishOrder: fields["receipt-finish-order"] === "yes", receipt };
 }
 
 function reviewedExpense(formElement) {
@@ -125,6 +132,7 @@ function reviewedExpense(formElement) {
   receipt.items = receipt.items.filter(hasReceiptItem);
   receipt.adjustments = receipt.adjustments.filter((row) => row.name || Number.isInteger(row.amount));
   receipt.orders = receipt.orders.filter((row) => row.name);
+  delete receipt.orderRevision;
   receipt.needsReview = false;
   return { name, cost, item, receipt };
 }
@@ -136,8 +144,12 @@ function receiptComparison(draft) {
   const unmatched = [];
   for (const line of charges) {
     const key = receiptKey(line.name);
-    const exact = key ? orders.filter((row) => receiptKey(row.name) === key) : [];
-    const id = matches.has(line.orderId) ? line.orderId : exact.length === 1 ? exact[0].id : "";
+    const exact = key ? orders.filter((row) => receiptKey(row.name) === key ||
+      (typeof row.printedName === "string" && receiptKey(row.printedName) === key)) : [];
+    const shortened = key && !exact.length && key === receiptKey(baseReceiptName(line.name))
+      ? orders.filter((row) => receiptKey(baseReceiptName(row.name)) === key) : [];
+    const id = matches.has(line.orderId) ? line.orderId :
+      exact.length === 1 ? exact[0].id : shortened.length === 1 ? shortened[0].id : "";
     if (id) matches.get(id).push(line);
     else unmatched.push(line);
   }
@@ -175,13 +187,17 @@ function receiptCheckContent(draft, open = false) {
     : t("영수증 자체 합계 차이", "Receipt total differs");
   const differences = rows.filter((row) => ["missing", "different"].includes(row.status)).length + (rows.length ? unmatched.length : 0);
   const unknown = rows.filter((row) => row.status === "unknown").length;
+  const counts = new Intl.NumberFormat(state.lang);
   const orderLabel = !rows.length ? t("비교할 주문 기록 없음", "No order to compare")
-    : differences ? t("주문 차이 {n}건", "{n} order differences").replace("{n}", new Intl.NumberFormat(state.lang).format(differences))
+    : differences ? t("주문 차이 {n}건", "{n} order differences").replace("{n}", counts.format(differences))
     : unknown ? t("주문 확인 필요", "Order needs checking") : t("주문 내역 일치", "Order matches");
+  const lineLabel = lineDifferences.length
+    ? t("품목 계산 차이 {n}건", "Items with a calculation mismatch · {n}").replace("{n}", counts.format(lineDifferences.length)) : "";
   const lineName = (row) => row.name || t("이름 없는 품목", "Unnamed item");
   return `<h3>${esc(t("주문·결제 확인", "Order and payment check"))}</h3>
     <p class="ma-receipt-summary"><strong>${esc(orderLabel)}</strong>
-      <span>${esc(totalLabel)}${calculated === null || total === null ? "" : esc(` · ${money(calculated)} / ${money(total)}`)}</span></p>
+      <span>${esc(totalLabel)}${calculated === null || total === null ? "" : esc(` · ${money(calculated)} / ${money(total)}`)}</span>
+      ${lineLabel ? `<span>${esc(lineLabel)}</span>` : ""}</p>
     <details${open ? " open" : ""}><summary>${esc(t("대조 상세 보기", "View comparison details"))}</summary>
     ${lineDifferences.length ? `<p>${esc(t("수량에 단가를 곱한 값과 금액이 다른 품목", "Lines where quantity × unit price differs from the charged amount"))}</p>
       <ul>${lineDifferences.map((row) => `<li>${esc(lineName(row))} · ${esc(money(row.quantity * row.unitPrice))} / ${esc(money(row.amount))}</li>`).join("")}</ul>` : ""}
@@ -192,7 +208,18 @@ function receiptCheckContent(draft, open = false) {
     : `<p>${esc(t("주문 품목을 추가하면 영수증과 비교할 수 있어요.", "Add the dishes you ordered to compare them with the receipt."))}</p>`}
     ${rows.length && unmatched.length ? `<p>${esc(t("주문에 연결되지 않은 청구 품목", "Charges without a linked order item"))}</p>
       <ul>${unmatched.map((row) => `<li>${esc(lineName(row))} · ${esc(shown(row.amount, true))}</li>`).join("")}</ul>` : ""}
-    </details>`;
+    </details>
+    ${differences || lineDifferences.length || (calculated !== null && total !== null && calculated !== total) ? receiptStaffCard() : ""}`;
+}
+
+function receiptStaffCard() {
+  return `<details class="ma-receipt-staff">
+    <summary>${esc(t("직원에게 보여주기", "Show this to staff"))}</summary>
+    <div class="ma-receipt-staff-copy">
+      <strong lang="ko" dir="ltr">주문 내역과 영수증을 같이 확인해 주시겠어요?</strong>
+      ${state.lang !== "ko" ? `<p>${esc(t("주문 내역과 영수증을 같이 확인해 주시겠어요?", "Could we check the order and the receipt together?"))}</p>` : ""}
+    </div>
+  </details>`;
 }
 
 function receiptReviewFields(draft) {
@@ -214,7 +241,10 @@ function receiptReviewFields(draft) {
     <img src="${esc(receiptPreview)}" alt="${esc(t("촬영한 영수증", "Photographed receipt"))}"></details>` : "";
   return field("receipt-date", t("결제 날짜", "Purchase date"), "date", receipt.date) + photo +
     (receipt.needsReview ? note(t("읽기 어려운 부분이 있어요. 빠진 항목이나 금액을 확인해 주세요.", "Some details were unclear. Check for missing items or amounts.")) : "") +
-    groups;
+    groups +
+    (!ui.edit && receipt.orderRevision && receipt.orderRevision === orderRevision(state.orderItems)
+      ? `<label class="ma-receipt-finish"><input type="checkbox" name="receipt-finish-order" value="yes" ${draft.finishOrder ? "checked" : ""}>
+        <span>${esc(t("저장하고 이번 주문 마무리", "Save and finish this order"))}</span></label>` : "");
 }
 
 function updateReceiptRows(action, group, index) {
@@ -251,7 +281,9 @@ document.addEventListener("input", (event) => {
       });
     }
   }
+  const staffCardOpen = check.querySelector(".ma-receipt-staff")?.open;
   check.innerHTML = receiptCheckContent(ui.receipt, check.querySelector("details").open);
+  if (staffCardOpen) check.querySelector(".ma-receipt-staff")?.setAttribute("open", "");
 });
 
 function expense() {
@@ -304,7 +336,110 @@ function expense() {
         : ""),
   );
 }
+const imageDemoDishes = [
+  { id: "bibimbap", original: "비빔밥", english: "Bibimbap", price: 11000 },
+  { id: "stew", original: "김치찌개", english: "Kimchi stew", price: 9000 },
+];
+const imageDemo = { step: "intro", dish: null, quantity: 1 };
+
+function resetImageDemo(step = "intro") {
+  Object.assign(imageDemo, { step, dish: null, quantity: 1 });
+}
+
+function imageDemoReceipt() {
+  const { dish, quantity } = imageDemo;
+  const billedQuantity = quantity + 1;
+  return {
+    cost: dish.price * billedQuantity,
+    receipt: {
+      orders: [{ id: dish.id, name: dish.original, quantity, unitPrice: dish.price }],
+      items: [{ name: dish.original, quantity: billedQuantity, unitPrice: dish.price, amount: dish.price * billedQuantity }],
+      adjustments: [],
+    },
+  };
+}
+
+function imageDemoButton(action, label, style = "chip") {
+  return `<button type="button" class="${style}" data-image-demo="${action}">${esc(label)}</button>`;
+}
+
+function imageDemoContent() {
+  if (imageDemo.step === "intro") {
+    return `<p>${esc(t("예시 메뉴를 고르고, 한국어로 주문한 뒤 영수증이 주문과 맞는지 확인해 보세요.", "Pick a sample dish, order it in Korean, then check the receipt against your order."))}</p>
+      ${imageDemoButton("start", ui.imageSample ? t("예시 메뉴 고르기", "Choose a sample dish") : t("예시로 따라가기", "Try the sample"), "primary")}`;
+  }
+  if (imageDemo.step === "choose") {
+    return `<ul class="ma-image-demo-dishes">${imageDemoDishes.map((dish) => `<li>
+      <button type="button" class="ma-menu-item" data-image-demo="${dish.id}">
+        <span>${esc(t(dish.original, dish.english))}${state.lang !== "ko" ? `<small lang="ko">${esc(dish.original)}</small>` : ""}</span>
+        <bdi>${esc(money(dish.price))}</bdi>
+      </button></li>`).join("")}</ul>`;
+  }
+  if (imageDemo.step === "order") {
+    const dish = imageDemo.dish;
+    return `<div class="ma-image-demo-order">
+      <p class="ma-image-demo-phrase" lang="ko" dir="ltr">${esc(menuOrderPhrase({ ...dish, quantity: imageDemo.quantity }))}</p>
+      ${state.lang !== "ko" ? `<p>${esc(t("주문 수량", "Quantity") + " " + imageDemo.quantity + " · " + dish.english)}</p>` : ""}
+      <div class="ma-image-demo-quantity" role="group" aria-label="${esc(t("주문 수량", "Order quantity"))}">
+        ${[1, 2].map((value) => `<button type="button" class="chip" data-image-demo="qty-${value}" aria-pressed="${value === imageDemo.quantity}">${esc(t(value === 1 ? "1개" : "2개", value === 1 ? "1 serving" : "2 servings"))}</button>`).join("")}
+      </div>
+    </div><div class="actions">
+      ${imageDemoButton("compare", t("예시 영수증 대조", "Compare sample receipt"), "primary")}
+      ${imageDemoButton("start", t("메뉴 다시 고르기", "Choose another dish"))}
+    </div>`;
+  }
+
+  const draft = imageDemoReceipt();
+  const [row] = receiptComparison(draft).rows;
+  const amount = (quantity, value) => esc(t(`${quantity}개`, quantity === 1 ? "1 serving" : `${quantity} servings`) + " · " + money(value));
+  return `<div class="ma-image-demo-evidence">
+    <div><small>${esc(t("내 주문", "Your order"))}</small><strong>${amount(row.expectedQuantity, row.expected)}</strong></div>
+    <div><small>${esc(t("예시 영수증", "Sample receipt"))}</small><strong>${amount(row.quantity, row.billed)}</strong></div>
+  </div>
+  <p class="ma-image-demo-difference">${esc(t("더 청구된 금액", "Extra charge"))} <bdi>${esc(money(row.billed - row.expected))}</bdi></p>
+  <section class="ma-receipt-check">${receiptCheckContent(draft, true)}</section>
+  <div class="actions">
+    ${imageDemoButton("back", t("주문 다시 보기", "Back to order"))}
+    ${imageDemoButton("close", t("예시 끝내기", "Finish sample"))}
+  </div>`;
+}
+
+function imageOrderDemo() {
+  const headings = {
+    intro: ["주문·계산 예시 체험", "Try ordering and checking the bill"],
+    choose: ["예시 메뉴에서 고르기", "Choose a sample dish"],
+    order: ["식당 직원에게 보여줄 문장", "Show your order to staff"],
+    compare: ["주문과 영수증 비교", "Compare your order with the receipt"],
+  };
+  return `<section class="ma-image-demo" aria-labelledby="image-demo-title">
+    <div class="ma-image-demo-heading">
+      <h2 id="image-demo-title" tabindex="-1">${esc(pair(headings[imageDemo.step]))}</h2>
+      ${imageDemo.step === "intro" ? "" : `<small>${esc(t("예시 · 여행 지갑에 저장되지 않아요", "Sample · nothing is saved to your travel wallet"))}</small>`}
+    </div>
+    ${imageDemoContent()}
+    ${imageDemo.step === "choose" ? imageDemoButton("close", t("예시 닫기", "Close sample")) : ""}
+  </section>`;
+}
+
+document.addEventListener("click", (event) => {
+  const action = event.target.closest("[data-image-demo]")?.dataset.imageDemo;
+  if (!action || ui.page !== "images") return;
+  const dish = imageDemoDishes.find((item) => item.id === action);
+  if (action === "start") resetImageDemo("choose");
+  else if (dish) Object.assign(imageDemo, { step: "order", dish, quantity: 1 });
+  else if (action === "compare" && imageDemo.dish) imageDemo.step = "compare";
+  else if (action === "back" && imageDemo.dish) imageDemo.step = "order";
+  else if (action === "close") resetImageDemo();
+  else if (action === "qty-1" || action === "qty-2") imageDemo.quantity = Number(action.slice(-1));
+  else return;
+  render();
+  const focus = action.startsWith("qty-") ? document.querySelector(`[data-image-demo="${action}"]`)
+    : document.getElementById("image-demo-title");
+  focus?.focus();
+});
+
 function imageTools() {
+  if (ui.imageSample) return imageOrderDemo();
   const tools = [
     ["menu", "scan/menu", "cup", t("메뉴판", "Menu"), t("메뉴명을 번역하고 가격을 확인해 한국어로 주문해요.", "Translate dish names, check prices, and order in Korean.")],
     ["receipt", "scan/receipt", "wallet", t("영수증", "Receipt"), t("품목과 총액을 읽고 주문과 비교한 뒤 지출에 기록해요.", "Read the items and total, check your order, and save the expense.")],
@@ -319,24 +454,24 @@ function imageTools() {
         <span id="image-${mode}-description">${esc(description)}</span>
       </span>
     </button></li>`).join("");
-  return `<ul class="ma-image-tools">${cards}</ul>`;
+  return `<ul class="ma-image-tools">${cards}</ul>${imageOrderDemo()}`;
+}
+
+function imageNavigation(current, language = state.lang) {
+  const entries = [
+    ["menu", "scan/menu", t("메뉴판", "Menu", language)],
+    ["receipt", "scan/receipt", t("영수증", "Receipt", language)],
+    ["docent", "go/docent", t("도슨트", "Exhibit guide", language)],
+  ];
+  return `<nav class="ma-feature-nav ma-feature-subnav" aria-label="${esc(t("사진 도구", "Photo tools", language))}">
+    ${entries.map(([id, action, label]) =>
+      `<button type="button" data-action="${action}"${id === current ? ' aria-current="page"' : ""}>${esc(label)}</button>`).join("")}
+  </nav>`;
 }
 
 function scan() {
   const menu = ui.scan === "menu";
-  const language = menu ? menuScan.language || state.lang : state.lang;
-  const tabs =
-    '<div class="choices">' +
-    button("scan/menu", t("메뉴판", "Menu", language), menu ? "active" : "", "cup") +
-    button(
-      "scan/receipt",
-      t("영수증", "Receipt", language),
-      !menu ? "active" : "",
-      "wallet",
-    ) +
-    "</div>";
-  if (menu) return tabs + menuScanner();
-  return tabs + receiptScanner();
+  return imageNavigation(ui.scan, menu ? menuLanguage() : state.lang) + (menu ? menuScanner() : receiptScanner());
 }
 function phrases() {
   return panel(
@@ -749,6 +884,7 @@ function settings() {
 }
 const screens = {
   home: () => (turns().length ? threadView() : intro()),
+  demo: () => sampleDemoChooser(),
   plan,
   explore: () => discover(false),
   saved: () => discover(true),
@@ -761,7 +897,7 @@ const screens = {
   wallet,
   expense,
   images: imageTools,
-  docent: () => docentScreen(),
+  docent: () => imageNavigation("docent", docentLanguage()) + docentScreen(),
   scan,
   phrases,
   showcard,

@@ -429,11 +429,30 @@ function workspaceNav(destination) {
     "</nav>"
   );
 }
+function featureNavigation() {
+  const home = ui.page === "home";
+  const group = ui.page === "weather" ? "weather" : ["transit", "access"].includes(ui.page) ? "transit" : "";
+  if (!group && !home) return "";
+  const entries = home ? [
+    ["images", "go/images", t("이미지", "Images"), "camera"],
+    ["transit", "travel-transit", t("이동 · 교통과 날씨", "Getting around · Transit and weather"), "route"],
+  ] : [
+    ["transit", "travel-transit", t("교통", "Transit"), "train"],
+    ["weather", ui.travelSample || ui.transitCompare || ui.routeWeather ? "travel-weather" : "go/weather", t("날씨", "Weather"), "cloud"],
+  ];
+  return `<nav class="ma-feature-nav ma-feature-pair" aria-label="${esc(home ? t("여행 도구 바로가기", "Travel feature shortcuts") : t("이동 도구", "Getting-around tools"))}">
+    ${entries.map(([id, action, label, glyph]) =>
+      `<button type="button" data-action="${action}"${id === group ? ' aria-current="page"' : ""}>
+        ${icon(glyph)}<span>${esc(label)}</span></button>`).join("")}
+  </nav>`;
+}
+
 function drawWorkspace(focus, activeCommand) {
   const chat = ui.page === "home",
     hasThread = chat && turns().length;
   const tripPage = ui.page === "mytrip";
-  const showInspector = studio.inspector && !tripPage;
+  const sampleMode = ui.sampleJourney || ui.imageSample || ui.page === "demo";
+  const showInspector = studio.inspector && !tripPage && !sampleMode;
   const label = t("대화", "Conversation"),
     myTrip = pair(pages.mytrip);
   const receiptReview = ui.page === "expense" && !ui.edit && !!ui.receipt?.receipt;
@@ -450,7 +469,9 @@ function drawWorkspace(focus, activeCommand) {
   const sideY = shell.querySelector(".ma-inspector")?.scrollTop || 0;
   const inputFocus = document.activeElement?.name === "request",
     caret = inputFocus ? document.activeElement.selectionStart : 0;
-  const title = chat ? label : pair(pages[ui.page]);
+  let title = chat ? label : pair(pages[ui.page]);
+  if (ui.page === "scan") title = ui.scan === "menu"
+    ? t("메뉴판", "Menu", menuLanguage()) : t("영수증", "Receipt");
   const brand =
     '<button type="button" class="ma-brand" data-action="go/home" aria-label="' +
     esc("마중 Majung · " + label) +
@@ -459,8 +480,10 @@ function drawWorkspace(focus, activeCommand) {
     wordmark +
     "</button>";
   document.title = title + " · 마중 Majung";
-  const content = chat
-    ? screens.home()
+  const content = sampleMode
+    ? '<div class="task-body ma-journey-demo-body">' + (ui.sampleJourney ? sampleJourneyHeader() : sampleDemoHeader(title)) + screens[ui.page]() + '</div>'
+    : chat
+    ? featureNavigation() + screens.home()
     : '<div class="task-body' +
       (tripPage ? " ma-trip-page" : "") +
       '"><div class="ma-task-title">' +
@@ -474,7 +497,7 @@ function drawWorkspace(focus, activeCommand) {
           )) +
       "<h1>" +
       esc(title) +
-      "</h1></div>" +
+      "</h1></div>" + featureNavigation() +
       (tripPage
         ? '<div class="ma-trip-grid">' + inspectorContent() + "</div>"
         : screens[ui.page]()) +
@@ -486,6 +509,7 @@ function drawWorkspace(focus, activeCommand) {
   shell.innerHTML =
     '<div class="ma-window' +
     (showInspector ? "" : " hide-inspector") +
+    (sampleMode ? " ma-guided-journey" : "") +
     '"><div class="ma-rail"><div class="ma-rail-brand">' +
     brand +
     "</div>" +
@@ -573,7 +597,7 @@ function drawWorkspace(focus, activeCommand) {
           topSpace -
           12
         : scroll.scrollHeight;
-  } else scroll.scrollTop = studio.scrollPositions.get(routeKey) ?? 0;
+  } else scroll.scrollTop = focus && sampleMode ? 0 : studio.scrollPositions.get(routeKey) ?? 0;
   const inspector = shell.querySelector(".ma-inspector");
   if (inspector) inspector.scrollTop = sideY;
   const toggle = shell.querySelector(".ma-trip-toggle");
@@ -582,7 +606,7 @@ function drawWorkspace(focus, activeCommand) {
     if (inspector) toggle.setAttribute("aria-controls", inspector.id);
   }
   studio.follow = false;
-  if (focus) document.querySelector("#content").focus({ preventScroll: true });
+  if (focus) (document.getElementById("sample-journey-title") || document.querySelector("#content"))?.focus({ preventScroll: true });
   else if (inputFocus && input) {
     input.focus({ preventScroll: true });
     input.setSelectionRange(caret, caret);
@@ -606,7 +630,7 @@ shell.addEventListener("click", (e) => {
   }
   if (action === "ma-journey-route/hotel") {
     ui.mode = 0;
-    ui.transitQuery = {
+    ui.legacyTransitQuery = {
       from: t("인천국제공항", "Incheon International Airport"),
       to: state.trip.hotel,
     };
@@ -616,7 +640,7 @@ shell.addEventListener("click", (e) => {
     const next = nextTripStop();
     if (!next) return;
     ui.mode = 0;
-    ui.transitQuery = { from: "", to: nameOf(next) };
+    ui.legacyTransitQuery = { from: "", to: nameOf(next) };
     route("transit");
   }
 });

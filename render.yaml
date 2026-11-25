@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: majung-mobility-preview
+    runtime: python
+    branch: codex/majung-feature
+    plan: free
+    region: singapore
+    autoDeployTrigger: 'off'
+    buildCommand: python3 -m py_compile docs/majung/render_preview.py
+    startCommand: python3 -B docs/majung/render_preview.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: MAJUNG_PREVIEW_PASSWORD
+        generateValue: true
+      - key: MAJUNG_GOOGLE_ROUTES_KEY
+        sync: false

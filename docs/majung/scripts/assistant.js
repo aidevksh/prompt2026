@@ -52,7 +52,7 @@ function controls(form) {
     label:
       el.getAttribute("aria-label") || el.parentElement.firstChild.textContent,
     type: el.type,
-    value: el.value,
+    value: form.dataset.form === "transit" && el.name === "from" && coordinatePair(el.value) ? "" : el.value,
     options: el.options
       ? [...el.options].map((o) => ({ value: o.value, label: o.textContent }))
       : undefined,
@@ -96,8 +96,8 @@ function catalog() {
   stageNames.forEach((s, i) =>
     add("stage/" + i, t("여행 단계 ", "Travel stage ") + pair(s)),
   );
-  transport.forEach((m, i) =>
-    add("transport/" + i, pair(m) + " · " + pair(pages.transit)),
+  transport.forEach((mode, i) =>
+    add("transport/" + i, pair(mode) + " · " + pair(pages.transit)),
   );
   expressions.forEach((p, i) => add("phrase/" + i, p[2] + " / " + p[3]));
   for (const k of languageCodes) add("lang/" + k, nativeName(k));
@@ -126,13 +126,19 @@ function catalog() {
     add(
       "form/" + visibleForm.dataset.form,
       visibleForm.querySelector("[type=submit]").textContent,
-      { fields: controls(visibleForm), current: true },
+      {
+        fields: controls(visibleForm), current: true,
+        ...(visibleForm.dataset.form === "transit" && ui.transitCompare ? {
+          transitParams: { compare: "1", ...(ui.travelStopId ? { stop: ui.travelStopId } : { manual: "1" }) },
+        } : {}),
+      },
     );
   for (const [id, key] of Object.entries(formPages)) {
     if (list.has("form/" + id)) continue;
     const host = document.createElement("div");
     const snapshot = { ...ui };
     Object.assign(ui, { edit: "", place: "", receipt: null, scan: "menu" });
+    if (id === "transit") Object.assign(ui, { transitCompare: false, travelSample: false });
     try {
       host.innerHTML = screens[key]();
     } finally {
@@ -159,13 +165,17 @@ function executeOffer(o, values = {}) {
       page = formPages[id];
     // Opening a remote form must not inherit an unrelated edit target.
     if (!o.current) {
-      history.pushState(null, "", "#" + page);
-      ui.page = page;
-      ui.edit = "";
-      ui.place = "";
-      ui.receipt = null;
-      if (id === "menu") ui.scan = "menu";
-      render(true);
+      const query = id === "transit" && o.transitParams ? "?" + new URLSearchParams(o.transitParams) : "";
+      history.pushState(null, "", "#" + page + query);
+      if (id === "transit") readRoute();
+      else {
+        ui.page = page;
+        ui.edit = "";
+        ui.place = "";
+        ui.receipt = null;
+        if (id === "menu") ui.scan = "menu";
+        render(true);
+      }
     }
     const f = shell.querySelector('form[data-form="' + id + '"]');
     if (!f) return;
@@ -230,8 +240,11 @@ function executeOffer(o, values = {}) {
     return;
   }
   if (o.id.startsWith("transport/")) {
-    ui.mode = Number(o.id.split("/")[1]);
-    route("transit");
+    const mode = Number(o.id.split("/")[1]);
+    if (Number.isInteger(mode) && mode >= 0 && mode < transport.length) {
+      ui.mode = mode;
+      route("transit");
+    }
     return;
   }
   if (/^(save|apply|toggle|tick)\//.test(o.id) && !o.id.startsWith("apply/")) {
@@ -344,10 +357,12 @@ if (location.protocol !== "file:")
     .then((r) => (r.ok ? r.json() : {}))
     .then((d) => {
       modelReady = !!d.ready;
-      nativeOCR = !!d.ocr;
-      menuProvider = ["claude", "openai", "codex"].includes(d.menuProvider) ? d.menuProvider : "ollama";
-      docentProvider = ["claude", "ollama"].includes(d.docentProvider) ? d.docentProvider : "";
-      receiptAvailable = d.receiptAvailable === true;
+      imageProvider = ["openai", "codex"].includes(d.imageProvider) ? d.imageProvider : "";
+      const supported = ["ollama", "claude", "openai", "codex"];
+      menuProvider = supported.includes(d.menuProvider) ? d.menuProvider : "";
+      docentProvider = supported.includes(d.docentProvider) ? d.docentProvider : "";
+      receiptProvider = supported.includes(d.receiptProvider) ? d.receiptProvider
+        : d.receiptAvailable ? imageProvider || "ollama" : "";
       if (["scan", "docent", "settings"].includes(ui.page)) render();
     })
     .catch(() => {});

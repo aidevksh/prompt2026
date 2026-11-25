@@ -350,6 +350,10 @@ function renderReply(row) {
       );
     case "agenda":
       return msg + agendaRows(row.rows) + linkPage("plan", "ma-link");
+    case "nextJourney": {
+      const stop = getItem(state.itinerary, row.stopId);
+      return msg + (stop ? nextTripTravelCard(stop) : linkPage("plan", "ma-link"));
+    }
     case "budget":
       return (
         msg +
@@ -444,15 +448,16 @@ function renderReply(row) {
       );
     case "form":
       return msg + inlineForm(row);
-    case "weather":
+    case "weather": {
+      const forecast = row.weatherComparison || defaultForecast;
       return (
         msg +
-        forecastBody() +
-        (!forecast
-          ? note(weatherState || t("날씨를 불러오고 있어요", "Update weather"))
-          : "") +
+        (forecast ? defaultForecastBody(forecast) : row.weatherSample
+          ? forecastBody(chatWeatherTarget(), row.weatherSample)
+          : defaultWeatherNotice() || note(t("날씨 화면에서 예보를 조회할 수 있어요.", "Open the weather page to check the forecast."))) +
         linkPage("weather", "ma-link")
       );
+    }
     case "rescue":
       return (
         msg +
@@ -1299,8 +1304,9 @@ async function sendTravelRequest(q, starter, proposal) {
       if (!o && !d.message) reply = localAnswer(q, ctx);
     }
     reply ||= localAnswer(q, ctx);
-    if (reply.kind === "weather" && !forecast && !weatherPending)
-      await refreshWeather();
+    if (reply.kind === "weather") {
+      reply.weatherComparison = defaultForecast || await refreshDefaultWeather();
+    }
   } catch {
     reply = handsFreeReply(q, ctx) || localAnswer(q, ctx);
     notify(

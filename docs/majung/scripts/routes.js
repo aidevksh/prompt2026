@@ -82,23 +82,30 @@ function mapScreen() {
   );
 }
 function accessScreen() {
+  const selected = activeTransitRoute(), rides = selected?.rides || [];
+  const first = rides[0], last = rides.at(-1);
+  const compare = new URLSearchParams({ compare: "1", ...(ui.travelStopId ? { stop: ui.travelStopId } : {}) });
+  const stages = [
+    [t("출발역 승강기", "Departure station lift"),
+      t("입구부터 승강장까지 엘리베이터 동선 확인", "Verify lift access from the entrance to the platform"), first?.from],
+    [t("환승 통로", "Transfer passage"),
+      t("구간 사이 무단차 연결과 운행 여부 확인", "Verify step-free connections and lift operation")],
+    [t("도착역 출구", "Destination exit"),
+      t("이용할 출구와 엘리베이터 가동 여부 확인", "Verify the exit and whether lifts are in service"), last?.to],
+    [t("건물 입구", "Building entrance"),
+      t("보도와 건물 입구의 단차 확인", "Verify curb and building entrance access")],
+  ];
   return panel(
     t("계단 없는 동선 확인", "Check the step-free route"),
-    [
-      ["출발역 승강기", "Departure station lift"],
-      ["환승 통로", "Transfer passage"],
-      ["도착역 출구", "Destination exit"],
-      ["건물 입구", "Building entrance"],
-    ]
+    note(t("교통 경로에는 승강기 운행과 계단 여부가 확인되지 않아요. 아래 항목을 운영사에 확인하세요.",
+      "The route does not confirm elevator service or stairs. Verify these points with the operator.")) +
+    '<ul class="ma-travel-rides ma-access-stages">' + stages
       .map(
-        (stage) =>
-          '<div class="line"><b>' +
-          esc(pair(stage)) +
-          "</b>" +
-          pill(t("현장 확인 필요", "Needs verification")) +
-          "</div>",
+        ([name, check, stop]) => `<li><div class="line"><b>${esc(name)}</b>
+          ${pill(t("현장 확인 필요", "Needs verification"))}</div>
+          ${stop ? `<span dir="auto">${esc(stop)}</span>` : ""}<small>${esc(check)}</small></li>`,
       )
-      .join("") +
+      .join("") + "</ul>" +
       '<div class="actions">' +
       button(
         "phrase/3",
@@ -107,6 +114,9 @@ function accessScreen() {
         "sound",
       ) +
       linkPage("settings", "chip") +
+      `<a class="chip" href="#transit?${esc(compare.toString())}">${icon("route")}${esc(t("내 일정 경로 비교", "Compare itinerary routes"))}</a>` +
+      external("lift", "https://data.seoul.go.kr/dataList/OA-22523/L/1/datasetView.do",
+        t("서울교통공사 편의시설 정보", "Seoul Metro facility information")) +
       "</div>",
   );
 }

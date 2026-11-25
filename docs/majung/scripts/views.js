@@ -50,6 +50,15 @@ const panel = (title, body) =>
   '<section class="panel">' + head(title) + body + "</section>";
 const note = (txt) => '<p class="note">' + esc(txt) + "</p>";
 const pill = (txt) => '<span class="pill">' + esc(txt) + "</span>";
+function travelSampleEntry(href, glyph, title, description, label) {
+  return `<section class="ma-sample-entry">
+    <div class="ma-sample-entry-copy">
+      <span class="ma-sample-tag">${icon(glyph)}${esc(t("예시 체험", "Sample experience"))}</span>
+      <h2>${esc(title)}</h2><p>${esc(description)}</p>
+    </div>
+    <a class="ma-sample-link" href="${esc(href)}">${esc(label)}</a>
+  </section>`;
+}
 const field = (key, label, type = "text", val = "", attrs = "") =>
   "<label>" +
   esc(label) +
@@ -234,7 +243,7 @@ function plannerTransferChoices(params = {}) {
     plannerTransferLink("arrival", params) + plannerTransferLink("departure", params) + '</nav>';
 }
 function plan() {
-  return plannerEntry("trip") + plannerTransferChoices() + panel(
+  return plannerEntry("trip") + plannerTransferChoices() + nextTripTravelCard(nextTripStop()) + panel(
     t("방문 순서", "Your stops"),
     '<div class="actions">' +
       button("new/entry", t("일정 추가", "Add a stop"), "primary", "plus") +
@@ -303,7 +312,8 @@ function itemForm() {
       t("일정 저장", "Save stop"),
     ) +
       (old
-        ? button(
+        ? button("journeystop/" + old.id, t("이 일정까지 길찾기", "Route to this stop"), "light", "route") +
+          button(
             "delete/item/" + old.id,
             t("일정 삭제", "Delete stop"),
             "danger",
@@ -366,86 +376,6 @@ function trip() {
         ),
       t("여행 정보 저장", "Save trip"),
     ),
-  );
-}
-function transportView() {
-  const a = transport[ui.mode];
-  const journey = ui.transitQuery || {
-    from: t("인천국제공항", "Incheon International Airport"),
-    to: state.trip.hotel || "",
-  };
-  const directions =
-    ui.transitQuery && ui.mode < 3
-      ? external(
-          "directions",
-          "https://www.google.com/maps/dir/?" +
-            new URLSearchParams({
-              api: "1",
-              origin: journey.from,
-              destination: journey.to,
-              travelmode: ui.mode === 2 ? "driving" : "transit",
-            }),
-          t("Google 지도에서 경로 확인", "Check route in Google Maps"),
-        )
-      : "";
-  return (
-    '<div class="choices">' +
-    transport
-      .map((r, i) =>
-        button("mode/" + i, pair(r), i === ui.mode ? "active" : "", r[2]),
-      )
-      .join("") +
-    "</div>" +
-    panel(
-      pair(a),
-      "<h3>" +
-        esc(t(a[3], a[4])) +
-        "</h3><p>" +
-        esc(t(a[5], a[6])) +
-        "</p><p>" +
-        t("숙소", "Hotel") +
-        " · " +
-        esc(state.trip.hotel || t("주소 미입력", "Address not entered")) +
-        "</p>" +
-        form(
-          "transit",
-          field("from", t("출발지", "From"), "text", journey.from, "required") +
-            field(
-              "to",
-              t("목적지", "Destination"),
-              "text",
-              journey.to,
-              "required",
-            ),
-          t("이 구간 선택", "Use this route"),
-        ) +
-        (ui.transitQuery && journey.from
-          ? pill(journey.from + " → " + journey.to)
-          : "") +
-        note(
-          state.stepfree
-            ? t(
-                "계단 회피 설정 중 · 역무원에게 엘리베이터 동선을 확인하세요.",
-                "Step-free preference on · Ask station staff about lift access.",
-              )
-            : t(
-                "예시 구간 · 실시간 운행 및 잔여석은 운영사에서 확인하세요.",
-                "Sample route · Check live service and seats with the operator.",
-              ),
-        ) +
-        '<div class="actions">' +
-        linkPage("access", "chip") +
-        button(
-          "phrase/" + (ui.mode === 2 ? 2 : 3),
-          t("현장 대화 카드", "Show Korean card"),
-          "chip",
-        ) +
-        linkPage("map", "chip") +
-        linkPage("trip", "chip") +
-        directions +
-        external("operator", a[7], t("운영사에서 확인", "Open operator")) +
-        "</div>",
-    )
   );
 }
 function rescueContext() {

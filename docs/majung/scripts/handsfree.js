@@ -222,22 +222,20 @@ function spokenTransit(q) {
       /(?:^|[,.!?]\s*)([^,!.?]{1,90}?)\s*에서\s*([^,!.?]{1,90}?)(?:\s*까지|\s*(?:로|으로)\s*가|\s+가는\s*(?:길|법)|\s+어떻게\s*가)/,
     ) ||
     q.match(
-      /\bfrom\s+(.{1,90}?)\s+to\s+(.{1,90}?)(?=\s+(?:by|via|using|please|how)|[,.!?]|$)/i,
+      /\bfrom\s+(.{1,90}?)\s+to\s+(.{1,90}?)(?=\s+(?:by|via|using|please|how|compare\b)|[,.!?]|$)/i,
     );
   if (!match) return null;
-  const modes = [
-    /지하철|subway|metro/i,
-    /고속버스|express bus/i,
-    /버스|\bbus\b/i,
-    /택시|taxi|cab/i,
-    /기차|열차|KTX|\btrain\b|\brail\b/i,
-    /비행기|항공편|\bflight\b/i,
-  ];
-  const modesToIndex = [0, 3, 1, 2, 4, 5];
-  const found = modes.findIndex((pattern) => pattern.test(q));
-  const mode = found === -1 ? 0 : modesToIndex[found];
+  const compare = /경로\s*비교|환승\s*비교|compare\s+(?:the\s+)?(?:transit\s+)?routes?/i.test(q);
+  const mode = [
+    [/지하철|subway|metro/i, 0],
+    [/고속버스|express bus/i, 3],
+    [/버스|\bbus\b/i, 1],
+    [/택시|taxi|cab/i, 2],
+    [/기차|열차|KTX|\btrain\b|\brail\b/i, 4],
+    [/비행기|항공편|\bflight\b/i, 5],
+  ].find(([pattern]) => pattern.test(q))?.[1] ?? 0;
   const cleaned = (text) =>
-    text.trim().replace(/^(?:내가\s+|지금\s+|현재\s+|길\s*찾기[:\s]+)+/, "");
+    text.trim().replace(/^(?:내가\s+|지금\s+|현재\s+|(?:길\s*찾기|경로\s*비교|환승\s*비교)[:\s]+)+/, "");
   const from = cleaned(match[1]);
   const to = cleaned(match[2]);
   const hotel = /^(?:숙소|호텔|my hotel|the hotel)$/i;
@@ -258,18 +256,16 @@ function spokenTransit(q) {
       start +
         " → " +
         destination +
-        " · " +
-        pair(transport[mode]) +
+        (compare ? "" : " · " + pair(transport[mode])) +
         "\n" +
-        t(
-          "경로 화면을 열었어요. 실제 운행·운임은 지도 또는 운영사에서 확인할 수 있어요.",
-          "Route details are open. Check the map or operator for live service and fares.",
-        ),
+        (compare ? t("추천 경로와 환승 구간을 확인할 수 있어요.", "See recommended routes and transfers.")
+          : t("경로 화면을 열었어요. 실제 운행·운임은 지도 또는 운영사에서 확인할 수 있어요.",
+            "Route details are open. Check the map or operator for live service and fares.")),
       pair(pages.transit),
-      transport[mode][2],
+      compare ? "route" : transport[mode][2],
     ),
     immediate: true,
-    handsFree: { type: "transit", from: start, to: destination, mode },
+    handsFree: { type: "transit", from: start, to: destination, mode, compare },
   };
 }
 
@@ -592,6 +588,12 @@ function handsFreeReply(q, ctx) {
     const changingTable = /기저귀/.test(q) ? " 가까운 기저귀 교환대는 어디에 있나요?" : "";
     return { kind: "text", text: intro + "\n\n유모차를 들지 않고 갈 수 있는 길이 있나요?" + changingTable };
   }
+  if (/다음\s*(일정|예약)|\bnext\s+(stop|booking|appointment)\b/i.test(q) &&
+      /가는\s*길|어떻게\s*가|언제\s*출발|이동|교통|날씨|비가?\s*오|directions|weather|leave|route|rain/i.test(q) &&
+      !/바꿔|옮겨|수정|변경|삭제|취소|\b(?:change|move|delete|cancel|reschedule)\b/i.test(q)) {
+    const stop = travelNextStop();
+    if (stop) return { kind: "nextJourney", stopId: stop.id };
+  }
   const tripRoutes = spokenTransit(q);
   if (tripRoutes) return tripRoutes;
   const setting = spokenSettings(q);
@@ -746,9 +748,20 @@ function applyHandsFreeReply(reply) {
   const data = reply.handsFree;
   if (!data) return false;
   if (data.type === "transit") {
-    ui.mode = data.mode;
-    ui.transitQuery = { from: data.from, to: data.to };
-    return false;
+    const { from, to, mode, compare } = data;
+    if (compare) {
+      if (!transitLookup.stop) {
+        cancelTransitLookup();
+        transitLookup.result = null;
+      }
+      ui.transitQuery = { ...transitDefaults(null), stopVersion: "", from, to };
+      route("transit", { compare: 1, manual: 1 });
+    } else {
+      ui.mode = mode;
+      ui.legacyTransitQuery = { from, to };
+      route("transit");
+    }
+    return true;
   }
   if (data.type === "pronounce" && expressions[data.index]) {
     ui.customPhrase = data.custom || "";

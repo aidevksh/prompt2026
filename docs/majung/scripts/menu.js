@@ -12,17 +12,11 @@ function clearMenuPhoto() {
 function menuScanner() {
   const language = menuLanguage();
   const text = (ko, en) => t(ko, en, language);
-  const photoNote = {
-    claude: text("사진은 메뉴 분석을 위해 Claude로 전송돼요.", "The photo is sent to Claude for menu analysis."),
-    openai: text("사진은 메뉴 분석을 위해 OpenAI로 전송돼요.", "The photo is sent to OpenAI for menu analysis."),
-    codex: text("선택한 사진은 메뉴명과 가격 분석을 위해 OpenAI의 Codex로 전송돼요.", "The selected photo is sent to OpenAI’s Codex to read dish names and prices."),
-    ollama: text("메뉴명과 가격이 함께 보이게 찍어주세요. 항목이 많으면 한 구역씩 찍어주세요.", "Keep dish names and prices in the frame. For a long menu, photograph one section at a time."),
-  }[menuProvider];
-  const onServer = location.protocol !== "file:";
-  const chooseFile = onServer ? `
-    <p class="ma-menu-note">${esc(photoNote)}</p>
+  const provider = menuProvider || imageProvider;
+  const chooseFile = provider ? `
+    <p class="ma-menu-note">${esc(photoProviderNote(text, provider))}</p>
     ${photoPicker("menu", menuScan, text, text("메뉴판 촬영", "Take a menu photo"))}`
-    : `<p>${esc(text("사진을 분석하려면 마중 서버에서 이 화면을 열어주세요.", "Open this screen on the Majung server to read a photo."))}</p>`;
+    : `<p>${esc(photoProviderUnavailable(text))}</p>`;
   return panel(
     text("사진에서 읽기", "Read a photo"),
     `${photoLanguageField("menu-language", language, text("번역 언어", "Translation language"))}
@@ -35,7 +29,8 @@ function menuScanner() {
     <details class="ma-menu-input"><summary>${esc(text("직접 입력", "Enter manually"))}</summary>
       ${form("menu",
         field("original", text("메뉴 원문", "Original menu item"), "text", ui.menuText, 'required maxlength="160"') +
-        field("translation", text("내 언어로 기록", "In my language"), "text", ui.menuTranslation, 'maxlength="160"'),
+        field("translation", text("내 언어로 기록", "In my language"), "text", ui.menuTranslation, 'maxlength="160"') +
+        field("price", text("메뉴 단가 (원, 선택)", "Unit price (KRW, optional)"), "number", ui.menuPrice ?? "", 'min="0" max="99999999" step="1" inputmode="numeric"'),
         text("주문 카드 보기", "Show order card"))}
       ${!menuScan.photo && !ui.menuText ? button("samplemenu", text("예시 사용", "Try example"), "chip") : ""}
     </details>`,
@@ -100,9 +95,9 @@ function menuOrderPhrase(menu) {
 }
 
 function koreanOrderSpeech(phrase) {
-  const servings = /(?:\s*[（(]\s*)?([1-9]\d?)\s*[-–—−~∼～]\s*([1-9]\d?)\s*인(?:분|용)?(?![가-힣])(?:\s*[)）])?/gu;
+  const servings = /(?<![\d０-９])(?:\s*[（(]\s*)?([1-9１-９][\d０-９]?)\s*[-–—−－~∼～〜]\s*([1-9１-９][\d０-９]?)\s*인(?:\s*[분용])?(?![가-힣])(?:\s*[)）])?/gu;
   return phrase.replace(servings, (_, first, last, offset) =>
-    `${offset ? ", " : ""}${koreanQuantity(Number(first))} 명에서 ${koreanQuantity(Number(last))} 명이 먹는 양으로`,
+    `${offset ? ", " : ""}${koreanQuantity(Number(first.normalize("NFKC")))} 명에서 ${koreanQuantity(Number(last.normalize("NFKC")))} 명이 먹는 양으로`,
   ).replace(/\s+,/g, ",");
 }
 
@@ -113,7 +108,8 @@ function redrawMenu() {
 }
 
 async function readMenuPhoto() {
-  if (!menuScan.photo || menuScan.pending) return;
+  const provider = menuProvider || imageProvider;
+  if (!provider || !menuScan.photo || menuScan.pending) return;
   const request = new AbortController();
   const language = menuLanguage();
   Object.assign(menuScan, { pending: request, error: "", result: null });
@@ -122,12 +118,12 @@ async function readMenuPhoto() {
   const timeout = setTimeout(() => request.abort(), 90000);
   let failure = "image";
   try {
-    const image = await photoJpeg(menuScan.photo, menuProvider === "ollama" ? 1280 : 2048);
+    const image = await photoJpeg(menuScan.photo, provider === "ollama" ? 1280 : 2048);
     failure = "model";
     const response = await fetch("/api/menu", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image, lang: language, provider: menuProvider }),
+      body: JSON.stringify({ image, lang: language, provider }),
       signal: request.signal,
     });
     if (!response.ok) {
@@ -135,6 +131,11 @@ async function readMenuPhoto() {
       throw new Error("Menu analysis unavailable");
     }
     const result = await response.json();
+    if (!Array.isArray(result?.items) || !result.items.every((item) =>
+      typeof item?.original === "string" && typeof item.korean === "string" &&
+      typeof item.translated === "string" && (item.price === null || Number.isInteger(item.price)))) {
+      throw new Error("Invalid menu result");
+    }
     if (menuScan.pending !== request) return;
     menuScan.result = { ...result, language };
   } catch {
@@ -159,6 +160,7 @@ function selectMenuItem(index) {
   if (!item) return;
   state.lastMenu = {
     original: item.korean,
+    printedName: item.original === item.korean ? undefined : item.original,
     translation: menuItemName(item, menuScan.result.language),
     language: menuScan.result.language,
     price: item.price,
@@ -183,9 +185,12 @@ function orderCardActions(text) {
 }
 
 function orderQuantityField(text) {
-  return `<label class="ma-order-quantity">${esc(text("주문 수량", "Order quantity"))}
+  return `<div class="ma-order-fields"><label>${esc(text("주문 수량", "Order quantity"))}
     <input id="order-quantity" type="number" inputmode="numeric" min="1" max="99" step="1"
-      value="${esc(state.lastMenu.quantity ?? 1)}" required></label>`;
+      value="${esc(state.lastMenu.quantity ?? 1)}" required></label>
+    <label>${esc(text("확인한 단가 (원, 선택)", "Confirmed unit price (KRW, optional)"))}
+      <input id="order-price" type="number" inputmode="numeric" min="0" max="99999999" step="1"
+        value="${esc(state.lastMenu.price ?? "")}"></label></div>`;
 }
 
 function updateOrderQuantity(report = false) {
@@ -204,15 +209,24 @@ function updateOrderQuantity(report = false) {
 function recordOrderItem() {
   const menu = state.lastMenu;
   if (!ui.menuOrder || !menu?.original || !updateOrderQuantity(true)) return;
+  const price = document.getElementById("order-price");
+  if (!price?.reportValidity()) return;
   const quantity = menu.quantity;
-  const unitPrice = Number.isInteger(menu.price) ? menu.price : null;
-  const row = state.orderItems.find((item) => item.name === menu.original && item.unitPrice === unitPrice);
+  const unitPrice = price.value === "" ? null : price.valueAsNumber;
+  const row = state.orderItems.find((item) => item.name === menu.original && item.unitPrice === unitPrice &&
+    (!item.printedName || !menu.printedName || receiptKey(item.printedName) === receiptKey(menu.printedName)));
   if (row && row.quantity + quantity > 999) {
     notify(t("한 품목은 최대 999개까지 기록할 수 있어요.", "Record up to 999 of each item.", menu.language));
     return;
   }
-  if (row) row.quantity += quantity;
-  else state.orderItems.push({ id: newRecordId(), name: menu.original, label: menu.translation, quantity, unitPrice });
+  menu.price = unitPrice;
+  if (row) {
+    row.quantity += quantity;
+    if (!row.printedName && menu.printedName) row.printedName = menu.printedName;
+  } else {
+    state.orderItems.push({ id: newRecordId(), name: menu.original, printedName: menu.printedName,
+      label: menu.translation, quantity, unitPrice });
+  }
   persist();
   render();
   notify(t("이번 주문에 추가했어요.", "Added to your current order.", menu.language));
@@ -227,6 +241,12 @@ document.addEventListener("input", (event) => {
 
 document.addEventListener("change", (event) => {
   const { id, value, files } = event.target;
+  if (id === "order-price" && ui.menuOrder && state.lastMenu && event.target.validity.valid) {
+    state.lastMenu.price = value === "" ? null : event.target.valueAsNumber;
+    ui.menuPrice = state.lastMenu.price ?? "";
+    persist();
+    return;
+  }
   if (id === "menu-language" && languageCodes.includes(value)) {
     state.menuLanguage = value;
     persist();
