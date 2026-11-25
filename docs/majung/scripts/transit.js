@@ -223,16 +223,31 @@ function transitStop(label, name, location, at) {
   </div>`;
 }
 
+const transitStopSources = {
+  seoul_bus: ["https://data.seoul.go.kr/dataList/OA-1095/L/1/datasetView.do", "서울 열린데이터광장", "Seoul Open Data Plaza"],
+  seoul_subway: ["https://www.data.go.kr/data/15098251/fileData.do", "서울교통공사 운행시각표", "Seoul Metro timetable"],
+};
+
 function transitRideDetail(ride) {
   const board = transitStop(t("승차", "Board"), ride.from, ride.fromLocation, ride.boardAt);
   const alight = transitStop(t("하차", "Get off"), ride.to, ride.toLocation, ride.alightAt);
   const count = Number.isSafeInteger(ride.stopCount) && ride.stopCount > 0 ? ride.stopCount - 1 : null;
   const intermediate = count === null ? "" : count === 0 ? t("중간 정차 없음", "No stops in between")
     : t("중간 정차", "Stops in between") + " · " + new Intl.NumberFormat(state.lang).format(count) + t("곳", "");
+  const source = Object.hasOwn(transitStopSources, ride.stopSource) ? transitStopSources[ride.stopSource] : null;
+  const stops = ride.intermediateStops;
+  const hasStopList = count > 0 && source && Array.isArray(stops) && stops.length === count &&
+    stops.every((stop) => typeof stop?.name === "string" && stop.name.trim());
+  const stopList = hasStopList ? `<ol class="ma-transit-stop-list" aria-label="${esc(t("중간 정차 순서", "Intermediate stops in order"))}">
+    ${stops.map(({name, englishName}) => `<li><span lang="ko" dir="auto">${esc(name)}</span>
+      ${state.lang !== "ko" && typeof englishName === "string" && englishName.trim() && englishName !== name
+        ? `<small lang="en" dir="auto">${esc(englishName)}</small>` : ""}</li>`).join("")}</ol>` : "";
+  const stopCredit = hasStopList ? `<a class="ma-transit-stop-credit" href="${esc(source[0])}" target="_blank" rel="noopener noreferrer">
+    ${esc(t("정차 정보", "Stop data"))} · ${esc(t(source[1], source[2]))}</a>` : "";
   return `<li><strong dir="auto">${esc([rideVehicle(ride.vehicle), ride.line].filter(Boolean).join(" · "))}</strong>
     ${ride.headsign ? `<small dir="auto">${esc(ride.headsign)} · ${esc(t("방면", "Direction"))}</small>` : ""}
     ${board || alight || intermediate ? `<div class="ma-transit-stops">${board}
-      ${intermediate ? `<p class="ma-transit-stop-count">${esc(intermediate)}</p>` : ""}${alight}</div>` : ""}</li>`;
+      ${intermediate ? `<p class="ma-transit-stop-count">${esc(intermediate)}</p>` : ""}${stopList}${alight}${stopCredit}</div>` : ""}</li>`;
 }
 
 function transitRouteDetail(route) {

@@ -64,8 +64,8 @@
   margin-block: .85rem;
   overflow-wrap: anywhere;
 }
-.ma-travel-rides li > * { display: block; }
-.ma-travel-rides li { padding-inline-start: .15rem; }
+.ma-travel-rides > li > * { display: block; }
+.ma-travel-rides > li { padding-inline-start: .15rem; }
 .ma-transit-stops {
   margin-block-start: .35rem;
   padding-inline-start: .7rem;
@@ -86,6 +86,14 @@
 }
 .ma-transit-stop-row :is(small, time), .ma-transit-stop-count { color: var(--muted); font-size: .9em; }
 .ma-transit-stop-count { margin-block: .25rem; }
+.ma-transit-stop-list {
+  margin-block: .25rem;
+  padding-inline-start: 1.5rem;
+}
+.ma-transit-stop-list > li { padding-block: .2rem; }
+.ma-transit-stop-list > li::marker, .ma-transit-stop-list small { color: var(--muted); }
+.ma-transit-stop-list small { display: block; font-size: .875em; }
+.ma-transit-stop-credit { display: inline-flex; align-items: center; min-block-size: 44px; font-size: .875em; }
 .ma-access-stages li > .line { display: flex; flex-wrap: wrap; gap: .35rem .65rem; }
 .ma-travel-source { color: var(--muted); font-size: .85em; }
 .ma-google-attribution { font: 400 .875rem Roboto, sans-serif; white-space: nowrap; }

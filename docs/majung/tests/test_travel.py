@@ -366,6 +366,31 @@ class TransitTests(unittest.TestCase):
         self.assertIn("routes.legs.steps.transitDetails.stopCount",
                       request.call_args.kwargs["headers"]["X-Goog-FieldMask"].split(","))
 
+    def test_transit_response_enriches_each_ride_from_the_official_sequences(self):
+        source = google_route()
+        subway = source["legs"][0]["steps"][1]["transitDetails"]
+        subway["stopDetails"]["departureStop"]["name"] = "서울역"
+        subway["stopDetails"]["arrivalStop"]["name"] = "이촌역"
+        bus = {
+            "transitLine": {"nameShort": "100", "vehicle": {"type": "BUS"}}, "stopCount": 3,
+            "stopDetails": {
+                "departureStop": {"name": "서울역버스환승센터", "location": {
+                    "latLng": {"latitude": 37.555403, "longitude": 126.972592},
+                }},
+                "arrivalStop": {"name": "삼각지역.전쟁기념관", "location": {
+                    "latLng": {"latitude": 37.535985, "longitude": 126.974161},
+                }},
+            },
+        }
+        alternate = google_route()
+        alternate["legs"][0]["steps"][1]["transitDetails"] = bus
+        with patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": "demo"}), \
+             patch.object(travel, "request_json", return_value={"routes": [source, alternate]}):
+            result = travel.transit_for(self.query, "ko", NOW)
+        rides = {row["rides"][0]["stopSource"]: row["rides"][0] for row in result["routes"]}
+        self.assertEqual([stop["name"] for stop in rides["seoul_subway"]["intermediateStops"]], ["숙대입구", "삼각지", "신용산"])
+        self.assertEqual([stop["name"] for stop in rides["seoul_bus"]["intermediateStops"]], ["갈월동", "숙대입구.서울시교육청역"])
+
     def test_gps_origin_requests_departure_now_and_keeps_transit_attribution(self):
         source = google_route()
         source["warnings"] = ["Some station elevators may be closed."]

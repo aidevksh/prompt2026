@@ -60,6 +60,7 @@ python docs/majung/serve.py
 
 1. 가장 가까운 예정 일정이 목적지로 잡힙니다. 출발지는 같은 날 직전 일정이나 숙소를 기준으로 채웁니다. 다른 곳에 있다면 출발지를 바꾸거나 **현재 위치를 출발지로**를 누릅니다. 위치를 허용하면 그곳에서 지금 출발하는 경로를 조회하고, 선택한 경로의 예상 도착이 목표보다 늦으면 안내합니다.
 2. **내 일정에서 목적지 선택**에서 다른 일정을 골라도 됩니다. **직접 입력**을 선택하면 출발지와 목적지를 지정할 수 있습니다. 도착일과 도착 목표 시각을 함께 입력하고, 도착 여유 시간을 조정해 **추천 경로 조회**를 누릅니다. 시간은 한국 기준입니다.
+   서울 시내버스와 도시철도 1~9호선은 공공데이터에서 노선·승하차 지점·정차 횟수가 일치하는 경우 중간 역·정류장 이름을 순서대로 보여줍니다. 이름을 확정할 수 없는 구간은 Google이 제공한 정차 횟수로 안내합니다. [서울시 버스 노선 자료](https://data.seoul.go.kr/dataList/OA-1095/L/1/datasetView.do) · [서울교통공사 열차운행시각표](https://www.data.go.kr/data/15098251/fileData.do)
 3. 경로 카드에서 소요 시간, 도보, 환승 횟수를 비교합니다. 하나를 고르면 출발·도착 예상 시각, 타는 순서와 방향, 제공된 예상 교통비를 확인할 수 있습니다. 지하철·버스·시외 및 고속버스는 경로 안에 포함된 순서대로 표시됩니다.
 4. **엘리베이터·출구 확인**에서 승강장까지의 동선, 환승 통로, 도착 출구, 목적지 입구에서 확인할 항목을 봅니다. 시설의 운행 여부와 단차는 운영사나 현장 직원에게 확인할 수 있습니다. 앱 안에서 경로를 가져오지 못하면 **Google 지도에서 열기**를 사용할 수 있습니다.
 5. 선택한 일정과 경로의 날씨는 **이동 중 날씨**에서 이어서 확인합니다.
@@ -147,6 +148,7 @@ python docs/majung/serve.py
 ### 교통 조회와 날씨 계산
 
 - **교통 요청.** 기본 교통 안내는 지정한 구간을 Google 지도 링크로 엽니다. 일정 경로 비교에서는 [`transit.js`](majung/scripts/transit.js)의 `currentTransitQuery()`가 저장된 일정과 사용자가 지정한 출발지를 조합합니다. `POST /api/transit`에는 `from`, `to`, `arrival`, `buffer`, `lang`을 보냅니다. [`travel.py`](majung/server/travel.py)는 한국 시간으로 입력을 해석하고 목표 시각에서 여유 시간을 뺀 뒤, Google Routes의 대중교통 후보를 요청합니다. GPS 출발 때는 `arrival`을 비워 지금 출발하는 경로를 받고 도착 예상과 일정 목표를 화면에서 비교합니다. `normalize_route()`가 이동·도보 시간, 환승 횟수, 탑승 구간, 예상 요금과 좌표를 공통 형태로 정리합니다.
+- **중간 정차 데이터.** [`transit_stops.py`](majung/server/transit_stops.py)는 Google의 승하차 지점과 정차 수를 배포에 포함한 공공데이터의 노선 순서와 비교합니다. 시간표나 노선 원본이 갱신되면 [`import_bus_stops.py`](majung/server/import_bus_stops.py)와 [`import_subway_stops.py`](majung/server/import_subway_stops.py)의 `--help`를 확인해 스냅샷을 다시 생성하고 배포합니다. 전철 역명 영문은 서울교통공사 자료를 사용합니다. [다국어 역명](https://www.data.go.kr/data/15044232/fileData.do)
 - **예보 조회.** 기본 서울 날씨는 매개변수 없이 `GET /api/weather`를 호출합니다. 이동 중 날씨의 일반 조회에는 `GET`을 쓰고, 내 주변 날씨와 교통에서 가져온 GPS 출발지 주변에는 `POST`를 씁니다. [`conditions.js`](majung/scripts/conditions.js)는 두 경우 모두 `lat`, `lon`, `at`를 보내며 GPS 좌표를 보낼 때는 소수점 둘째 자리로 줄입니다. [`travel.py`](majung/server/travel.py)는 `MAJUNG_KMA_SERVICE_KEY`로 조회 가능한 기상청 단기예보를 우선 사용하고, 해당 자료가 없을 때 ECMWF IFS를 확인합니다. 브라우저는 좌표와 시간 단위로 중복 요청을 줄이고, 조회 실패 시 남아 있는 이전 응답에 갱신 상태를 표시합니다.
 
 ### 예시 화면과 데이터 범위

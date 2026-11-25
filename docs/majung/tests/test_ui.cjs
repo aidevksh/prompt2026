@@ -364,6 +364,29 @@ test("transit details show boarding, intermediate stop counts, and exact map pin
   `);
 });
 
+test("transit details list verified intermediate stops in journey order for each ride", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    const subway = { vehicle: "SUBWAY", line: "4호선", from: "서울역", to: "이촌역", stopCount: 4,
+      stopSource: "seoul_subway", intermediateStops: [
+        { name: "숙대입구", englishName: "Sookmyung Women's University" }, { name: "삼각지" }, { name: "신용산" },
+      ] };
+    const bus = { vehicle: "BUS", line: "400", from: "이촌역", to: "국립중앙박물관", stopCount: 2,
+      stopSource: "seoul_bus", intermediateStops: [{ name: "용산가족공원" }] };
+    const details = transitRouteDetail({ rides: [subway, bus], fareKrw: null });
+    assert.match(details, /서울역[\s\S]*숙대입구[\s\S]*삼각지[\s\S]*신용산[\s\S]*이촌역[\s\S]*용산가족공원[\s\S]*국립중앙박물관/);
+    assert.match(details, /data\.go\.kr\/data\/15098251/);
+    assert.match(details, /data\.seoul\.go\.kr\/dataList\/OA-1095/);
+    assert.doesNotMatch(details, /Sookmyung/);
+
+    state.lang = "en";
+    assert.match(transitRideDetail(subway), /lang="en" dir="auto">Sookmyung Women&#39;s University/);
+    const countOnly = transitRideDetail({ ...bus, stopCount: 3 });
+    assert.match(countOnly, /Stops in between · 2/);
+    assert.doesNotMatch(countOnly, /용산가족공원|ma-transit-stop-credit/);
+  `);
+});
+
 test("the home mobility shortcut opens the route finder with a GPS origin control", () => {
   const { run } = loadApp();
   run(String.raw`

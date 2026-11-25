@@ -12,6 +12,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlencode
 from urllib.request import Request, urlopen
 
+from .transit_stops import intermediate_stops
+
 
 KST = timezone(timedelta(hours=9))
 SEOUL = (37.57, 126.98)
@@ -455,4 +457,7 @@ def transit_for(data, language, now=None):
     routes.sort(key=lambda row: (route_time(row["arrival"]).timestamp() if not target and row["timed"] else math.inf,
                                  row["minutes"], row["transfers"],
                                  row["walkMinutes"] if row["walkMinutes"] is not None else math.inf))
+    for route in routes:
+        for ride in route["rides"]:
+            ride.update(intermediate_stops(ride))
     return {"status": "ok", "provider": "google_routes", "routes": routes}
