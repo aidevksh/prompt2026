@@ -24,6 +24,7 @@ class RequestValidationTests(unittest.TestCase):
     def photo_request(self, endpoint, **data):
         payload = json.dumps(data).encode()
         return SimpleNamespace(path=f"/api/{endpoint}", local_host=lambda: True, rfile=BytesIO(payload),
+                               request_origin=lambda: "http://localhost",
                                headers={"Host": "localhost", "Origin": "http://localhost",
                                         "Content-Length": str(len(payload))},
                                reply=lambda status, body: (status, body))
@@ -62,6 +63,7 @@ class RequestValidationTests(unittest.TestCase):
                 with self.subTest(endpoint=endpoint, payload=payload):
                     request = SimpleNamespace(
                         path=f"/api/{endpoint}", local_host=lambda: True, rfile=BytesIO(payload),
+                        request_origin=lambda: "http://localhost",
                         headers={"Host": "localhost", "Origin": "http://localhost",
                                  "Content-Length": str(len(payload))},
                         reply=lambda status, body: (status, body),

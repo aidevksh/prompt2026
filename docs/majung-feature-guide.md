@@ -87,6 +87,20 @@ python docs/majung/serve.py
 
 환경 변수는 서버를 시작하는 프로세스나 배포 환경의 비밀 설정에 지정하고 서버를 재시작합니다. 키는 브라우저 번들과 Git에 넣지 않습니다. 배포할 때 Google의 출처 표시, 이용약관·개인정보처리방침 요구사항과 Open-Meteo 이용 조건을 확인합니다. [Google Routes 설정](https://developers.google.com/maps/documentation/routes/get-api-key) · [Google 키 제한](https://developers.google.com/maps/api-security-best-practices) · [Google Routes 정책](https://developers.google.com/maps/documentation/routes/policies) · [기상청 단기예보 API](https://www.data.go.kr/data/15084084/openapi.do) · [Open-Meteo 이용 조건](https://open-meteo.com/en/terms)
 
+### 다른 네트워크의 휴대폰에서 테스트
+
+1. 개인 Google 계정으로 **Get a Demo Key**를 누르고 테스트 키를 발급받습니다. Google의 데모 키는 결제 정보 없이 Routes의 `computeRoutes`를 쓸 수 있고 하루 사용 한도가 있습니다. 결제 연결 프로젝트가 있다면 **Routes API**를 활성화하고 API 제한에서 **Routes API**만 선택한 일반 키를 사용할 수 있습니다. [Maps Demo Key](https://developers.google.com/maps/demo-key) · [Routes API 활성화](https://console.cloud.google.com/apis/library/routes.googleapis.com) · [키 발급 화면](https://console.cloud.google.com/apis/credentials)
+2. 마중 프로젝트 폴더에서 아래를 실행합니다. `--cloudflared`에는 이 PC에 설치한 실행 파일 경로를 넣고, 화면에 표시되지 않는 입력창에 키를 붙여넣습니다. 실행기는 프로세스 안에만 `MAJUNG_GOOGLE_ROUTES_KEY`를 설정합니다. 환경 변수가 이미 설정됐으면 그 값을 사용합니다.
+
+   ```powershell
+   Set-Location 'D:\workspace\prompt2026'
+   & "$env:LOCALAPPDATA\Python\pythoncore-3.14-64\python.exe" -B .\docs\majung\phone_preview.py --cloudflared 'D:\workspace\majung-mobile-preview\cloudflared.exe'
+   ```
+
+3. 서울역에서 국립중앙박물관까지의 Google 요청을 확인한 뒤, 실행기가 비밀번호로 보호된 임시 HTTPS 주소와 로그인 정보를 출력합니다. PowerShell 창을 열어 둡니다. 기본 테스트 시간은 30분이며 `Ctrl+C`로 일찍 종료할 수 있습니다. [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+4. 휴대폰에서 Wi-Fi를 끄고 LTE 또는 5G로 전환합니다. Safari나 Chrome에서 **휴대폰 주소**를 열고 출력된 계정으로 들어갑니다. 목적지를 등록한 일정 또는 직접 입력에서 고르고 **현재 위치를 출발지로**를 누릅니다. 위치를 허용한 뒤 노선과 환승이 표시되는지 확인합니다. 실제 위치에서 추천 경로가 나오지 않으면 서울역과 국립중앙박물관도 직접 입력해 공급자 응답을 확인합니다.
+5. **날씨 바로가기 → 내 주변 날씨**에서 위치를 허용하고 현재 지역의 예보 시각과 공급자를 확인합니다. 위치를 거부해도 서울이나 일정 날씨를 열 수 있습니다.
+
 ### 모바일 웹에서 GPS를 사용하는 흐름
 
 1. **같은 HTTPS 주소에서 웹과 API를 제공**합니다. 운영 웹과 같은 출처로 `/api/transit`과 `/api/weather`를 연결합니다. 현재 `serve.py`는 로컬 개발용이므로, 운영 API나 HTTPS 프록시에서 실제 서비스 도메인의 `Origin`을 검증하고 호출량 제한을 적용합니다. 휴대폰 브라우저에서 주소를 직접 열어 권한을 확인합니다. 개발 PC의 `127.0.0.1` 주소는 같은 PC에서만 열립니다. [W3C Geolocation](https://www.w3.org/TR/geolocation/) · [보안 컨텍스트](https://www.w3.org/TR/secure-contexts/)

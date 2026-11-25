@@ -887,6 +887,9 @@ class App(SimpleHTTPRequestHandler):
         host = self.headers.get("Host", "")
         return host == f"{address}:{port}" or (address == "127.0.0.1" and host == f"localhost:{port}")
 
+    def request_origin(self):
+        return "http://" + self.headers["Host"]
+
     def static_path(self, path):
         return path in FILES or re.fullmatch(r"/(?:locales/[a-z]{2,3}\.js|assets/photos/[a-z]+\.webp)", path)
 
@@ -947,7 +950,7 @@ class App(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
-        if not self.local_host() or self.headers.get("Origin") != "http://" + self.headers["Host"]:
+        if not self.local_host() or self.headers.get("Origin") != self.request_origin():
             return self.reply(403, {})
         photos = {"/api/vision", "/api/menu", "/api/docent", "/api/receipt"}
         if self.path not in photos | {"/api/intent", "/api/reviews", "/api/transit", "/api/weather", "/api/planner-order"}:
