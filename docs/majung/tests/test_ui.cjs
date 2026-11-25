@@ -342,6 +342,19 @@ test("the default transit tab retains the six mode guides and Google Maps handof
   `);
 });
 
+test("the home mobility shortcut opens the route finder with a GPS origin control", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    location.hash = "#home";
+    readRoute();
+    dispatch("travel-transit");
+    readRoute();
+    assert.equal(location.hash, "#transit?compare=1");
+    assert.equal(ui.transitCompare, true);
+    assert.match(transportView(), /data-action="transit-location"/);
+  `);
+});
+
 test("the itinerary comparison routes from the prior stop to the next itinerary item", async () => {
   const { run } = loadApp();
   await run(String.raw`

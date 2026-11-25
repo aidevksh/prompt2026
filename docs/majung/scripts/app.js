@@ -504,7 +504,7 @@ function dispatch(id, onComplete) {
       params.journeyWeather = 1;
       if (stop || activeTransitRoute()?.arrival) params.period = "arrival";
     }
-    if (page === "transit" && (ui.routeWeather || ui.transitCompare)) params.compare = 1;
+    if (page === "transit") params.compare = 1;
     route(page, params);
     return;
   }
