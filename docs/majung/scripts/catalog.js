@@ -63,7 +63,6 @@ const pages = {
   plan: ["내 일정", "Itinerary", "calendar"],
   explore: ["장소 탐색", "Explore", "compass"],
   images: ["이미지", "Images", "camera"],
-  demo: ["예시 체험", "Try the examples", "route"],
   docent: ["도슨트", "Exhibit guide", "art"],
   wallet: ["여행 지갑", "Trip wallet", "wallet"],
   community: ["여행 후기", "Reviews", "chat"],

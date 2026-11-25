@@ -62,6 +62,19 @@
 }
 .ma-menu-item-price svg { flex: none; }
 .ma-menu-item-price bdi { overflow-wrap: anywhere; }
+.ma-menu-item-price small { display: block; }
+.ma-menu-review-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .75rem;
+  padding: .4rem 1rem;
+  border-inline-start: 3px solid var(--teal);
+  overflow-wrap: anywhere;
+}
+.ma-menu-review-note p { margin: 0; }
+.ma-menu-original button, .ma-menu-review-note button { min-block-size: 44px; }
+.ma-menu-original button { margin-block-end: .5rem; }
 .ma-menu-order h2 {
   font-size: clamp(2rem, 6vw, 4.5rem);
   word-break: keep-all;
@@ -77,15 +90,29 @@
   overflow-wrap: anywhere;
 }
 .ma-docent-result h3 { margin: 0; }
+.ma-docent-quick-title { margin-block: 1rem .35rem; }
 .ma-docent-explanation {
+  margin-block: 0 .85rem;
   max-inline-size: 64ch;
   font-size: 1.05rem;
   line-height: 1.65;
   white-space: pre-line;
 }
+.ma-docent-large :is(.ma-docent-explanation, blockquote) { font-size: 1.35rem; }
+.ma-docent-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: .6rem;
+  max-inline-size: 26rem;
+  margin-block-start: 1rem;
+}
+.ma-docent-controls label { display: grid; align-content: end; gap: .3rem; min-inline-size: 0; }
+.ma-docent-controls select { min-block-size: 44px; max-inline-size: 100%; }
 .ma-docent-result details { margin-block-start: 1rem; }
 .ma-docent-result summary { min-block-size: 44px; align-content: center; cursor: pointer; }
 .ma-docent-result blockquote { margin: 0; color: var(--muted); white-space: pre-line; }
+.ma-docent-sentences { display: grid; gap: .9rem; margin: .5rem 0; padding-inline-start: 1.4rem; }
+.ma-docent-sentences button { min-block-size: 44px; }
 .ma-menu-actions [aria-disabled="true"] { opacity: .6; cursor: wait; }
 
 .ma-receipt-group, .ma-receipt-check, .ma-order-draft {
@@ -119,6 +146,45 @@
 .ma-receipt-check small { display: block; }
 .ma-receipt-photo summary { min-block-size: 44px; align-content: center; cursor: pointer; }
 .ma-receipt-photo img { display: block; max-inline-size: 100%; max-block-size: 32rem; }
+.ma-receipt-photo-check:not(:empty) {
+  grid-column: 1 / -1;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: .85rem;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+.ma-receipt-photo-check:empty { display: none; }
+.ma-receipt-photo-check h3 { margin-block: 0 .45rem; }
+.ma-photo-check-actions { gap: .5rem; }
+.ma-photo-check-actions button { min-block-size: 44px; text-align: start; }
+.modal[data-kind="photo-review"] { inline-size: min(70ch, calc(100% - 1.5rem)); }
+.ma-photo-review-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .8rem;
+  align-items: start;
+}
+.ma-photo-review-source, .ma-photo-review-fields { min-inline-size: 0; }
+.ma-photo-review-source > button { min-block-size: 44px; margin-block-end: .4rem; }
+.ma-photo-review-image {
+  max-block-size: min(27vh, 14rem);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: auto;
+}
+.ma-photo-review-image img {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: min(27vh, 14rem);
+  margin-inline: auto;
+  object-fit: contain;
+}
+.ma-photo-review-image.is-enlarged img { inline-size: 200%; max-inline-size: none; max-block-size: none; }
+.ma-photo-review-fields, .ma-photo-review-fields label { display: grid; gap: .35rem; }
+.ma-photo-review-fields { gap: .65rem; }
+.ma-photo-review-fields :is(input, select, button) { min-block-size: 44px; min-inline-size: 0; }
+.ma-photo-review-fields input { inline-size: 100%; }
 .fields .ma-receipt-finish { display: flex; align-items: center; gap: .55rem; min-block-size: 44px; }
 .ma-receipt-finish input { inline-size: 1.15rem; block-size: 1.15rem; flex: none; }
 .ma-order-draft { margin-block: 1rem 0; overflow-wrap: anywhere; }
@@ -127,40 +193,15 @@
 .ma-order-fields input { min-block-size: 44px; inline-size: 100%; }
 .ma-order-draft li button { margin-inline-start: .45rem; }
 
-.ma-image-demo {
-  border: 1px solid var(--line);
-  border-inline-start: 4px solid var(--teal);
-  border-radius: 16px;
-  background: var(--wash);
-  padding: clamp(1rem, 3vw, 1.5rem);
-  margin-block-end: 1rem;
-  overflow-wrap: anywhere;
-}
-.ma-image-demo-heading { display: grid; gap: .25rem; margin-block-end: .65rem; }
-.ma-image-demo-heading h2, .ma-image-demo p { margin-block: 0; }
-.ma-image-demo-heading small { color: var(--muted); }
-.ma-image-demo p + button { margin-block-start: .75rem; }
-.ma-image-demo button { min-block-size: 44px; }
-.ma-image-demo :focus-visible, .ma-receipt-staff summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
-.ma-image-demo .actions { margin-block-start: .75rem; gap: .5rem; }
-.ma-image-demo-dishes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-  gap: .5rem;
-  padding: 0;
-  margin-block: 0 .75rem;
-  list-style: none;
-}
-.ma-image-demo-dishes small { display: block; margin-block-start: .15rem; }
-.ma-image-demo-dishes bdi, .ma-image-demo-evidence strong { color: var(--teal); }
-.ma-image-demo-order, .ma-receipt-staff-copy {
+.ma-receipt-staff summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.ma-receipt-staff-copy {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: .8rem;
   min-inline-size: 0;
 }
-.ma-image-demo-order .ma-image-demo-phrase, .ma-receipt-staff-copy strong {
+.ma-receipt-staff-copy strong {
   display: block;
   font-size: clamp(1.4rem, 5vw, 2.25rem);
   line-height: 1.3;
@@ -168,18 +209,20 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-.ma-image-demo-quantity { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .6rem; }
-.ma-image-demo-quantity [aria-pressed="true"] { background: var(--teal); color: var(--paper); }
-.ma-image-demo-evidence {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
-  gap: .5rem;
-  margin-block: 0 .75rem;
-}
-.ma-image-demo-evidence > div { background: var(--paper); border-radius: 10px; padding: .65rem; }
-.ma-image-demo-evidence small, .ma-image-demo-evidence strong { display: block; }
-.ma-image-demo p.ma-image-demo-difference { margin-block: .35rem .75rem; font-weight: 750; }
-.ma-image-demo-difference bdi { margin-inline-start: .3rem; font-variant-numeric: tabular-nums; }
-.ma-image-demo .ma-receipt-summary { margin-block-end: .25rem; }
 .ma-receipt-staff { border-block-start: 1px solid var(--line); margin-block-start: .4rem; }
 .ma-receipt-staff-copy p { margin-block: .5rem 0; }
+.ma-photo-upload-preview {
+  display: block;
+  max-inline-size: 100%;
+  inline-size: 10rem;
+  block-size: 7rem;
+  object-fit: contain;
+  object-position: left center;
+  border-radius: .5rem;
+  margin-block-end: .5rem;
+}
+.ma-photo-progress {
+  display: block;
+  inline-size: min(14rem, 100%);
+  margin-block: .35rem;
+}

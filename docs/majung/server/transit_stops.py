@@ -82,18 +82,24 @@ def intermediate_stops(ride):
         return {}
     origin_names, destination_names = name_keys(ride["from"], subway), name_keys(ride["to"], subway)
     selected = None
+    boarding_aliases, alighting_aliases = set(), set()
     for trip in patterns(source).get(line, ()):
         for index, board in enumerate(trip[:-count]):
             if not stop_matches(board, origin_names, origin, subway):
                 continue
             end = index + count
-            if not stop_matches(trip[end], destination_names, destination, subway):
+            alight = trip[end]
+            if not stop_matches(alight, destination_names, destination, subway):
                 continue
             stops = [(row[0], row[3] if len(row) > 3 else "") for row in trip[index + 1:end]]
-            match = (board[0], trip[end][0], stops)
+            match = (board[0], alight[0], stops)
             if selected is not None and selected != match:
                 return {}
             selected = match
+            if len(board) > 3 and board[3]:
+                boarding_aliases.add(board[3])
+            if len(alight) > 3 and alight[3]:
+                alighting_aliases.add(alight[3])
     if selected is None:
         return {}
     boarding, alighting, stops = selected
@@ -101,5 +107,7 @@ def intermediate_stops(ride):
         "stopSource": source,
         "fromKorean": boarding,
         "toKorean": alighting,
+        **({"fromEnglish": next(iter(boarding_aliases))} if len(boarding_aliases) == 1 else {}),
+        **({"toEnglish": next(iter(alighting_aliases))} if len(alighting_aliases) == 1 else {}),
         "intermediateStops": [{"name": name, **({"englishName": alias} if alias else {})} for name, alias in stops],
     }

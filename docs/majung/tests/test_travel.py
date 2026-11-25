@@ -12,7 +12,7 @@ from urllib.error import HTTPError, URLError
 
 path.insert(0, str(Path(__file__).resolve().parents[1]))
 from server import travel
-from serve import App, analyze_receipt
+from serve import App, analyze_menu, analyze_receipt
 
 
 SEOUL = (37.5665, 126.978)
@@ -69,6 +69,14 @@ class RequestValidationTests(unittest.TestCase):
                         reply=lambda status, body: (status, body),
                     )
                     self.assertEqual(App.do_POST(request), (400, {"error": error}))
+
+    def test_menu_never_offers_a_number_as_a_confirmed_price_if_its_basis_is_unclear(self):
+        dish = {"original": "불고기", "translated": "Bulgogi", "korean": "", "price": 12000}
+        models = [dish | {"priceBasis": "unclear"}, dish | {"priceBasis": "person"}, dish]
+        with patch("serve.image_completion", return_value={"items": models, "needsRetake": False}):
+            result = analyze_menu("synthetic-image", "en", ("codex", "", "vision-model"))
+        self.assertEqual([(row["price"], row["priceBasis"]) for row in result["items"]],
+                         [(None, "unclear"), (12000, "person"), (12000, "unspecified")])
 
     def test_receipt_does_not_count_the_final_total_as_a_purchased_item(self):
         model_result = {"merchant": "마중 식당", "date": "2026-11-25", "total": 20000,
@@ -391,6 +399,18 @@ class TransitTests(unittest.TestCase):
         self.assertNotIn("transitPreferences", payload)
         self.assertIn("routes.legs.steps.transitDetails.stopCount",
                       request.call_args.kwargs["headers"]["X-Goog-FieldMask"].split(","))
+
+    def test_weather_alternative_searches_a_later_departure_in_korea_time(self):
+        query = {**self.query, "arrival": "", "departure": "2026-12-11T13:50"}
+        with patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": "demo"}), \
+             patch.object(travel, "request_json", return_value={"routes": [google_route()]}) as request:
+            self.assertEqual(travel.transit_for(query, "en", NOW)["status"], "ok")
+            payload = request.call_args.kwargs["payload"]
+            self.assertEqual(payload["departureTime"], "2026-12-11T04:50:00Z")
+            self.assertNotIn("arrivalTime", payload)
+            self.assertEqual(travel.transit_for({**query, "departure": "2026-12-11T14:01"}, "en", NOW)["status"], "no_route")
+            with self.assertRaises(ValueError):
+                travel.transit_for({**self.query, "departure": query["departure"]}, "en", NOW)
 
     def test_transit_response_enriches_each_ride_from_the_official_sequences(self):
         source = google_route()

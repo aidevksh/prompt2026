@@ -106,3 +106,26 @@ class PhonePreviewTests(unittest.TestCase):
             status, _, _ = self.request("POST", "/api/weather", origin=PUBLIC_ORIGIN, body=b" " * 4097)
             self.assertEqual(status, 413)
         weather.assert_called_once_with(37.56, 126.97, None)
+
+    def test_photo_opt_in_enables_only_authenticated_same_origin_photo_routes(self):
+        photo = base64.b64encode(b"\xff\xd8\xff" + b"fixture" * 1000 + b"\xff\xd9").decode()
+        payload = {"image": photo, "provider": "codex", "lang": "en"}
+        with patch.object(self.server, "photos", True), \
+             patch("phone_preview.shared_image_provider", return_value=("codex", "", "")), \
+             patch("serve.shared_image_provider", return_value=("codex", "", "")), \
+             patch("serve.analyze_menu", return_value={"items": [], "needsRetake": True}) as analyze:
+            self.assertEqual(self.request("GET", "/api/status", password=None)[0], 401)
+            status, headers, body = self.request("GET", "/api/status")
+            self.assertEqual(status, 200)
+            self.assertIn("camera=(self)", headers["Permissions-Policy"])
+            self.assertEqual(json.loads(body)["imageProvider"], "codex")
+            self.assertEqual(self.request("POST", "/api/menu", origin=PUBLIC_ORIGIN, password=None, body=payload)[0], 401)
+            self.assertEqual(self.request("POST", "/api/menu", origin="https://other.trycloudflare.com", body=payload)[0], 403)
+            self.assertEqual(self.request("POST", "/api/vision", origin=PUBLIC_ORIGIN, body=payload)[0], 404)
+            status, headers, body = self.request("POST", "/api/menu", origin=PUBLIC_ORIGIN, body=payload)
+            self.assertEqual(status, 200)
+            self.assertIn("no-store", headers["Cache-Control"])
+            self.assertTrue(json.loads(body)["needsRetake"])
+            with self.server.photo_slot:
+                self.assertEqual(self.request("POST", "/api/menu", origin=PUBLIC_ORIGIN, body=payload)[0], 429)
+            analyze.assert_called_once_with(photo, "en", ("codex", "", ""))

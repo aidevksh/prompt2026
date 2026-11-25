@@ -50,15 +50,6 @@ const panel = (title, body) =>
   '<section class="panel">' + head(title) + body + "</section>";
 const note = (txt) => '<p class="note">' + esc(txt) + "</p>";
 const pill = (txt) => '<span class="pill">' + esc(txt) + "</span>";
-function travelSampleEntry(href, glyph, title, description, label) {
-  return `<section class="ma-sample-entry">
-    <div class="ma-sample-entry-copy">
-      <span class="ma-sample-tag">${icon(glyph)}${esc(t("예시 체험", "Sample experience"))}</span>
-      <h2>${esc(title)}</h2><p>${esc(description)}</p>
-    </div>
-    <a class="ma-sample-link" href="${esc(href)}">${esc(label)}</a>
-  </section>`;
-}
 const field = (key, label, type = "text", val = "", attrs = "") =>
   "<label>" +
   esc(label) +
@@ -127,8 +118,9 @@ function timeline(rows) {
   return rows.length
     ? '<div class="timeline">' +
         rows
-          .map(
-            (i) =>
+          .map((i) => {
+            const move = savedWeatherMove(i);
+            return (
               '<button class="stop" data-action="edit/' +
               i.id +
               '"><time>' +
@@ -140,10 +132,11 @@ function timeline(rows) {
               " · " +
               (i.locked ? sampleStopLabel(i) || t("예약 고정", "Locked booking") :
                 [sampleStopLabel(i), i.costKnown === false ? t("비용 미확인", "Cost unverified") : money(i.cost)].filter(Boolean).join(" · ")) +
-              "</small></span>" +
+              "</small>" + (move ? "<small>" + esc(move) + "</small>" : "") + "</span>" +
               icon(i.locked ? "lock" : "pen") +
-              "</button>",
-          )
+              "</button>"
+            );
+          })
           .join("") +
         "</div>"
     : note(

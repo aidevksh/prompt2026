@@ -27,19 +27,13 @@ function loadApp() {
       addEventListener: (event, listener) => (events[event] ||= []).push(listener),
     },
   });
-  context.history = { state: null, replaceState: (_state, _title, url) => { context.location.hash = url; } };
-  for (const filename of ["catalog", "views", "transit", "records", "routes", "conditions", "journey-demo", "itinerary", "planner-save", "planner-ui", "app", "vision", "menu"]) {
+  for (const filename of ["catalog", "views", "transit", "records", "routes", "conditions", "itinerary", "planner-save", "planner-ui", "app", "vision", "menu"]) {
     const source = readFileSync(join(__dirname, "..", "scripts", filename + ".js"), "utf8");
     vm.runInContext(source, context, { filename: filename + ".js" });
   }
   const run = (source) => vm.runInContext(source, context);
   run("render = () => {}; notify = () => {}; closeDialog = () => {};");
   return { run, context, events };
-}
-
-function clickSample(events, selector, dataset) {
-  const target = { closest: (query) => query === selector ? { dataset } : null };
-  for (const listener of events.click) listener({ target });
 }
 
 test("menu-verified price and quantity carry into the current order", () => {
@@ -84,6 +78,20 @@ test("an English menu keeps the printed serving amount on the card and speaks it
   assert.equal(spoken[0].lang, "ko-KR");
   assert.equal(spoken[0].voice, koreanVoice);
   assert.equal(spoken[0].text, "매운갈비찜, 세 명에서 네 명이 먹는 양으로 두 개 주세요.");
+});
+
+test("menu photo review distinguishes unclear pricing from an explicitly per-person price", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    menuScan.photo = "blob:menu";
+    menuScan.result = { language: "en", items: [
+      { original: "불고기", korean: "불고기", translated: "Bulgogi", price: null, priceBasis: "unclear" },
+      { original: "갈비", korean: "갈비", translated: "Ribs", price: 14000, priceBasis: "person" },
+    ] };
+    assert.match(menuFeedback(), /The basis for this price is unclear[\s\S]*data-menu-photo-review="0"/);
+    assert.match(menuFeedback(), /14,000[\s\S]*Per person/);
+    assert.equal(menuOrderPhrase({ original: "갈비", quantity: 2, priceBasis: "person" }), "갈비 두 사람 먹을 만큼 주세요.");
+  `);
 });
 
 test("receipt matching uses a unique printed menu name and discards that name if the order is corrected", () => {
@@ -161,6 +169,26 @@ test("the receipt summary flags line arithmetic even when the total matches and 
     assert.match(check.innerHTML.match(summary)[1], /영수증 자체 합계 일치/);
     assert.doesNotMatch(check.innerHTML, /품목 계산 차이|ma-receipt-staff/);
     assert.equal(getReceiptDraft().receipt.items[0].unitPrice, 5500);
+  `);
+});
+
+test("receipt photo review targets only missing or conflicting fields", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    state.lang = "en";
+    const draft = { name: "Test restaurant", cost: 24000, receipt: {
+      date: "2026-11-25", adjustments: [],
+      orders: [{ id: "dish", name: "비빔밥", unitPrice: 12000, quantity: 1 }],
+      items: [{ name: "비빔밥", quantity: 2, unitPrice: 12000, amount: 24000 }],
+    } };
+    assert.deepEqual(receiptPhotoChecks(draft).map(([field]) => field), ["receipt-items-0-quantity", "receipt-items-0-amount"]);
+    draft.receipt.items[0].quantity = 1;
+    draft.receipt.items[0].amount = 12000;
+    assert.deepEqual(receiptPhotoChecks(draft).map(([field]) => field), ["cost"]);
+    draft.cost = 12000;
+    assert.equal(receiptPhotoCheckContent(draft), "");
+    draft.receipt.items[0].unitPrice = null;
+    assert.match(receiptPhotoCheckContent(draft), /data-receipt-photo-field="receipt-items-0-unitPrice"/);
   `);
 });
 
@@ -246,6 +274,65 @@ test("changing docent language reuses the displayable original and omits the ima
   assert.deepEqual(requests[1], {
     sourceText: "백자 달항아리", needsRetake: true, lang: "ko", provider: "codex",
   });
+});
+
+test("the docent opens with a short guide and supports sentence replay, speed and readable fallback", () => {
+  const { context, run, events } = loadApp();
+  const spoken = [];
+  let voices = [{ lang: "en-US" }, { lang: "ko-KR" }];
+  context.voiceSession = { phase: "off" };
+  context.window.SpeechSynthesisUtterance = context.SpeechSynthesisUtterance = class {
+    constructor(text) { this.text = text; }
+  };
+  context.window.speechSynthesis = {
+    getVoices: () => voices,
+    cancel() {},
+    speak: (utterance) => spoken.push(utterance),
+  };
+  run(String.raw`
+    state.docentLanguage = "en";
+    route("docent");
+    readRoute();
+    docentScan.result = {
+      status: "readable", language: "en", sourceLanguage: "ko",
+      title: "A carved wood panel", sourceText: "나무를 깎아 만든 패널입니다.",
+      explanation: "Look closely at the repeating leaves on this carved wooden panel. Notice how the craftsperson changes the depth of the design near the center. Compare the two sides to see the variation.",
+    };
+    const guide = docentNarration(docentScan.result);
+    assert.equal(guide.sentences.length, 3);
+    assert.match(guide.quick, /Look closely/);
+    assert.doesNotMatch(guide.quick, /Compare the two sides/);
+    const Segmenter = Intl.Segmenter;
+    Intl.Segmenter = undefined;
+    assert.deepEqual(docentNarration({ language: "en", explanation: "First line\nSecond line." }).sentences,
+      ["First line", "Second line."]);
+    Intl.Segmenter = Segmenter;
+    assert.match(docentScreen(), /Quick guide[\s\S]*Full guide and sentence replay[\s\S]*Listen to sentence 3/);
+    dispatch("docent-listen");
+  `);
+  assert.match(spoken[0].text, /Look closely/);
+  assert.doesNotMatch(spoken[0].text, /Compare the two sides/);
+  assert.equal(spoken[0].rate, 0.93);
+  for (const change of events.change) {
+    change({ target: { id: "docent-reading-size", value: "large", matches: () => false } });
+    change({ target: { id: "docent-reading-rate", value: "0.75", matches: () => false } });
+  }
+  run(String.raw`
+    assert.match(docentScreen(), /ma-docent-large/);
+    dispatch("docent-listen/2");
+    assert.match(docentScreen(), /data-action="docent-listen\/2"[\s\S]*Stop audio/);
+  `);
+  assert.match(spoken[1].text, /^Compare the two sides/);
+  assert.equal(spoken[1].rate, 0.75);
+  spoken[1].onend();
+  voices = [{ lang: "ko-KR" }];
+  run(String.raw`
+    docentReading.size = "standard";
+    dispatch("docent-listen/2");
+    assert.match(docentScreen(), /ma-docent-large[\s\S]*Read the guide in larger text/);
+    assert.equal(docentUtterance, null);
+  `);
+  assert.equal(spoken.length, 2);
 });
 
 test("photo encoding retains the requested resolution and retries when upload size is exceeded", async () => {
@@ -342,6 +429,59 @@ test("the default transit tab retains the six mode guides and Google Maps handof
   `);
 });
 
+test("a chosen mixed transit route advances manually after the route lookup ages", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    state.lang = "en";
+    ui.page = "transit";
+    ui.transitCompare = true;
+    ui.travelStopId = "";
+    fetch = () => { throw new Error("manual directions do not fetch"); };
+    const preferred = {
+      minutes: 40, walkMinutes: 7, transfers: 1, rides: [
+        { vehicle: "BUS", line: "100", from: "Seoul Station Bus Transfer Center",
+          fromKorean: "서울역버스환승센터", to: "Samgakji Station", toKorean: "삼각지역", stopCount: 3 },
+        { vehicle: "SUBWAY", line: "4", from: "삼각지역", fromEnglish: "Samgakji", toKorean: "이촌역",
+          toEnglish: "Ichon", stopCount: 2, stopSource: "seoul_subway",
+          intermediateStops: [{ name: "신용산", englishName: "Sinyongsan" }] },
+      ],
+      steps: [
+        { mode: "walk", minutes: 3 }, { mode: "ride", rideIndex: 0 }, { mode: "walk", minutes: 2 },
+        { mode: "ride", rideIndex: 1 }, { mode: "walk", minutes: 2 },
+      ],
+    };
+    const alternative = { minutes: 55, walkMinutes: 55, transfers: 0, rides: [], steps: [{ mode: "walk", minutes: 55 }] };
+    Object.assign(transitLookup, { result: { status: "ok", routes: [preferred, alternative] }, checkedAt: Date.now() });
+    assert.match(transitResults(), /Start step-by-step directions/);
+    dispatch("transit-follow/start");
+    assert.match(transitFollowPanel(preferred), /1 \/ 7[\s\S]*Walk to the first stop/);
+    dispatch("transit-follow/next");
+    assert.match(transitFollowPanel(preferred), /Board here[\s\S]*lang="ko"[\s\S]*서울역버스환승센터[\s\S]*Seoul Station Bus Transfer Center[\s\S]*I boarded/);
+    transitLookup.checkedAt = Date.now() - 301000;
+    assert.equal(activeTransitRoute(), null);
+    dispatch("transit-follow/next");
+    assert.match(transitFollowPanel(preferred), /Get off here[\s\S]*Intermediate stop names unavailable\./);
+    assert.match(transitResults(), /These steps use the route you started/);
+    dispatch("transit-follow/next");
+    assert.match(transitFollowPanel(preferred), /Walk to transfer/);
+    dispatch("transit-follow/next");
+    assert.match(transitFollowPanel(preferred), /Board your next service[\s\S]*삼각지역[\s\S]*lang="en"[\s\S]*Samgakji/);
+    dispatch("transit-follow/next");
+    assert.match(transitFollowPanel(preferred), /Get off here[\s\S]*이촌역[\s\S]*신용산[\s\S]*Sinyongsan[\s\S]*Seoul Metro timetable/);
+    dispatch("transit-follow/back");
+    assert.match(transitFollowPanel(preferred), /Board your next service/);
+    for (let i = 0; i < 3; i++) dispatch("transit-follow/next");
+    assert.match(transitFollowPanel(preferred), /Journey steps complete/);
+    dispatch("transit-follow/end");
+    assert.doesNotMatch(transitResults(), /Start step-by-step directions/);
+    transitLookup.checkedAt = Date.now();
+    dispatch("transit-follow/start");
+    dispatch("transit-option/1");
+    assert.equal(transitFollow.route, null);
+    assert.match(transitResults(), /Start step-by-step directions/);
+  `);
+});
+
 test("transit details show boarding, intermediate stop counts, and exact map pins", () => {
   const { run } = loadApp();
   run(String.raw`
@@ -408,7 +548,7 @@ test("first-time route search leads with destination and honors arrival mode whe
       route("transit", { manual: 1 });
       readRoute();
       const first = transportView();
-      assert.match(first, /Destination[\s\S]*Use my location as origin[\s\S]*Choose a station, airport or your hotel[\s\S]*Try a travel example/);
+      assert.match(first, /Destination[\s\S]*Use my location as origin[\s\S]*Choose a station, airport or your hotel[\s\S]*Find routes/);
       assert.match(first, /name="from" type="text" value=""/);
       assert.match(first, /data-transit-schedule hidden disabled/);
       const results = [{ minutes: 10, walkMinutes: 4, transfers: 0, fareKrw: 1450,
@@ -787,159 +927,31 @@ test("choosing GPS before entering a destination still finds a route for departu
   `);
 });
 
-test("sample transit and weather links share routes without starting a live request", () => {
+test("retired photo and mobility examples resolve to the ordinary tools", () => {
   const { run } = loadApp();
   run(String.raw`
-    let requests = 0;
-    fetch = () => { requests++; throw new Error("sample started a live request"); };
-    state.trip.hotel = "서울 호텔";
-    state.itinerary = [{ id: "live-stop", date: "2026-12-10", time: "11:00", name: "경복궁" }];
-    const pending = new AbortController();
-    Object.assign(transitLookup, { stop: "live-stop", request: pending });
-    route("transit", { sample: 1, route: "less-transfer", stop: "live-stop" });
+    imageProvider = "codex";
+    shouldRefreshDefaultWeather = () => false;
+    const saved = JSON.stringify(state);
+    for (const [hash, page, view, control] of [
+      ["#images?sample=1", "images", imageTools, /scan\/menu/],
+      ["#scan?mode=menu&sample=1", "scan", menuScanner, /menu-camera/],
+      ["#scan?mode=receipt&sample=1", "scan", receiptScanner, /receipt-camera/],
+      ["#docent?sample=1", "docent", docentScreen, /docent-camera/],
+      ["#transit?journey=1", "transit", transportView, /transit\?compare=1/],
+      ["#weather?sample=1", "weather", weatherPage, /weather-location/],
+    ]) {
+      location.hash = hash;
+      readRoute();
+      assert.equal(ui.page, page);
+      const markup = view();
+      assert.match(markup, control);
+      assert.doesNotMatch(markup, /예시|[?&](sample|journey)=1|samplemenu|receipt\/sample/);
+    }
+    location.hash = "#demo";
     readRoute();
-    assert.equal(pending.signal.aborted, true);
-    assert.equal(ui.travelStopId, "");
-    assert.match(transportView(), /data-transit-sample-route="less-transfer" aria-pressed="true"/);
-    assert.match(transportView(), /#weather\?sample=1&amp;route=less-transfer/);
-    dispatch("travel-weather");
-    readRoute();
-    assert.equal(ui.travelSample, true);
-    assert.equal(location.hash, "#weather?sample=1&route=less-transfer");
-    assert.match(weatherPage(), /#transit\?sample=1&amp;route=less-walking/);
-    assert.match(weatherDemoResult("clear"), /#transit\?sample=1&amp;route=fastest/);
-    dispatch("refreshweather");
-    dispatch("travel-transit");
-    readRoute();
-    assert.equal(location.hash, "#transit?sample=1&route=less-transfer");
-    assert.equal(requests, 0);
-  `);
-});
-
-test("image rehearsal finds an extra charge without writing to the real order or wallet", () => {
-  const { run, events } = loadApp();
-  run(String.raw`
-    ui.page = "images";
-    state.orderItems = [{ id: "active-order", name: "기존 주문", quantity: 3, unitPrice: 5000 }];
-    const previousOrder = JSON.stringify(state.orderItems);
-    fetch = () => { throw new Error("sample started a live request"); };
-  `);
-  for (const action of ["start", "bibimbap", "qty-2", "compare"]) {
-    clickSample(events, "[data-image-demo]", { imageDemo: action });
-  }
-  run(String.raw`
-    assert.equal(imageDemoReceipt().cost, 33000);
-    assert.equal(receiptComparison(imageDemoReceipt()).rows[0].status, "different");
-    assert.match(imageOrderDemo(), /더 청구된 금액 <bdi>₩11,000/);
-    assert.match(imageOrderDemo(), /직원에게 보여주기/);
-    assert.equal(JSON.stringify(state.orderItems), previousOrder);
-    assert.equal(getReceiptDraft(), undefined);
-    assert.equal(state.expenses.length, 0);
-  `);
-});
-
-test("the demo chooser offers separate image and mobility starting points", () => {
-  const { run } = loadApp();
-  run(String.raw`
-    let requests = 0;
-    fetch = () => { requests++; throw new Error("the demo chooser started a live request"); };
-    route("demo");
-    readRoute();
-    assert.equal(ui.page, "demo");
-    assert.equal(ui.imageSample, false);
-    assert.equal(ui.sampleJourney, null);
-    const chooser = sampleDemoChooser();
-    assert.match(chooser, /href="#images\?sample=1"/);
-    assert.match(chooser, /href="#transit\?journey=1"/);
-    assert.doesNotMatch(chooser, /[?&](?:dish|qty)=/);
-    assert.equal(requests, 0);
-  `);
-});
-
-test("the focused image example ends at the receipt and leaves mobility and wallet state alone", () => {
-  const { run, events, context } = loadApp();
-  context.nodes.shell.querySelector = () => null;
-  run(String.raw`
-    let requests = 0;
-    fetch = () => { requests++; throw new Error("the image example started a live request"); };
-    state.orderItems = [{ id: "real-order", name: "기존 주문", quantity: 1, unitPrice: 5000 }];
-    const initialState = JSON.stringify(state);
-    route("images", { sample: 1 });
-    readRoute();
-    assert.equal(ui.imageSample, true);
-    assert.equal(ui.sampleJourney, null);
-    assert.equal(ui.travelSample, false);
-    assert.doesNotMatch(imageTools(), /data-action="scan\/menu"/);
-  `);
-  for (const action of ["start", "bibimbap", "qty-2", "compare"]) {
-    clickSample(events, "[data-image-demo]", { imageDemo: action });
-  }
-  run(String.raw`
-    assert.equal(imageDemo.step, "compare");
-    assert.match(imageTools(), /더 청구된 금액 <bdi>₩11,000/);
-    assert.doesNotMatch(imageTools(), /#(?:transit|weather)|박물관/);
-    assert.equal(ui.sampleJourney, null);
-    assert.equal(JSON.stringify(state), initialState);
-    assert.equal(getReceiptDraft(), undefined);
-    assert.equal(requests, 0);
-  `);
-  clickSample(events, "[data-image-demo]", { imageDemo: "close" });
-  run(String.raw`
-    assert.equal(imageDemo.step, "intro");
-    assert.equal(ui.page, "images");
-    route("images", { journey: 1, dish: "bibimbap", qty: 2 });
-    readRoute();
-    assert.equal(ui.imageSample, true);
-    assert.equal(ui.sampleJourney, null);
-    assert.doesNotMatch(imageTools(), /#(?:transit|weather)|박물관/);
-    assert.equal(requests, 0);
-  `);
-});
-
-test("the mobility example runs from routes to weather without an order or live requests", () => {
-  const { run, events, context } = loadApp();
-  context.nodes.shell.querySelector = () => null;
-  run(String.raw`
-    let requests = 0;
-    fetch = () => { requests++; throw new Error("the mobility example started a live request"); };
-    state.orderItems = [{ id: "real-order", name: "기존 주문", quantity: 1, unitPrice: 5000 }];
-    const initialState = JSON.stringify(state);
-    route("transit", { journey: 1 });
-    readRoute();
-    assert.equal(ui.travelSample, true);
-    assert.match(transportView(), /도착 날씨 확인하기/);
-    assert.doesNotMatch(transportView(), /주문|영수증|#images/);
-    assert.equal((sampleJourneyHeader().match(/<li(?=[\s>])/g) || []).length, 2);
-  `);
-  clickSample(events, "[data-transit-sample-route]", { transitSampleRoute: "less-transfer" });
-  run(String.raw`
-    assert.equal(ui.sampleJourney.routeId, "less-transfer");
-    assert.match(location.hash, /journey=1.*route=less-transfer/);
-    location.hash = sampleJourneyHref("weather", { weather: "clear" });
-    readRoute();
-    assert.match(weatherPage(), /기존 경로 유지/);
-    assert.match(weatherPage(), /final=fastest/);
-    location.hash = sampleJourneyHref("weather", { weather: "rain", finalRoute: weatherDemoPlan("rain") });
-    readRoute();
-    const summary = weatherPage();
-    assert.match(summary, /덜 걷기.*13:45/);
-    assert.doesNotMatch(summary, /주문|영수증|비빔밥|₩|[?&](?:dish|qty)=/);
-    assert.doesNotMatch(sampleJourneyHeader(), /aria-current="step"/);
-    assert.equal(JSON.stringify(state), initialState);
-    assert.equal(getReceiptDraft(), undefined);
-    assert.equal(requests, 0);
-    dispatch("samplejourney-restart");
-    readRoute();
-    assert.equal(location.hash, "#transit?journey=1");
-    assert.equal(ui.imageSample, false);
-    assert.equal(imageDemo.step, "intro");
-    location.hash = "#weather?journey=1&dish=bibimbap&qty=2&final=fastest";
-    readRoute();
-    assert.equal(ui.page, "weather");
-    assert.equal(ui.sampleJourney.finalRoute.id, "fastest");
-    assert.deepEqual(Object.keys(ui.sampleJourney).sort(), ["finalRoute", "routeId", "weather"]);
-    assert.doesNotMatch(sampleJourneyHref("weather"), /[?&](?:dish|qty)=/);
-    assert.equal(requests, 0);
+    assert.equal(ui.page, "home");
+    assert.equal(JSON.stringify(state), saved);
   `);
 });
 

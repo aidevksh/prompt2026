@@ -437,15 +437,18 @@ def google_routes_error(error):
 def transit_for(data, language, now=None):
     origin, destination = waypoint(data.get("from")), waypoint(data.get("to"))
     arrival_input = data.get("arrival", "")
-    if not isinstance(arrival_input, str):
-        raise ValueError("invalid arrival")
+    departure_input = data.get("departure", "")
+    if not isinstance(arrival_input, str) or not isinstance(departure_input, str) or (arrival_input and departure_input):
+        raise ValueError("invalid travel time")
     arrival = korea_datetime(arrival_input) if arrival_input else None
+    departure = korea_datetime(departure_input) if departure_input else None
     buffer = data.get("buffer", 15)
     if type(buffer) is not int or not 0 <= buffer <= 60 or origin == destination:
         raise ValueError("invalid route options")
     target = arrival - timedelta(minutes=buffer) if arrival else None
     now = now or datetime.now(KST)
-    if target and not now < target <= now + timedelta(days=100):
+    requested = target or departure
+    if requested and not now < requested <= now + timedelta(days=100):
         return {"status": "outside_window"}
     key = os.getenv("MAJUNG_GOOGLE_ROUTES_KEY", "").strip()
     if not key:
@@ -455,6 +458,8 @@ def transit_for(data, language, now=None):
     # With neither time supplied, Google plans departure at request time.
     if target:
         payload["arrivalTime"] = target.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    if departure:
+        payload["departureTime"] = departure.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
     try:
         response = request_json(ROUTES_URL, payload=payload,
@@ -478,6 +483,8 @@ def transit_for(data, language, now=None):
             continue
         has_normalized_route = True
         if target and route["timed"] and route_time(route["arrival"]) > target:
+            continue
+        if departure and (not route["timed"] or route_time(route["departure"]) < departure):
             continue
         if route not in routes:
             routes.append(route)

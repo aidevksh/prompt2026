@@ -113,3 +113,15 @@ class RenderPreviewConfigTests(unittest.TestCase):
                 self.assertNotEqual(result.exception.code, 0)
                 self.assertNotIn(PASSWORD, str(result.exception))
                 listener.assert_not_called()
+
+    def test_photo_opt_in_requires_a_server_gpt_key(self):
+        settings = {"PORT": "10000", "RENDER_EXTERNAL_HOSTNAME": PUBLIC_HOST,
+                    "MAJUNG_PREVIEW_PASSWORD": PASSWORD, "MAJUNG_ENABLE_PHOTOS": "1"}
+        with patch.dict("os.environ", settings, clear=True), patch("render_preview.RenderPreviewServer") as listener:
+            with self.assertRaisesRegex(SystemExit, "MAJUNG_OPENAI_API_KEY"):
+                main()
+            listener.assert_not_called()
+        with patch.dict("os.environ", {**settings, "MAJUNG_OPENAI_API_KEY": "synthetic-server-key"}, clear=True), \
+             patch("render_preview.RenderPreviewServer") as listener, patch("builtins.print"):
+            main()
+            listener.assert_called_once_with(PASSWORD, PUBLIC_HOST, 10000, photos=True)

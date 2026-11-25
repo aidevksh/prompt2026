@@ -6,6 +6,7 @@ let defaultWeatherError = false;
 let currentWeatherLocation = null;
 let currentWeatherPosition = 0;
 let tripWeatherOrigin = null;
+let laterWeatherRoute = null;
 let weatherTemperatureUnit = "celsius";
 try {
   if (localStorage.getItem("majung-weather-unit") === "fahrenheit") weatherTemperatureUnit = "fahrenheit";
@@ -165,9 +166,9 @@ function refreshDefaultWeather() {
     return defaultForecast;
   }).finally(() => {
     defaultWeatherPending = null;
-    if (ui.page === "home" || (ui.page === "weather" && !ui.routeWeather && !ui.travelSample)) render();
+    if (ui.page === "home" || (ui.page === "weather" && !ui.routeWeather)) render();
   });
-  if (ui.page === "weather" && !ui.routeWeather && !ui.travelSample) render();
+  if (ui.page === "weather" && !ui.routeWeather) render();
   return defaultWeatherPending;
 }
 
@@ -197,7 +198,7 @@ function activeTripWeatherOrigin(query = currentTransitQuery()) {
 }
 
 function locateWeather() {
-  if (ui.page !== "weather" || ui.travelSample) return;
+  if (ui.page !== "weather") return;
   requestTravelPosition(3000, t("장소를 직접 골라 예보를 볼 수 있어요.", "Choose a place to see its forecast."), (point) => {
     currentWeatherLocation = roundedWeatherLocation(point);
     route("weather", { journeyWeather: 1, ...travelRouteParams(), period: "now" });
@@ -394,7 +395,6 @@ async function requestForecast(target) {
 }
 
 function refreshWeather(target = chatWeatherTarget(), force = false) {
-  if (ui.page === "weather" && ui.travelSample) return;
   const key = weatherKey(target);
   if (!key || (!force && cachedWeather(target))) return;
   if (weatherRequests.has(key)) return weatherRequests.get(key);
@@ -407,7 +407,7 @@ function refreshWeather(target = chatWeatherTarget(), force = false) {
     weatherSamples.delete(key);
     weatherSamples.set(key, { value, saved: now, received: keepPrevious ? old.received : now });
     if (weatherSamples.size > 48) weatherSamples.delete(weatherSamples.keys().next().value);
-    if (ui.page === "weather" && ui.routeWeather && !ui.travelSample) render();
+    if (ui.page === "weather" && ui.routeWeather) render();
     return value;
   });
   weatherRequests.set(key, pending);
@@ -426,122 +426,166 @@ function routeRainLikely(sample) {
     (["rain", "storm", "sleet"].includes(sample.condition) || sample.rainChance >= 50 || sample.rainMm >= .1);
 }
 
+const weatherMoveLabels = {
+  scheduled: ["예정대로 출발", "Leave as planned"],
+  walking: ["도보가 적은 경로", "Walk less"],
+  later: ["출발 시간 늦추기", "Leave later"],
+};
+
+function weatherMoveDetails(item) {
+  return [
+    item.departure && t("출발", "Depart") + " " + travelTimeLabel(item.departure),
+    item.arrival && t("도착", "Arrive") + " " + travelTimeLabel(item.arrival),
+    t("이동", "Total travel") + " " + travelMinutes(item.minutes),
+    Number.isFinite(item.walkMinutes) ? t("도보", "Walk") + " " + travelMinutes(item.walkMinutes) : t("도보 시간 미확인", "Walking time unavailable"),
+    Number.isFinite(item.transfers) ? t("환승", "Transfers") + " " + new Intl.NumberFormat(state.lang).format(item.transfers) : "",
+  ].filter(Boolean).join(" · ");
+}
+
+function weatherMoveOptions() {
+  const original = activeTransitRoute();
+  if (!original) return null;
+  const walking = transitLookup.result.routes
+    .filter(item => Number.isFinite(item.walkMinutes) && (!Number.isFinite(original.walkMinutes) || item.walkMinutes < original.walkMinutes))
+    .sort((a, b) => a.walkMinutes - b.walkMinutes || a.minutes - b.minutes)[0];
+  const later = laterWeatherRoute?.original === original ? laterWeatherRoute : null;
+  return { scheduled: original, walking, later };
+}
+
+function weatherLaterDeparture(original) {
+  const departure = Date.parse(original.departure);
+  if (!Number.isFinite(departure)) return "";
+  const next = Math.ceil(Math.max(departure + 30 * 60000, Date.now() + 2 * 60000) / 60000) * 60000;
+  return new Date(next + 9 * 60 * 60000).toISOString().slice(0, 16);
+}
+
+async function lookUpLaterWeatherRoute() {
+  const original = activeTransitRoute();
+  const query = currentTransitQuery();
+  const departure = original && weatherLaterDeparture(original);
+  if (!departure || !query.from || !query.to || (laterWeatherRoute?.original === original && laterWeatherRoute.pending)) return;
+  const attempt = { original, pending: true, route: null };
+  laterWeatherRoute = attempt;
+  render();
+  try {
+    const response = await fetch("/api/transit", {
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ from: query.from, to: query.to, departure, lang: state.lang }),
+    });
+    if (!response.ok) throw new Error("route lookup failed");
+    const result = await response.json();
+    const earliestDeparture = Date.parse(departure + ":00+09:00");
+    if (result.status === "ok" && Array.isArray(result.routes)) {
+      attempt.route = result.routes.find(item => item?.timed === true && Number.isFinite(item.minutes) &&
+        Array.isArray(item.rides) && Date.parse(item.departure) >= earliestDeparture &&
+        Date.parse(item.arrival) > Date.parse(item.departure)) || null;
+    }
+    const point = coordinatePair(attempt.route?.destination);
+    if (point && ui.page === "weather" && laterWeatherRoute === attempt && activeTransitRoute() === original) {
+      refreshWeather({ point, at: attempt.route.arrival.slice(0, 16) });
+    }
+  } catch {
+    attempt.route = null;
+  } finally {
+    attempt.pending = false;
+    if (ui.page === "weather" && laterWeatherRoute === attempt && activeTransitRoute() === original) render();
+  }
+}
+
+function weatherMoveFitsSchedule(item, stop) {
+  return !stop || Date.parse(item.arrival) <= Date.parse(stop.date + "T" + stop.time + ":00+09:00");
+}
+
+function weatherMoveStop() {
+  const stop = travelStop();
+  return stop && currentTransitQuery(stop).to === itineraryDestination(stop) ? stop : null;
+}
+
+function savedWeatherMove(stop) {
+  const plan = stop?.weatherMove;
+  if (!plan || plan.version !== stopVersion(stop) || !Object.hasOwn(weatherMoveLabels, plan.choice)) return "";
+  return t("저장한 이동", "Saved travel") + " · " + pair(weatherMoveLabels[plan.choice]) + " · " +
+    [plan.departure && travelTimeLabel(plan.departure), plan.arrival && travelTimeLabel(plan.arrival)].filter(Boolean).join(" → ");
+}
+
+function confirmWeatherMove(choice) {
+  const options = weatherMoveOptions();
+  const item = choice === "later" ? options?.later?.route : options?.[choice];
+  const stop = weatherMoveStop();
+  if (!Object.hasOwn(weatherMoveLabels, choice) || !item || !weatherMoveFitsSchedule(item, stop)) return;
+  confirmChange(pair(weatherMoveLabels[choice]), weatherMoveDetails(item), async () => {
+    const result = await withPlannerWriteLock(() => {
+      const conflict = plannerStorageConflict();
+      if (conflict) return { ok: false, message: conflict };
+      if (ui.page !== "weather" || activeTransitRoute() !== options.scheduled ||
+          weatherMoveStop() !== stop || !weatherMoveFitsSchedule(item, stop)) {
+        return { ok: false, message: t("경로나 일정이 바뀌었어요. 다시 비교해 주세요.", "The route or itinerary changed. Compare again.") };
+      }
+      if (stop) {
+        const previous = stop.weatherMove;
+        stop.weatherMove = { version: stopVersion(stop), choice, departure: item.departure, arrival: item.arrival };
+        if (!persist()) {
+          if (previous) stop.weatherMove = previous;
+          else delete stop.weatherMove;
+          return { ok: false };
+        }
+      }
+      if (choice === "later") {
+        clearTransitFollow();
+        transitLookup.result = { ...transitLookup.result, routes: [item] };
+        transitLookup.selected = 0;
+        transitLookup.checkedAt = Date.now();
+      } else {
+        chooseTransitAlternative(transitLookup.result.routes.indexOf(item));
+      }
+      return { ok: true };
+    });
+    if (result.ok) {
+      render();
+      refreshWeather(weatherTarget());
+      notify(stop ? t("일정에 이동 계획을 저장했어요.", "Travel plan saved to your itinerary.")
+        : t("현재 경로에 반영했어요.", "Current route updated."));
+    } else if (result.message) notify(result.message);
+  });
+}
+
 function arrivalRainAdvice(target) {
-  if (ui.weatherPeriod !== "arrival" || !activeTransitRoute() || !routeRainLikely(cachedWeather(target))) return "";
-  const routes = transitLookup.result?.routes || [];
+  if (ui.weatherPeriod !== "arrival") return "";
+  const stop = weatherMoveStop();
+  const saved = savedWeatherMove(stop);
+  const options = weatherMoveOptions();
+  if (!options || !routeRainLikely(cachedWeather(target))) return saved ? note(saved) : "";
+  const { scheduled, walking, later } = options;
+  const laterForecast = routeArrivalWeather(later?.route);
+  const row = (choice, item, empty, extra = "") => `<li>
+    <strong>${esc(pair(weatherMoveLabels[choice]))}</strong>
+    <p>${esc(item ? weatherMoveDetails(item) : empty)}</p>
+    ${extra}
+    ${item && (weatherMoveFitsSchedule(item, stop)
+      ? button("weather-move/" + choice, stop ? t("이 이동 저장", "Save this travel plan") : t("이 이동 선택", "Choose this route"), "chip")
+      : `<small>${esc(t("일정 시작 전에 도착하기 어려워요.", "This route arrives after your scheduled visit."))}</small>`) || ""}
+  </li>`;
+  const laterAction = later?.pending ? `<small role="status">${esc(t("늦은 출발 경로를 찾고 있어요.", "Looking up a later departure…"))}</small>`
+    : !later?.route && weatherLaterDeparture(scheduled)
+      ? button("weather-later", later ? t("다시 조회", "Try again") : t("30분 늦게 출발하는 경로 조회", "Find a route leaving 30 minutes later"), "chip", "route")
+      : "";
   return `<section class="ma-weather-arrival-advice">
     <h3>${esc(t("도착할 때 비", "Rain at arrival"))}</h3>
-    <p>${esc(t("도착할 때 비가 올 수 있어요. 총 도보 시간과 환승 횟수를 비교해 보세요.", "Rain is possible around your arrival. Compare total walking and transfers."))}</p>
-    <ol>${routes.map((item, index) => `<li>${index === transitLookup.selected ? `<strong>${esc(t("선택한 경로", "Selected route"))}</strong> · ` : ""}${esc(t("이동", "Total travel"))} ${esc(travelMinutes(item.minutes))}
-      ${Number.isFinite(item.walkMinutes) ? ` · ${esc(t("도보", "Walk"))} ${esc(travelMinutes(item.walkMinutes))}` : ""}
-      ${Number.isFinite(item.transfers) ? ` · ${esc(t("환승", "Transfers"))} ${esc(new Intl.NumberFormat(state.lang).format(item.transfers))}` : ""}</li>`).join("")}</ol>
+    <p>${esc(t("경로별 도착 시각과 총 도보 시간을 비교해 보세요. 시각은 한국 기준이에요.", "Compare arrival times and total walking. Times are in Korea time."))}</p>
+    ${saved ? note(saved) : ""}
+    <ol class="ma-weather-moves">
+      ${row("scheduled", scheduled, "", `<small>${esc(t("선택한 경로", "Selected route"))}</small>`)}
+      ${row("walking", walking, t("도보 시간이 더 짧다고 확인된 경로가 없어요.", "No alternative with confirmed shorter walking."))}
+      ${row("later", later?.route, later && !later.pending ? t("늦은 출발 경로를 아직 확인하지 못했어요.", "A later departure could not be confirmed.") :
+        t("다음 경로와 도착 예보를 조회할 수 있어요.", "Check the next route and its arrival forecast."),
+        laterForecast?.status === "ok" ? `<small>${esc(weatherSummary(laterForecast))}</small>` : laterAction)}
+    </ol>
     ${button("travel-transit", t("경로 비교", "Compare routes"), "chip", "route")}
   </section>`;
 }
 
-const weatherDemoCases = {
-  rain: { label: ["도착할 때 비", "Rain at arrival"], temperature: 5, condition: "rain", rainChance: 80 },
-  clear: { label: ["가는 동안 맑음", "Clear throughout"], temperature: 8, condition: "clear", rainChance: 10 },
-};
-let weatherDemoCase = "rain";
-
-function weatherDemoPlan(scenario) {
-  const [fastest] = transitSample.routes;
-  const sheltered = transitSample.routes.reduce((best, route) => route.outdoorMinutes < best.outdoorMinutes ? route : best);
-  return scenario === "rain" ? sheltered : fastest;
-}
-
-function weatherDemoForecast(label, place, time, sample) {
-  const temperature = new Intl.NumberFormat(state.lang, { style: "unit", unit: "celsius" }).format(sample.temperature);
-  return `<article class="ma-weather-demo-weather">
-    <header><span>${esc(label)}</span><time>${esc(time)}</time></header>
-    <h3>${esc(pair(place))}</h3>
-    <strong>${esc(temperature)}</strong>
-    <p>${esc(weatherSummary({ ...sample, temperature: null }))}</p>
-  </article>`;
-}
-
-function weatherDemoDifference(minutes) {
-  return t(`${travelMinutes(Math.abs(minutes))} ${minutes < 0 ? "줄어듦" : "늘어남"}`,
-    `${travelMinutes(Math.abs(minutes))} ${minutes < 0 ? "less" : "more"}`);
-}
-
-function weatherDemoResult(scenario) {
-  const suggested = weatherDemoPlan(scenario);
-  const [fastest] = transitSample.routes;
-  const requested = ui.sampleJourney?.routeId || new URLSearchParams(location.hash.split("?")[1]).get("route");
-  const selected = transitSample.routes.find((route) => route.id === requested);
-  const baseline = selected || fastest;
-  const walkingChange = suggested.outdoorMinutes - baseline.outdoorMinutes;
-  const travelChange = suggested.minutes - baseline.minutes;
-  const maxWalk = Math.max(...transitSample.routes.map((route) => route.outdoorMinutes));
-  const rainy = scenario === "rain";
-  const guidance = rainy
-    ? t("우산을 챙기고, 역 직원에게 실내 환승 동선을 확인하세요.", "Pack an umbrella and ask station staff about indoor transfers.")
-    : t("예시에서는 빠른 경로로 이동하고, 도착 전에 실외 도보 구간을 확인하세요.", "In this example, take the faster route and check the outdoor walking sections before you arrive.");
-  return `<div class="ma-weather-demo-forecasts" role="group" aria-label="${esc(t("출발과 도착 예시 날씨", "Example weather at departure and arrival"))}">
-    ${weatherDemoForecast(t("출발", "Departure"), transitSample.origin, transitSample.departure, weatherDemoCases.clear)}
-    ${weatherDemoForecast(t("도착 일정", "Arrival appointment"), transitSample.destination, transitSample.appointment, weatherDemoCases[scenario])}
-  </div>
-  <section class="ma-weather-demo-advice" aria-labelledby="weather-demo-advice-title">
-    <h3 id="weather-demo-advice-title">${esc(t("추천 경로", "Recommended route"))} · ${esc(pair(suggested.label))}</h3>
-    ${walkingChange || travelChange ? `<p class="ma-weather-demo-impact"><span>${esc(t(pair(baseline.label) + " 경로 대비", "Compared with " + pair(baseline.label)))}</span>
-      ${walkingChange ? `<span>${esc(t("실외 도보", "Outdoor walking"))} ${esc(weatherDemoDifference(walkingChange))}</span>` : ""}
-      ${travelChange ? `<span>${esc(t("전체 이동", "Total travel"))} ${esc(weatherDemoDifference(travelChange))}</span>` : ""}</p>` : ""}
-    <p>${esc(guidance)}</p>
-    <div class="ma-sample-actions">${ui.sampleJourney ? `
-      <a class="ma-sample-link" href="${esc(sampleJourneyHref("weather", { finalRoute: suggested }))}">${esc(t("추천 경로로 확정", "Confirm the recommended route"))}</a>
-      ${suggested !== selected ? `<a href="${esc(sampleJourneyHref("weather", { finalRoute: selected }))}">${esc(t("기존 경로 유지", "Keep my route"))}</a>` : ""}` : `
-      <a class="ma-sample-link" href="#transit?sample=1&amp;route=${esc(suggested.id)}">${icon("route")}
-        ${esc(t("추천 경로 보기", "See the recommended route"))}</a>`}</div>
-  </section>
-  <section class="ma-weather-demo-compare" aria-labelledby="weather-demo-compare-title">
-    <h3 id="weather-demo-compare-title">${esc(t("경로별 실외 도보", "Outdoor walking by route"))}</h3>
-    <ul>${transitSample.routes.map((route) => `<li>
-      <div><strong>${esc(pair(route.label))}${route === selected ? ` <small class="ma-weather-demo-selected">${esc(t("선택한 경로", "Selected route"))}</small>` : ""}</strong>
-      <span>${esc(travelMinutes(route.minutes))} ${esc(t("이동", "total"))}</span></div>
-      <div class="ma-weather-demo-meter"><div aria-hidden="true"><span style="--walk-percent:${route.outdoorMinutes / maxWalk * 100}%"></span></div>
-      <span>${esc(travelMinutes(route.outdoorMinutes))}</span></div>
-    </li>`).join("")}</ul>
-  </section>`;
-}
-
-function weatherDemo() {
-  const scenario = ui.sampleJourney?.weather || weatherDemoCase;
-  return panel(t("날씨에 맞춰 경로 고르기", "Choose a route for the weather"), `<div class="ma-weather-demo">
-    <p class="ma-sample-tag">${esc(t("시연용 예시", "Demo example"))}</p>
-    <p>${esc(t("도착 시간에 비가 올 때, 조금 더 걸려도 실외에서 걷는 시간을 줄일 수 있어요.", "If rain is due at arrival, a slightly longer route can cut your outdoor walking time."))}</p>
-    <div class="ma-weather-demo-controls" role="group" aria-label="${esc(t("예시 날씨 선택", "Example weather options"))}">
-      ${Object.entries(weatherDemoCases).map(([key, sample]) => `<button type="button" data-weather-demo-case="${key}" aria-pressed="${key === scenario}">${esc(pair(sample.label))}</button>`).join("")}
-    </div>
-    <p class="ma-sr" role="status" data-weather-demo-status></p>
-    <div data-weather-demo-result>${weatherDemoResult(scenario)}</div>
-    <div class="ma-sample-actions">${ui.sampleJourney ? `<a data-journey-back href="${esc(sampleJourneyHref("transit"))}">${esc(t("교통 선택으로 돌아가기", "Back to route selection"))}</a>`
-      : `<a href="#weather">${esc(t("날씨 화면으로 돌아가기", "Back to weather"))}</a>`}</div>
-  </div>`);
-}
-
 document.addEventListener("click", (event) => {
-  const option = event.target.closest("[data-weather-demo-case]");
-  if (!option || !ui.travelSample || ui.page !== "weather") return;
-  const key = option.dataset.weatherDemoCase;
-  if (key === (ui.sampleJourney?.weather || weatherDemoCase) || !Object.hasOwn(weatherDemoCases, key)) return;
-  const demo = option.closest(".ma-weather-demo");
-  if (ui.sampleJourney) {
-    ui.sampleJourney.weather = key;
-    history.replaceState(history.state, "", sampleJourneyHref("weather"));
-  } else weatherDemoCase = key;
-  for (const choice of demo.querySelectorAll("[data-weather-demo-case]")) {
-    choice.setAttribute("aria-pressed", String(choice === option));
-  }
-  demo.querySelector("[data-weather-demo-result]").innerHTML = weatherDemoResult(key);
-  if (ui.sampleJourney) demo.querySelector("[data-journey-back]").href = sampleJourneyHref("transit");
-  demo.querySelector("[data-weather-demo-status]").textContent =
-    t("추천 경로", "Recommended route") + " · " + pair(weatherDemoPlan(key).label);
-});
-
-document.addEventListener("click", (event) => {
-  if (ui.page !== "weather" || ui.travelSample) return;
+  if (ui.page !== "weather") return;
   if (event.target.closest("[data-weather-place-apply]")) {
     chooseWeatherPlace(document.getElementById("weather-place-choice")?.value);
     return;
@@ -560,8 +604,6 @@ function weatherWarningsLink() {
 }
 
 function weatherPage() {
-  if (ui.sampleJourney?.finalRoute) return sampleJourneySummary();
-  if (ui.travelSample) return weatherDemo();
   if (!ui.routeWeather) {
     return panel(t("서울 날씨", "Live weather"),
       weatherLocationControls(chatWeatherTarget().label) + weatherUnitControl() + defaultForecastBody() + defaultWeatherNotice() + `<div class="actions ma-travel-links">
@@ -569,8 +611,7 @@ function weatherPage() {
       ${linkPage("rescue", "chip")}
       <a class="chip" href="#weather?journeyWeather=1">${esc(t("이동 중 날씨", "Weather for the trip"))}</a>
       ${weatherWarningsLink()}
-      </div>` + external("provider", "https://open-meteo.com/en/docs", t("날씨 출처", "Weather source"))) +
-      weatherSampleEntry();
+      </div>` + external("provider", "https://open-meteo.com/en/docs", t("날씨 출처", "Weather source")));
   }
   const target = weatherTarget();
   const pending = weatherRequests.has(weatherKey(target));
@@ -593,17 +634,9 @@ function weatherPage() {
       ${!target ? button("travel-transit", t("교통 경로 조회", "Find a route"), "primary", "route") : ""}
       <a class="chip" href="#weather">${esc(t("서울 날씨", "Seoul weather"))}</a>
       ${weatherWarningsLink()}
-    </div>`) + weatherSampleEntry();
+    </div>`);
 }
 
 function weatherLocationNote() {
   return `<small>${esc(t("내 주변 날씨에는 약 1km 단위로 줄인 좌표를 사용해요.", "Weather near you uses your location rounded to about 1 km."))}</small>`;
-}
-
-function weatherSampleEntry() {
-  return travelSampleEntry("#weather?sample=1", "cloud",
-    t("비가 오면 어느 경로가 나을까요?", "Which route works better in the rain?"),
-    t("도착할 때 비가 내리는 예시로 실외 도보 시간과 이동 시간을 비교해 보세요.",
-      "Try an example with rain at arrival and compare outdoor walking and travel time."),
-    t("날씨 예시 열기", "Open weather example"));
 }

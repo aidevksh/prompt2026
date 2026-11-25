@@ -438,7 +438,7 @@ function featureNavigation() {
     ["transit", "travel-transit", t("이동 · 교통과 날씨", "Getting around · Transit and weather"), "route"],
   ] : [
     ["transit", "travel-transit", t("교통", "Transit"), "train"],
-    ["weather", ui.travelSample || ui.transitCompare || ui.routeWeather ? "travel-weather" : "go/weather", t("날씨", "Weather"), "cloud"],
+    ["weather", ui.transitCompare || ui.routeWeather ? "travel-weather" : "go/weather", t("날씨", "Weather"), "cloud"],
   ];
   return `<nav class="ma-feature-nav ma-feature-pair" aria-label="${esc(home ? t("여행 도구 바로가기", "Travel feature shortcuts") : t("이동 도구", "Getting-around tools"))}">
     ${entries.map(([id, action, label, glyph]) =>
@@ -451,8 +451,7 @@ function drawWorkspace(focus, activeCommand) {
   const chat = ui.page === "home",
     hasThread = chat && turns().length;
   const tripPage = ui.page === "mytrip";
-  const sampleMode = ui.sampleJourney || ui.imageSample || ui.page === "demo";
-  const showInspector = studio.inspector && !tripPage && !sampleMode;
+  const showInspector = studio.inspector && !tripPage;
   const label = t("대화", "Conversation"),
     myTrip = pair(pages.mytrip);
   const receiptReview = ui.page === "expense" && !ui.edit && !!ui.receipt?.receipt;
@@ -480,9 +479,7 @@ function drawWorkspace(focus, activeCommand) {
     wordmark +
     "</button>";
   document.title = title + " · 마중 Majung";
-  const content = sampleMode
-    ? '<div class="task-body ma-journey-demo-body">' + (ui.sampleJourney ? sampleJourneyHeader() : sampleDemoHeader(title)) + screens[ui.page]() + '</div>'
-    : chat
+  const content = chat
     ? featureNavigation() + screens.home()
     : '<div class="task-body' +
       (tripPage ? " ma-trip-page" : "") +
@@ -509,7 +506,6 @@ function drawWorkspace(focus, activeCommand) {
   shell.innerHTML =
     '<div class="ma-window' +
     (showInspector ? "" : " hide-inspector") +
-    (sampleMode ? " ma-guided-journey" : "") +
     '"><div class="ma-rail"><div class="ma-rail-brand">' +
     brand +
     "</div>" +
@@ -597,7 +593,7 @@ function drawWorkspace(focus, activeCommand) {
           topSpace -
           12
         : scroll.scrollHeight;
-  } else scroll.scrollTop = focus && sampleMode ? 0 : studio.scrollPositions.get(routeKey) ?? 0;
+  } else scroll.scrollTop = studio.scrollPositions.get(routeKey) ?? 0;
   const inspector = shell.querySelector(".ma-inspector");
   if (inspector) inspector.scrollTop = sideY;
   const toggle = shell.querySelector(".ma-trip-toggle");
@@ -606,7 +602,7 @@ function drawWorkspace(focus, activeCommand) {
     if (inspector) toggle.setAttribute("aria-controls", inspector.id);
   }
   studio.follow = false;
-  if (focus) (document.getElementById("sample-journey-title") || document.querySelector("#content"))?.focus({ preventScroll: true });
+  if (focus) document.querySelector("#content")?.focus({ preventScroll: true });
   else if (inputFocus && input) {
     input.focus({ preventScroll: true });
     input.setSelectionRange(caret, caret);

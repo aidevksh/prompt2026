@@ -47,11 +47,8 @@ const ui = {
   query: "",
   age: "",
   country: "",
-  travelSample: false,
   transitCompare: false,
   routeWeather: false,
-  imageSample: false,
-  sampleJourney: null,
   receipt: null,
   phrase: 0,
   customPhrase: "",
@@ -121,19 +118,15 @@ function readRoute() {
   closeDialog(false);
   if (pendingTravelPosition?.hash !== location.hash) pendingTravelPosition = null;
   if (travelPositionFeedback?.hash !== location.hash) travelPositionFeedback = null;
-  const wasImageSample = ui.imageSample;
   const [raw, query] = location.hash.slice(1).split("?"),
     params = new URLSearchParams(query);
   ui.page = Object.hasOwn(pages, raw) ? raw : "home";
   if (ui.page === "planner") enterPlanner(params);
   else leavePlanner();
-  ui.imageSample = ui.page === "images" && (params.get("sample") === "1" || params.get("journey") === "1");
-  ui.sampleJourney = readSampleJourney(ui.page, params);
-  ui.travelSample = ["transit", "weather"].includes(ui.page) && (ui.sampleJourney !== null || params.get("sample") === "1");
-  if (ui.page !== "weather" || ui.travelSample) currentWeatherLocation = null;
-  ui.transitCompare = ui.page === "transit" && !ui.travelSample &&
+  if (ui.page !== "weather") currentWeatherLocation = null;
+  ui.transitCompare = ui.page === "transit" &&
     (params.get("compare") === "1" || params.get("manual") === "1" || !!params.get("stop"));
-  ui.routeWeather = ui.page === "weather" && !ui.travelSample &&
+  ui.routeWeather = ui.page === "weather" &&
     (params.get("journeyWeather") === "1" || !!params.get("stop") || Object.hasOwn(weatherPeriods, params.get("period")));
   if (!ui.routeWeather) tripWeatherOrigin = null;
   ui.travelStopId = "";
@@ -145,7 +138,6 @@ function readRoute() {
   ui.weatherPeriod = Object.hasOwn(weatherPeriods, params.get("period"))
     ? params.get("period") : ui.travelStopId ? "arrival" : "now";
   if (!ui.transitCompare || transitLookup.stop !== ui.travelStopId) cancelTransitLookup();
-  if (wasImageSample !== ui.imageSample) resetImageDemo();
   ui.menuOrder = ui.page === "showcard" && params.get("from") === "menu" && params.get("order") === "1";
   ui.menuTranslationLang = "";
   ui.edit = params.get("id") || "";
@@ -186,7 +178,7 @@ function readRoute() {
     shell.querySelector('form[data-form="trip"] [name="hotel"]')?.focus();
   if (ui.page === "community" && location.protocol !== "file:")
     refreshReviews();
-  if (ui.page === "weather" && !ui.travelSample) {
+  if (ui.page === "weather") {
     if (ui.routeWeather) refreshWeather(weatherTarget());
     else if (shouldRefreshDefaultWeather()) refreshDefaultWeather();
   }
@@ -254,10 +246,6 @@ function success(key, msg) {
 }
 function dispatch(id, onComplete) {
   const [action, key, sub] = id.split("/");
-  if (action === "samplejourney-restart") {
-    route("transit", { journey: 1 });
-    return;
-  }
   if (["menu-cancel", "receipt-cancel", "docent-cancel"].includes(action)) {
     cancelPhotoAnalysis(action.split("-")[0]);
     return;
@@ -317,23 +305,11 @@ function dispatch(id, onComplete) {
     return;
   }
   if (action === "docent-listen") {
-    playDocentAudio();
+    playDocentAudio(key);
     return;
   }
   if (action === "hotel") {
     route("trip", { focus: "hotel" });
-    return;
-  }
-  if (action === "samplemenu") {
-    ui.menuText = "비빔밥";
-    ui.menuTranslation = t("비빔밥", "Mixed rice bowl");
-    ui.menuPrice = "";
-    render();
-    const original = shell.querySelector('form[data-form="menu"] [name="original"]');
-    if (original) {
-      original.closest("details").open = true;
-      original.focus();
-    }
     return;
   }
   if (action === "go") {
@@ -473,14 +449,14 @@ function dispatch(id, onComplete) {
   }
   if (action === "refreshweather") {
     if (ui.routeWeather) refreshWeather(weatherTarget(), true);
-    else if (!ui.travelSample) refreshDefaultWeather();
+    else refreshDefaultWeather();
     return;
   }
+  if (action === "weather-later") return lookUpLaterWeatherRoute();
+  if (action === "weather-move") return confirmWeatherMove(key);
   if (action === "weatherperiod" && Object.hasOwn(weatherPeriods, key)) {
-    if (!ui.travelSample) {
-      const place = weatherPlace();
-      route("weather", { journeyWeather: 1, ...travelRouteParams(), ...(place ? { weatherPlace: place.id } : {}), period: key });
-    }
+    const place = weatherPlace();
+    route("weather", { journeyWeather: 1, ...travelRouteParams(), ...(place ? { weatherPlace: place.id } : {}), period: key });
     return;
   }
   if (action === "journeystop") {
@@ -490,17 +466,6 @@ function dispatch(id, onComplete) {
   if (["travel-weather", "travel-access", "travel-transit"].includes(action)) {
     const stop = key || ui.travelStopId;
     const page = action.slice("travel-".length);
-    if (ui.sampleJourney && !key && page !== "access") {
-      if (ui.page !== page) location.hash = sampleJourneyHref(page, { finalRoute: null });
-      return;
-    }
-    if (ui.travelSample && !key && page !== "access") {
-      if (ui.page !== page) {
-        const previousRoute = new URLSearchParams(location.hash.split("?")[1]).get("route");
-        route(page, { sample: 1, ...(previousRoute ? { route: previousRoute } : {}) });
-      }
-      return;
-    }
     const params = travelRouteParams(stop);
     if (page === "weather") {
       if (ui.page === "transit" && ui.transitCompare && stop === ui.travelStopId) captureTripWeatherOrigin();
@@ -530,8 +495,8 @@ function dispatch(id, onComplete) {
     document.querySelector('form[data-form="transit"] button[type="submit"]')?.focus();
     return;
   }
-  if (action === "transit-option" && transitLookup.result?.routes?.[Number(key)]) {
-    transitLookup.selected = Number(key);
+  if (action === "transit-follow") return changeTransitFollow(key);
+  if (action === "transit-option" && chooseTransitAlternative(Number(key))) {
     render();
     return;
   }
@@ -646,12 +611,7 @@ function dispatch(id, onComplete) {
       route("expense", { source: "receipt" });
       return;
     }
-    if (key === "resume") return;
-    startReceiptReview(key === "sample" ? {
-      merchant: t("예시 식당", "Sample restaurant"),
-      items: [{ name: "국수", quantity: 2, unitPrice: 9000, amount: 18000 }],
-      total: 18000,
-    } : {});
+    if (key === "manual") startReceiptReview({});
     return;
   }
   if (action === "apply") {
