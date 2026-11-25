@@ -182,10 +182,15 @@ def google_route():
                 {"travelMode": "WALK", "staticDuration": "420s"},
                 {"travelMode": "TRANSIT", "staticDuration": "1740s", "transitDetails": {
                     "transitLine": {"nameShort": "Line 4", "vehicle": {"type": "SUBWAY"}},
-                    "headsign": "Oido",
+                    "headsign": "Oido", "stopCount": 4,
                     "stopDetails": {
                         "departureTime": "2026-12-11T05:00:00Z", "arrivalTime": "2026-12-11T05:29:00Z",
-                        "departureStop": {"name": "Seoul Station"}, "arrivalStop": {"name": "Ichon"},
+                        "departureStop": {"name": "Seoul Station", "location": {
+                            "latLng": {"latitude": 37.553, "longitude": 126.972},
+                        }},
+                        "arrivalStop": {"name": "Ichon", "location": {
+                            "latLng": {"latitude": 37.523, "longitude": 126.974},
+                        }},
                     },
                 }},
                 {"travelMode": "WALK", "staticDuration": "360s"},
@@ -242,6 +247,18 @@ class WeatherTests(unittest.TestCase):
             result = travel.weather_for(*SEOUL, far, NOW)
         request.assert_not_called()
         self.assertEqual(result["status"], "outside_window")
+
+    def test_following_weather_hours_keep_provider_conditions_across_midnight(self):
+        now = NOW.replace(hour=23)
+        samples = {"2026-12-10T23:00": SAMPLE, "2026-12-11T00:00": {**SAMPLE, "rainChance": 70},
+                   "2026-12-11T02:00": {**SAMPLE, "temperature": 4}, "2026-12-11T03:00": SAMPLE}
+        with patch.dict("os.environ", {"MAJUNG_KMA_SERVICE_KEY": ""}), \
+             patch.object(travel, "ecmwf_forecast", return_value=(samples, None)):
+            result = travel.weather_for(*SEOUL, None, now)
+        self.assertEqual(result["hours"], [
+            {"at": "2026-12-11T00:00", **SAMPLE, "rainChance": 70},
+            {"at": "2026-12-11T02:00", **SAMPLE, "temperature": 4},
+        ])
 
     def test_missing_weather_fields_stay_missing(self):
         data = {"hourly": {"time": ["2026-12-10T09:00", "2026-12-10T10:00"],
@@ -322,6 +339,45 @@ class TransitTests(unittest.TestCase):
         self.assertEqual(result["walkMinutes"], 13)
         self.assertEqual(result["transfers"], 0)
         self.assertEqual(result["fareKrw"], 1550)
+        self.assertEqual(result["steps"], [{"mode": "walk", "minutes": 7}, {"mode": "ride", "rideIndex": 0},
+                                           {"mode": "walk", "minutes": 6}])
+        self.assertEqual(result["rides"][0], {
+            "line": "Line 4", "vehicle": "SUBWAY", "headsign": "Oido",
+            "from": "Seoul Station", "to": "Ichon", "stopCount": 4,
+            "fromLocation": [37.553, 126.972], "toLocation": [37.523, 126.974],
+            "boardAt": "2026-12-11T14:00+09:00", "alightAt": "2026-12-11T14:29+09:00",
+        })
+
+    def test_walking_steps_appear_in_order_and_only_use_provider_instructions(self):
+        walks = [{"travelMode": "WALK", "staticDuration": "35s", "navigationInstruction": {"instructions": "Turn right"}},
+                 {"travelMode": "WALK", "staticDuration": "32s"}]
+        steps = [*walks, {"travelMode": "TRANSIT"},
+                 {"travelMode": "WALK", "staticDuration": "60s", "navigationInstruction": {"instructions": "Walk to Exit 2"}},
+                 {"travelMode": "TRANSIT"}, {"travelMode": "WALK", "navigationInstruction": "invalid"}]
+        self.assertEqual(travel.traveler_steps(steps, 2), [
+            {"mode": "walk", "minutes": 2}, {"mode": "ride", "rideIndex": 0},
+            {"mode": "walk", "minutes": 1, "instruction": "Walk to Exit 2"},
+            {"mode": "ride", "rideIndex": 1}, {"mode": "walk", "minutes": None},
+        ])
+
+    def test_unavailable_stop_metadata_does_not_hide_the_ride(self):
+        for count in (None, True, 0, -1, "4", 1.5):
+            with self.subTest(count=count):
+                source = google_route()
+                details = source["legs"][0]["steps"][1]["transitDetails"]
+                if count is None:
+                    details.pop("stopCount")
+                else:
+                    details["stopCount"] = count
+                stops = details["stopDetails"]
+                stops["departureStop"]["location"] = {"latLng": None}
+                stops["arrivalStop"].pop("location")
+                stops["departureTime"] = "invalid"
+                stops.pop("arrivalTime")
+                ride = travel.normalize_route(source, None)["rides"][0]
+                self.assertEqual((ride["from"], ride["to"]), ("Seoul Station", "Ichon"))
+                for field in ("stopCount", "fromLocation", "toLocation", "boardAt", "alightAt"):
+                    self.assertIsNone(ride[field])
 
     def test_transit_applies_buffer_and_removes_duplicate_routes(self):
         with patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": "demo"}), \
@@ -333,6 +389,33 @@ class TransitTests(unittest.TestCase):
         self.assertEqual(payload["arrivalTime"], "2026-12-11T05:45:00Z")
         self.assertTrue(payload["computeAlternativeRoutes"])
         self.assertNotIn("transitPreferences", payload)
+        self.assertIn("routes.legs.steps.transitDetails.stopCount",
+                      request.call_args.kwargs["headers"]["X-Goog-FieldMask"].split(","))
+
+    def test_transit_response_enriches_each_ride_from_the_official_sequences(self):
+        source = google_route()
+        subway = source["legs"][0]["steps"][1]["transitDetails"]
+        subway["stopDetails"]["departureStop"]["name"] = "서울역"
+        subway["stopDetails"]["arrivalStop"]["name"] = "이촌역"
+        bus = {
+            "transitLine": {"nameShort": "100", "vehicle": {"type": "BUS"}}, "stopCount": 3,
+            "stopDetails": {
+                "departureStop": {"name": "서울역버스환승센터", "location": {
+                    "latLng": {"latitude": 37.555403, "longitude": 126.972592},
+                }},
+                "arrivalStop": {"name": "삼각지역.전쟁기념관", "location": {
+                    "latLng": {"latitude": 37.535985, "longitude": 126.974161},
+                }},
+            },
+        }
+        alternate = google_route()
+        alternate["legs"][0]["steps"][1]["transitDetails"] = bus
+        with patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": "demo"}), \
+             patch.object(travel, "request_json", return_value={"routes": [source, alternate]}):
+            result = travel.transit_for(self.query, "ko", NOW)
+        rides = {row["rides"][0]["stopSource"]: row["rides"][0] for row in result["routes"]}
+        self.assertEqual([stop["name"] for stop in rides["seoul_subway"]["intermediateStops"]], ["숙대입구", "삼각지", "신용산"])
+        self.assertEqual([stop["name"] for stop in rides["seoul_bus"]["intermediateStops"]], ["갈월동", "숙대입구.서울시교육청역"])
 
     def test_gps_origin_requests_departure_now_and_keeps_transit_attribution(self):
         source = google_route()

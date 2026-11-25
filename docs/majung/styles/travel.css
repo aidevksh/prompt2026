@@ -46,6 +46,19 @@
 .ma-travel-periods button { justify-items: center; text-align: center; }
 .ma-transit-stop { display: block; margin-block-end: .75rem; }
 .ma-transit-stop select { display: block; max-inline-size: 100%; margin-block-start: .35rem; }
+.ma-transit-query .fields { grid-template-columns: minmax(0, 1fr); }
+.ma-transit-places { display: grid; gap: .55rem; min-inline-size: 0; }
+.ma-transit-places .ma-transit-gps, .ma-transit-places .ma-travel-position-status { margin: 0; }
+.ma-transit-gps:empty, .ma-transit-places .ma-travel-position-status:empty, .ma-transit-error:empty { display: none; }
+.ma-transit-gps #travel-position-trigger { background: var(--wash); color: var(--teal); font-weight: 750; }
+.ma-transit-place-picker { border: 1px solid var(--line); border-radius: .65rem; }
+.ma-transit-place-picker summary { min-block-size: 44px; align-content: center; padding-inline: .65rem; cursor: pointer; }
+.ma-transit-place-picker div { display: grid; gap: .65rem; padding: 0 .65rem .65rem; }
+.ma-transit-schedule { min-inline-size: 0; margin: 0; padding: .6rem; border: 1px solid var(--line); border-radius: .65rem; }
+.ma-transit-schedule:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: .55rem; }
+.ma-transit-error { margin: 0; border-inline-start: 3px solid var(--teal); padding-inline-start: .55rem; }
+.ma-transit-options .ma-transit-route-tags { color: var(--teal); font-weight: 750; }
+.ma-transit-route-tags:empty { display: none; }
 @media (max-width: 540px) {
   .ma-transit-options { grid-template-columns: minmax(0, 1fr); }
 }
@@ -64,8 +77,36 @@
   margin-block: .85rem;
   overflow-wrap: anywhere;
 }
-.ma-travel-rides li > * { display: block; }
-.ma-travel-rides li { padding-inline-start: .15rem; }
+.ma-travel-rides > li > * { display: block; }
+.ma-travel-rides > li { padding-inline-start: .15rem; }
+.ma-transit-stops {
+  margin-block-start: .35rem;
+  padding-inline-start: .7rem;
+  border-inline-start: 2px solid var(--line);
+}
+.ma-transit-stop-row, .ma-transit-stop-row > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .2rem .55rem;
+}
+.ma-transit-stop-row { align-items: center; justify-content: space-between; }
+.ma-transit-stop-row .chip {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+}
+.ma-transit-stop-row :is(small, time), .ma-transit-stop-count { color: var(--muted); font-size: .9em; }
+.ma-transit-stop-count { margin-block: .25rem; }
+.ma-transit-stop-list {
+  margin-block: .25rem;
+  padding-inline-start: 1.5rem;
+}
+.ma-transit-stop-list > li { padding-block: .2rem; }
+.ma-transit-stop-list > li::marker, .ma-transit-stop-list small { color: var(--muted); }
+.ma-transit-stop-list small { display: block; font-size: .875em; }
+.ma-transit-stop-credit { display: inline-flex; align-items: center; min-block-size: 44px; font-size: .875em; }
 .ma-access-stages li > .line { display: flex; flex-wrap: wrap; gap: .35rem .65rem; }
 .ma-travel-source { color: var(--muted); font-size: .85em; }
 .ma-google-attribution { font: 400 .875rem Roboto, sans-serif; white-space: nowrap; }

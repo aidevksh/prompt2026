@@ -6,6 +6,10 @@ let defaultWeatherError = false;
 let currentWeatherLocation = null;
 let currentWeatherPosition = 0;
 let tripWeatherOrigin = null;
+let weatherTemperatureUnit = "celsius";
+try {
+  if (localStorage.getItem("majung-weather-unit") === "fahrenheit") weatherTemperatureUnit = "fahrenheit";
+} catch { /* A temperature preference is optional. */ }
 
 const weatherSamples = new Map();
 const weatherRequests = new Map();
@@ -19,47 +23,114 @@ const weatherConditions = {
   fog: ["안개", "Fog"], rain: ["비", "Rain"], sleet: ["비 또는 눈", "Rain or snow"],
   snow: ["눈", "Snow"], storm: ["뇌우", "Thunderstorms"],
 };
+const weatherHourlyFields = "temperature_2m,precipitation,precipitation_probability,weather_code";
+const koreaWeatherTime = () => t("한국 시간 (UTC+9)", "Korea time (UTC+9)");
 
 function currentHour() {
   const clock = koreaClock();
   return clock.date + "T" + clock.time.slice(0, 2) + ":00";
 }
 
+function weatherTemperature(celsius) {
+  const value = weatherTemperatureUnit === "fahrenheit" ? celsius * 1.8 + 32 : celsius;
+  return new Intl.NumberFormat(state.lang, {
+    style: "unit", unit: weatherTemperatureUnit, maximumFractionDigits: 1,
+  }).format(value);
+}
+
+function weatherUnitControl() {
+  return `<div class="ma-weather-units" role="group" aria-label="${esc(t("기온 단위", "Temperature unit"))}">
+    ${[["celsius", "°C"], ["fahrenheit", "°F"]].map(([unit, label]) =>
+      `<button type="button" class="chip" data-weather-unit="${unit}" aria-pressed="${unit === weatherTemperatureUnit}">${label}</button>`).join("")}
+  </div>`;
+}
+
+function hourlyForecastBody(hours) {
+  const samples = Array.isArray(hours) ? hours.filter((item) => Number.isFinite(item?.temperature) &&
+    typeof item.at === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(item.at) &&
+    Number.isFinite(Date.parse(item.at + ":00+09:00"))).slice(0, 3) : [];
+  if (!samples.length) return "";
+  const clock = new Intl.DateTimeFormat(state.lang, { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit" });
+  return `<div class="ma-weather-next">
+    <h3>${esc(t("다음 3시간", "Next 3 hours"))}</h3>
+    <ul>${samples.map((sample) => `<li><time datetime="${esc(sample.at)}:00+09:00">${esc(clock.format(new Date(sample.at + ":00+09:00")))}</time>
+      <strong>${esc(weatherTemperature(sample.temperature))}</strong>
+      <span>${esc(weatherSummary({ ...sample, temperature: null }))}</span></li>`).join("")}</ul>
+  </div>`;
+}
+
 function defaultForecastBody(forecast = defaultForecast) {
   if (!forecast) return "";
-  const checked = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).format(new Date(forecast.checked));
+  const checked = travelTimeLabel(forecast.issuedAt || forecast.checked);
+  const at = forecast.hour + ":00+09:00";
   const rows = forecast.rows.map(([model, temperature, precipitation]) => `<div>
-    <b>${esc(model)}</b><span>${Number.isFinite(temperature) ? esc(temperature) + " °C" : "—"}</span>
+    <b>${esc(model)}</b><span>${Number.isFinite(temperature) ? esc(weatherTemperature(temperature)) : "—"}</span>
     <span>${Number.isFinite(precipitation) ? esc(precipitation) + " mm" : "—"}</span></div>`).join("");
-  return `<div class="forecast-main"><strong>${esc(forecast.temp)}°</strong>
-    <div><b>${esc(t("서울", "Seoul"))}</b><small>${esc(t("업데이트", "Updated"))} ${esc(checked)} KST</small></div></div>
-    <div class="forecast-rows">${rows}</div>
-    <small>${esc(t("강수량 · 시간대별 모델 예보", "Precipitation"))} · ${esc(forecast.hour)} KST</small>
-    ${forecast.rows.some(([model, temperature]) => model === "KMA" && !Number.isFinite(temperature))
-    ? note(t("이 시간의 기상청 예보를 가져올 수 없어요.", "KMA data is unavailable for this hour.")) : ""}`;
+  return `<div class="forecast-main"><strong>${esc(weatherTemperature(forecast.temp))}</strong>
+    <div><b>${esc(t("서울", "Seoul"))}</b><small>${esc(t("예보 기준 시각", "Forecast hour"))} <time datetime="${esc(at)}">${esc(travelTimeLabel(at))}</time> · ${esc(koreaWeatherTime())}</small></div></div>
+    <p>${esc(weatherSummary(forecast))}</p>
+    ${hourlyForecastBody(forecast.hours)}
+    <p class="ma-travel-source">${esc(t("마지막 갱신", "Last updated"))} ${esc(checked)} · ${esc(koreaWeatherTime())}</p>
+    <details class="ma-weather-models"><summary>${esc(t("기상 모델", "Weather models"))}</summary>
+      <div class="forecast-rows">${rows}</div>
+      <small>${esc(t("강수량 · 시간대별 모델 예보", "Precipitation"))}</small>
+      ${forecast.rows.some(([model, temperature]) => model === "KMA" && !Number.isFinite(temperature))
+      ? note(t("이 시간의 기상청 예보를 가져올 수 없어요.", "KMA data is unavailable for this hour.")) : ""}
+    </details>`;
 }
 
 function defaultWeatherNotice() {
   if (defaultWeatherPending) {
-    return `<p class="note" role="status">${esc(t("날씨를 불러오고 있어요", "Update weather"))}</p>`;
+    return `<p class="note" role="status">${esc(t("예보를 불러오고 있어요.", "Loading the forecast…"))}</p>`;
   }
-  return defaultWeatherError ? note(t("네트워크 연결을 확인하세요", "Network unavailable")) : "";
+  if (!defaultWeatherError && !defaultForecast?.stale) return "";
+  return note(defaultForecast
+    ? t("마지막으로 받은 예보를 표시하고 있어요.", "Showing the last available forecast.")
+    : t("예보를 가져오지 못했어요. 잠시 뒤 다시 확인하세요.", "Could not load the forecast. Try again shortly."));
+}
+
+async function weatherJson(endpoint, options) {
+  const response = await fetch(endpoint, options);
+  if (!response.ok) throw new Error("weather unavailable");
+  return response.json();
+}
+
+function openMeteoInBrowser(params) {
+  return weatherJson("https://api.open-meteo.com/v1/forecast?" + new URLSearchParams(params), {
+    signal: AbortSignal.timeout(12000), credentials: "omit", referrerPolicy: "no-referrer",
+  });
+}
+
+function weatherCode(code) {
+  if (code === 0 || code === 1) return "clear";
+  if (code === 2) return "cloudy";
+  if (code === 3) return "overcast";
+  if (code === 45 || code === 48) return "fog";
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return "snow";
+  if ([95, 96, 99].includes(code)) return "storm";
+  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return "rain";
+  return null;
+}
+
+function browserWeatherSlot(hourly, index, model = "") {
+  const suffix = model ? "_" + model : "";
+  const condition = hourly["condition" + suffix]?.[index];
+  return { at: hourly.time[index], temperature: hourly["temperature_2m" + suffix]?.[index],
+    rainMm: hourly["precipitation" + suffix]?.[index], rainChance: hourly["precipitation_probability" + suffix]?.[index],
+    condition: Object.hasOwn(weatherConditions, condition) ? condition : weatherCode(hourly["weather_code" + suffix]?.[index]) };
+}
+
+function browserWeatherHours(hourly, index, model = "") {
+  return hourly.time.slice(index + 1, index + 4).map((_, offset) => browserWeatherSlot(hourly, index + offset + 1, model));
 }
 
 async function requestDefaultForecast() {
-  let endpoint = "/api/weather";
-  if (location.protocol === "file:") {
-    const params = new URLSearchParams({
-      latitude: "37.57", longitude: "126.98", timezone: "Asia/Seoul",
-      hourly: "temperature_2m,precipitation", models: "ecmwf_ifs025,best_match", forecast_days: "2",
-    });
-    endpoint = "https://api.open-meteo.com/v1/forecast?" + params;
-  }
-  const response = await fetch(endpoint, { signal: AbortSignal.timeout(14000) });
-  if (!response.ok) throw new Error("weather unavailable");
-  const { hourly } = await response.json();
+  const forecast = location.protocol === "file:" ? null
+    : await weatherJson("/api/weather", { signal: AbortSignal.timeout(14000) }).catch(() => null);
+  const { hourly } = forecast || await openMeteoInBrowser({
+    latitude: "37.57", longitude: "126.98", timezone: "Asia/Seoul",
+    hourly: weatherHourlyFields, models: "ecmwf_ifs025,best_match", forecast_days: "2",
+  });
   const index = hourly?.time?.indexOf(currentHour()) ?? -1;
   if (index < 0) throw new Error("current hour unavailable");
   const rows = [
@@ -69,9 +140,18 @@ async function requestDefaultForecast() {
     hourly["temperature_2m_" + model]?.[index],
     hourly["precipitation_" + model]?.[index],
   ]);
-  const available = rows.filter(([, value]) => Number.isFinite(value));
-  if (!available.length) throw new Error("temperature unavailable");
-  return { temp: available[available.length - 1][1], rows, hour: hourly.time[index], checked: Date.now() };
+  const model = ["best_match", "ecmwf_ifs025", "kma_seamless"].find((candidate) =>
+    Number.isFinite(hourly["temperature_2m_" + candidate]?.[index]));
+  if (!model) throw new Error("temperature unavailable");
+  const current = browserWeatherSlot(hourly, index, model);
+  return { ...current, temperature: null, temp: current.temperature, rows, hour: current.at, checked: Date.now(),
+    hours: browserWeatherHours(hourly, index, model),
+    ...(model === "kma_seamless" && forecast?.kma ? { issuedAt: forecast.kma.issuedAt, stale: forecast.kma.stale } : {}) };
+}
+
+function shouldRefreshDefaultWeather() {
+  return !defaultWeatherPending && (!defaultForecast || defaultForecast.hour !== currentHour() ||
+    Date.now() - defaultForecast.checked >= 300000);
 }
 
 function refreshDefaultWeather() {
@@ -118,7 +198,7 @@ function activeTripWeatherOrigin(query = currentTransitQuery()) {
 
 function locateWeather() {
   if (ui.page !== "weather" || ui.travelSample) return;
-  requestTravelPosition(3000, t("서울 날씨나 일정의 날씨는 계속 볼 수 있어요.", "You can still view Seoul or trip weather."), (point) => {
+  requestTravelPosition(3000, t("장소를 직접 골라 예보를 볼 수 있어요.", "Choose a place to see its forecast."), (point) => {
     currentWeatherLocation = roundedWeatherLocation(point);
     route("weather", { journeyWeather: 1, ...travelRouteParams(), period: "now" });
   });
@@ -133,32 +213,96 @@ function clearWeatherLocation() {
   refreshWeather(weatherTarget());
 }
 
+function weatherPlaces() {
+  // Airport reference points from the Republic of Korea AIP, rounded for local forecasts.
+  const choices = [
+    { id: "seoul", label: t("서울 도심", "Central Seoul"), point: [37.57, 126.98] },
+    { id: "station", label: t("서울역", "Seoul Station"), point: [37.55, 126.97] },
+    { id: "incheon", label: t("인천국제공항", "Incheon International Airport"), point: [37.46, 126.44] },
+    { id: "gimpo", label: t("김포국제공항", "Gimpo International Airport"), point: [37.56, 126.80] },
+    ...Object.entries(places).filter(([, place]) => coordinatePair(place[4])).map(([id, place]) => ({
+      id: "place-" + id, label: pair(place[0]), point: coordinatePair(place[4]), names: place[0],
+    })),
+  ];
+  const hotel = state.trip.hotel?.trim();
+  const query = currentTransitQuery();
+  const sameHotel = hotel && !query.useCurrentLocation && query.from === hotel;
+  const hotelPoint = coordinatePair(hotel) || (sameHotel ? coordinatePair(activeTransitRoute()?.origin) : null) ||
+    choices.find((choice) => choice.names?.some((name) => name.toLowerCase() === hotel?.toLowerCase()))?.point;
+  if (hotelPoint) choices.push({ id: "hotel", label: t("내 숙소", "Your hotel"), point: hotelPoint });
+  return choices;
+}
+
+function weatherPlace() {
+  const id = new URLSearchParams(location.hash.split("?")[1]).get("weatherPlace");
+  return id ? weatherPlaces().find((place) => place.id === id) : null;
+}
+
+function weatherDestinationOption() {
+  const stop = travelStop() || upcomingTransitStops()[0];
+  const target = weatherTarget("arrival", stop);
+  return target ? { stop, target } : null;
+}
+
+function chooseWeatherPlace(id) {
+  const destination = id === "destination" ? weatherDestinationOption() : null;
+  if (!destination && !weatherPlaces().some((place) => place.id === id)) return;
+  currentWeatherLocation = null;
+  if (destination) route("weather", { journeyWeather: 1, ...travelRouteParams(destination.stop?.id), period: "arrival" });
+  else route("weather", { journeyWeather: 1, ...travelRouteParams(), period: "now", weatherPlace: id });
+}
+
+function weatherLocationControls(label) {
+  const destination = weatherDestinationOption();
+  const selected = weatherPlace()?.id ?? (destination && ui.weatherPeriod === "arrival" ? "destination" : "seoul");
+  return `<div class="ma-weather-location">
+    <p><span>${esc(t("예보 지역", "Forecast location"))}</span> <strong>${esc(label)}</strong></p>
+    <div class="actions ma-travel-links">${travelPositionButtons("weather-location", t("내 주변 날씨", "Weather near me"))}
+      ${currentWeatherLocation || activeTripWeatherOrigin() ? button("weather-location-clear", t("위치 사용 취소", "Stop using my location"), "chip") : ""}
+    </div>
+    ${travelPositionStatus()}
+    <div class="ma-weather-location-picker">
+      <label for="weather-place-choice">${esc(t("장소 선택", "Choose a place"))}</label>
+      <select id="weather-place-choice">${weatherPlaces().map(({ id, label: name }) =>
+        `<option value="${esc(id)}"${id === selected ? " selected" : ""}>${esc(name)}</option>`).join("")}
+        ${destination ? `<option value="destination"${selected === "destination" ? " selected" : ""}>${esc(t("일정 목적지", "Trip destination"))} · ${esc(destination.target.label)}</option>` : ""}
+      </select>
+      <button type="button" class="chip" data-weather-place-apply>${esc(t("예보 보기", "View forecast"))}</button>
+    </div>
+    ${weatherLocationNote()}
+  </div>`;
+}
+
 function weatherTarget(period = ui.weatherPeriod || "now", stop = travelStop()) {
   const trip = activeTransitRoute(stop?.id || "");
   const query = currentTransitQuery(stop);
   const validQuery = (stop?.id || "") === query.stop;
+  const originLabel = validQuery && query.from && !coordinatePair(query.from) ? query.from : t("출발지", "Origin");
+  const destinationLabel = validQuery && query.to && !coordinatePair(query.to) ? query.to : t("목적지", "Destination");
   const handoff = activeTripWeatherOrigin(query);
   const origin = handoff ? { ...handoff, label: t("출발지 주변", "Near the starting point") } : null;
   if (period === "departure") {
     if (origin) return { ...origin, at: trip?.departure?.slice(0, 16) || currentHour() };
     if (query.useCurrentLocation) return null;
     const point = coordinatePair(trip?.origin) || (validQuery ? coordinatePair(query.from) : null);
-    return point && trip?.departure ? { point, label: t("출발지", "Origin"), at: trip.departure.slice(0, 16) } : null;
+    return point && trip?.departure ? { point, label: originLabel, at: trip.departure.slice(0, 16) } : null;
   }
   if (period === "arrival") {
     const fromRoute = coordinatePair(trip?.destination) || (validQuery ? coordinatePair(query.to) : null);
     const place = coordinatePair(places[stop?.place]?.[4]);
     const destinationEdited = stop && validQuery && query.to !== itineraryDestination(stop);
     const point = fromRoute || (!destinationEdited ? place : null);
-    const planned = validQuery && query.date && query.time ? query.date + "T" + query.time
+    const planned = validQuery && query.when !== "now" && query.date && query.time ? query.date + "T" + query.time
       : stop ? stop.date + "T" + stop.time : "";
     const at = trip?.arrival?.slice(0, 16) || planned;
-    return point && at ? { point, label: stop && !destinationEdited ? nameOf(stop) : t("목적지", "Destination"), at } : null;
+    return point && at ? { point, label: stop && !destinationEdited ? nameOf(stop) : destinationLabel, at } : null;
   }
   if (currentWeatherLocation) return { ...currentWeatherLocation, label: t("현재 위치 주변", "Near your location"), at: currentHour() };
+  const selected = weatherPlace();
+  if (selected) return { ...selected, at: currentHour() };
   if (origin) return { ...origin, at: currentHour() };
   const point = query.useCurrentLocation ? null : coordinatePair(trip?.origin);
-  return point ? { point, label: t("출발지", "Origin"), at: currentHour() } : chatWeatherTarget();
+  return point ? { point, label: originLabel, at: currentHour() } : chatWeatherTarget();
 }
 
 const weatherKey = (target) => target && (target.position ? "current/" + target.position :
@@ -180,7 +324,7 @@ function weatherSummary(sample) {
   const value = new Intl.NumberFormat(state.lang, { maximumFractionDigits: 1 });
   const condition = weatherConditions[sample.condition];
   return [
-    Number.isFinite(sample.temperature) ? value.format(sample.temperature) + "°C" : "",
+    Number.isFinite(sample.temperature) ? weatherTemperature(sample.temperature) : "",
     condition && pair(condition),
     Number.isFinite(sample.rainChance)
       ? t("강수확률", "Precipitation chance") + " " + new Intl.NumberFormat(state.lang, { style: "percent" }).format(sample.rainChance / 100)
@@ -201,34 +345,32 @@ function forecastBody(target = chatWeatherTarget(), saved = null) {
   const source = sample.source === "kma"
     ? [t("기상청 단기예보", "KMA short-range forecast"), "https://www.data.go.kr/data/15084084/openapi.do"]
     : ["ECMWF IFS · Open-Meteo", "https://open-meteo.com/en/docs/ecmwf-api"];
+  const at = sample.at + ":00+09:00";
+  const checked = travelTimeLabel(sample.checkedAt || sample.issuedAt);
   return `<section class="ma-travel-forecast" aria-live="polite">
     <div class="ma-travel-highlight"><div><small>${esc(target.label)}</small>
-      <strong class="ma-travel-clock">${esc(new Intl.NumberFormat(state.lang, { maximumFractionDigits: 1 }).format(sample.temperature))}°C</strong></div>
-      <span>${esc(travelTimeLabel(sample.at + ":00+09:00"))}</span></div>
+      <strong class="ma-travel-clock">${esc(weatherTemperature(sample.temperature))}</strong></div>
+      <span>${esc(t("예보 기준 시각", "Forecast hour"))} <time datetime="${esc(at)}">${esc(travelTimeLabel(at))}</time> · ${esc(koreaWeatherTime())}</span></div>
     <p>${esc(weatherSummary({ ...sample, temperature: null }))}</p>
+    ${hourlyForecastBody(sample.hours)}
     ${sample.stale ? note(t("마지막으로 받은 예보를 표시하고 있어요.", "Showing the last available forecast.")) : ""}
-    <p class="ma-travel-source">${external("provider", source[1], source[0])} ·
-      ${esc(sample.issuedAt ? t("발표", "Issued") : t("조회", "Checked"))}
-      ${esc(travelTimeLabel(sample.issuedAt || sample.checkedAt))}</p></section>`;
+    <p class="ma-travel-source">${external("provider", source[1], source[0])}
+      ${checked ? ` · ${esc(t("마지막 갱신", "Last updated"))} ${esc(checked)} · ${esc(koreaWeatherTime())}` : ""}</p></section>`;
 }
 
-async function weatherFromFile(target) {
-  const params = new URLSearchParams({
+async function weatherInBrowser(target) {
+  const { hourly } = await openMeteoInBrowser({
     latitude: target.point[0].toFixed(2), longitude: target.point[1].toFixed(2), timezone: "Asia/Seoul",
-    forecast_days: "5", hourly: "temperature_2m,precipitation", models: "ecmwf_ifs025",
+    forecast_days: "5", hourly: weatherHourlyFields, models: "ecmwf_ifs025",
   });
-  const response = await fetch("https://api.open-meteo.com/v1/forecast?" + params, { signal: AbortSignal.timeout(16000) });
-  if (!response.ok) throw new Error("weather unavailable");
-  const { hourly } = await response.json();
   const at = target.at.slice(0, 13) + ":00";
   const index = hourly.time.indexOf(at);
   if (index < 0 || !Number.isFinite(hourly.temperature_2m[index])) return { status: "outside_window" };
-  return { status: "ok", source: "ecmwf", at, checkedAt: new Date().toISOString(),
-    temperature: hourly.temperature_2m[index], rainMm: hourly.precipitation?.[index] };
+  return { status: "ok", source: "ecmwf", checkedAt: new Date().toISOString(),
+    ...browserWeatherSlot(hourly, index), hours: browserWeatherHours(hourly, index) };
 }
 
-async function requestForecast(target) {
-  if (location.protocol === "file:") return weatherFromFile(target);
+async function requestServerForecast(target) {
   const params = {
     lat: target.point[0].toFixed(2), lon: target.point[1].toFixed(2), at: target.at,
   };
@@ -244,6 +386,11 @@ async function requestForecast(target) {
     throw new Error("invalid forecast");
   }
   return data;
+}
+
+async function requestForecast(target) {
+  const forecast = location.protocol === "file:" ? null : await requestServerForecast(target).catch(() => null);
+  return forecast && forecast.status !== "unavailable" ? forecast : weatherInBrowser(target);
 }
 
 function refreshWeather(target = chatWeatherTarget(), force = false) {
@@ -266,6 +413,30 @@ function refreshWeather(target = chatWeatherTarget(), force = false) {
   weatherRequests.set(key, pending);
   if (ui.page === "weather" && ui.routeWeather) render();
   return pending;
+}
+
+function routeArrivalWeather(route) {
+  const point = coordinatePair(route?.destination);
+  const at = route?.arrival?.slice(0, 16);
+  return point && at ? cachedWeather({ point, at }) : null;
+}
+
+function routeRainLikely(sample) {
+  return sample?.status === "ok" && !sample.stale && sample.condition !== "snow" &&
+    (["rain", "storm", "sleet"].includes(sample.condition) || sample.rainChance >= 50 || sample.rainMm >= .1);
+}
+
+function arrivalRainAdvice(target) {
+  if (ui.weatherPeriod !== "arrival" || !activeTransitRoute() || !routeRainLikely(cachedWeather(target))) return "";
+  const routes = transitLookup.result?.routes || [];
+  return `<section class="ma-weather-arrival-advice">
+    <h3>${esc(t("도착할 때 비", "Rain at arrival"))}</h3>
+    <p>${esc(t("도착할 때 비가 올 수 있어요. 총 도보 시간과 환승 횟수를 비교해 보세요.", "Rain is possible around your arrival. Compare total walking and transfers."))}</p>
+    <ol>${routes.map((item, index) => `<li>${index === transitLookup.selected ? `<strong>${esc(t("선택한 경로", "Selected route"))}</strong> · ` : ""}${esc(t("이동", "Total travel"))} ${esc(travelMinutes(item.minutes))}
+      ${Number.isFinite(item.walkMinutes) ? ` · ${esc(t("도보", "Walk"))} ${esc(travelMinutes(item.walkMinutes))}` : ""}
+      ${Number.isFinite(item.transfers) ? ` · ${esc(t("환승", "Transfers"))} ${esc(new Intl.NumberFormat(state.lang).format(item.transfers))}` : ""}</li>`).join("")}</ol>
+    ${button("travel-transit", t("경로 비교", "Compare routes"), "chip", "route")}
+  </section>`;
 }
 
 const weatherDemoCases = {
@@ -369,40 +540,60 @@ document.addEventListener("click", (event) => {
     t("추천 경로", "Recommended route") + " · " + pair(weatherDemoPlan(key).label);
 });
 
+document.addEventListener("click", (event) => {
+  if (ui.page !== "weather" || ui.travelSample) return;
+  if (event.target.closest("[data-weather-place-apply]")) {
+    chooseWeatherPlace(document.getElementById("weather-place-choice")?.value);
+    return;
+  }
+  const unit = event.target.closest("[data-weather-unit]")?.dataset.weatherUnit;
+  if (!["celsius", "fahrenheit"].includes(unit) || unit === weatherTemperatureUnit) return;
+  weatherTemperatureUnit = unit;
+  try { localStorage.setItem("majung-weather-unit", unit); } catch { /* The current page still remembers the unit. */ }
+  render();
+  document.querySelector(`[data-weather-unit="${unit}"]`)?.focus({ preventScroll: true });
+});
+
+function weatherWarningsLink() {
+  return external("warnings", state.lang === "ko" ? "https://www.weather.go.kr/w/special-report/overall.do"
+    : "https://www.kma.go.kr/neng/forecast/warning.do", t("기상청 특보 확인", "Check KMA weather alerts"));
+}
+
 function weatherPage() {
   if (ui.sampleJourney?.finalRoute) return sampleJourneySummary();
   if (ui.travelSample) return weatherDemo();
   if (!ui.routeWeather) {
     return panel(t("서울 날씨", "Live weather"),
-      defaultForecastBody() + defaultWeatherNotice() + `<div class="actions ma-travel-links">
+      weatherLocationControls(chatWeatherTarget().label) + weatherUnitControl() + defaultForecastBody() + defaultWeatherNotice() + `<div class="actions ma-travel-links">
       ${button("refreshweather", t("현재 예보 조회", "Update weather"), "primary", "cloud")}
-      ${travelPositionButtons("weather-location", t("내 주변 날씨", "Weather near me"))}
       ${linkPage("rescue", "chip")}
       <a class="chip" href="#weather?journeyWeather=1">${esc(t("이동 중 날씨", "Weather for the trip"))}</a>
-      </div>${travelPositionStatus()}${weatherLocationNote()}` + external("provider", "https://open-meteo.com/en/docs", t("날씨 출처", "Weather source"))) +
+      ${weatherWarningsLink()}
+      </div>` + external("provider", "https://open-meteo.com/en/docs", t("날씨 출처", "Weather source"))) +
       weatherSampleEntry();
   }
-  const stop = travelStop();
   const target = weatherTarget();
   const pending = weatherRequests.has(weatherKey(target));
   const periods = Object.entries(weatherPeriods).map(([period, label]) => {
-    const option = weatherTarget(period, stop);
+    const option = weatherTarget(period);
     return `<button type="button" data-action="weatherperiod/${period}" aria-pressed="${period === (ui.weatherPeriod || "now")}">
       <strong>${esc(pair(label))}</strong><small>${esc(option ? option.at.slice(11, 16) : t("경로 필요", "Route needed"))}</small></button>`;
   }).join("");
-  return weatherSampleEntry() + panel(t("이동 중 날씨", "Weather for the trip"), `
-    ${stop ? `<p>${esc(nameOf(stop))} · ${esc(dateLabel(stop.date))} ${esc(stop.time)}</p>` : ""}
+  const targetTime = target && ui.weatherPeriod !== "now" ? travelTimeLabel(target.at + ":00+09:00") : "";
+  return panel(t("이동 중 날씨", "Weather for the trip"), `
+    ${weatherLocationControls(target?.label || t("목적지", "Destination"))}
     <div class="ma-travel-choices ma-travel-periods" role="group" aria-label="${esc(t("예보 시점", "Forecast time"))}">${periods}</div>
+    ${targetTime ? `<p class="ma-travel-source">${esc(pair(weatherPeriods[ui.weatherPeriod]))} · ${esc(targetTime)} · ${esc(koreaWeatherTime())}</p>` : ""}
+    ${weatherUnitControl()}
     ${forecastBody(target)}
+    ${arrivalRainAdvice(target)}
     ${pending && cachedWeather(target) ? `<p role="status">${esc(t("최신 예보를 확인하고 있어요.", "Checking for a newer forecast…"))}</p>` : ""}
     <div class="actions ma-travel-links">
       ${target && !pending ? button("refreshweather", t("예보 다시 조회", "Refresh forecast"), "chip", "cloud") : ""}
-      ${travelPositionButtons("weather-location", t("내 주변 날씨", "Weather near me"))}
-      ${currentWeatherLocation || activeTripWeatherOrigin() ? button("weather-location-clear", t("위치 사용 취소", "Stop using my location"), "chip") : ""}
       ${!target ? button("travel-transit", t("교통 경로 조회", "Find a route"), "primary", "route") : ""}
       <a class="chip" href="#weather">${esc(t("서울 날씨", "Seoul weather"))}</a>
-      ${external("warnings", "https://www.weather.go.kr/w/weather/warning/status.do", t("기상청 특보 확인", "Check KMA weather alerts"))}
-    </div>${travelPositionStatus()}${weatherLocationNote()}`);
+      ${weatherWarningsLink()}
+    </div>`) + weatherSampleEntry();
 }
 
 function weatherLocationNote() {

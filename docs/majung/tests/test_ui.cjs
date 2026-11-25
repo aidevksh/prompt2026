@@ -342,6 +342,98 @@ test("the default transit tab retains the six mode guides and Google Maps handof
   `);
 });
 
+test("transit details show boarding, intermediate stop counts, and exact map pins", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    const rides = [
+      { vehicle: "SUBWAY", line: "4호선", headsign: "오이도", from: "서울역", to: "이촌역", stopCount: 4,
+        fromLocation: [37.555, 126.9707], toLocation: [37.5223, 126.9735], boardAt: "2026-12-10T09:13:00+09:00" },
+      { vehicle: "BUS", line: "400", from: "이촌역", to: "박물관", stopCount: 1, fromLocation: [999, 126.97] },
+      { vehicle: "BUS", line: "502", from: "박물관", to: "용산역" },
+    ];
+    const details = transitRouteDetail({ rides, fareKrw: null });
+    assert.match(details, /승차[\s\S]*서울역[\s\S]*중간 정차 · 3곳[\s\S]*하차[\s\S]*이촌역/);
+    assert.match(details, /오이도 · 방면/);
+    assert.match(details, /datetime="2026-12-10T09:13:00\+09:00"/);
+    assert.match(details, /query=37\.555%2C126\.9707/);
+    assert.match(details, /query=37\.5223%2C126\.9735/);
+    assert.match(details, /aria-label="승차 · 서울역 · 지도에서 보기"/);
+    assert.match(details, /중간 정차 없음/);
+    assert.equal([...details.matchAll(/ma-transit-stop-count/g)].length, 2);
+    assert.equal([...details.matchAll(/maps\/search/g)].length, 2);
+  `);
+});
+
+test("transit details list verified intermediate stops in journey order for each ride", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    const subway = { vehicle: "SUBWAY", line: "4호선", from: "서울역", to: "이촌역", stopCount: 4,
+      stopSource: "seoul_subway", intermediateStops: [
+        { name: "숙대입구", englishName: "Sookmyung Women's University" }, { name: "삼각지" }, { name: "신용산" },
+      ] };
+    const bus = { vehicle: "BUS", line: "400", from: "이촌역", to: "국립중앙박물관", stopCount: 2,
+      stopSource: "seoul_bus", intermediateStops: [{ name: "용산가족공원" }] };
+    const details = transitRouteDetail({ rides: [subway, bus], fareKrw: null });
+    assert.match(details, /서울역[\s\S]*숙대입구[\s\S]*삼각지[\s\S]*신용산[\s\S]*이촌역[\s\S]*용산가족공원[\s\S]*국립중앙박물관/);
+    assert.match(details, /data\.go\.kr\/data\/15098251/);
+    assert.match(details, /data\.seoul\.go\.kr\/dataList\/OA-1095/);
+    assert.doesNotMatch(details, /Sookmyung/);
+
+    state.lang = "en";
+    assert.match(transitRideDetail(subway), /lang="en" dir="auto">Sookmyung Women&#39;s University/);
+    const countOnly = transitRideDetail({ ...bus, stopCount: 3 });
+    assert.match(countOnly, /Stops in between · 2/);
+    assert.doesNotMatch(countOnly, /용산가족공원|ma-transit-stop-credit/);
+  `);
+});
+
+test("the home mobility shortcut opens the route finder with a GPS origin control", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    location.hash = "#home";
+    readRoute();
+    dispatch("travel-transit");
+    readRoute();
+    assert.equal(location.hash, "#transit?compare=1");
+    assert.equal(ui.transitCompare, true);
+    assert.match(transportView(), /data-action="transit-location"/);
+  `);
+});
+
+test("first-time route search leads with destination and honors arrival mode when using GPS", async () => {
+  const { run } = loadApp();
+  await run(String.raw`
+    (async () => {
+      state.lang = "en";
+      route("transit", { manual: 1 });
+      readRoute();
+      const first = transportView();
+      assert.match(first, /Destination[\s\S]*Use my location as origin[\s\S]*Choose a station, airport or your hotel[\s\S]*Try a travel example/);
+      assert.match(first, /name="from" type="text" value=""/);
+      assert.match(first, /data-transit-schedule hidden disabled/);
+      const results = [{ minutes: 10, walkMinutes: 4, transfers: 0, fareKrw: 1450,
+        rides: [{ vehicle: "SUBWAY", line: "4", from: "Seoul Station", fromKorean: "서울역", to: "Ichon" }],
+        steps: [{ mode: "walk", minutes: 3, instruction: "Walk north" }, { mode: "ride", rideIndex: 0 }, { mode: "walk", minutes: 1 }]
+      }, { minutes: 18, walkMinutes: 1, transfers: 1, fareKrw: 1600, rides: [] }];
+      const requests = [];
+      fetch = async (_url, options) => {
+        requests.push(JSON.parse(options.body));
+        return { ok: true, json: async () => ({ status: "ok", routes: results }) };
+      };
+      const query = { from: "37.55500,126.97000", to: "이촌역", date: "2026-12-10", time: "11:00", useCurrentLocation: true };
+      const lookup = submitTransit({ ...query, when: "arrive" });
+      assert.match(transportView(), /ma-transit-query" inert[\s\S]*Use my location as origin[\s\S]*Finding routes/);
+      await lookup;
+      assert.equal(requests[0].arrival, "2026-12-10T11:00");
+      assert.match(transitResults(), /Fastest[\s\S]*Least walking/);
+      assert.match(transitRouteDetail(results[0]), /Before boarding[\s\S]*Walk north[\s\S]*Seoul Station[\s\S]*서울역[\s\S]*After getting off/);
+      assert.match(transitRouteDetail(results[0]), /href="#card"[^>]*>[\s\S]*How to pay before boarding/);
+      await submitTransit({ ...query, when: "now" });
+      assert.equal(requests[1].arrival, "");
+    })()
+  `);
+});
+
 test("the itinerary comparison routes from the prior stop to the next itinerary item", async () => {
   const { run } = loadApp();
   await run(String.raw`
@@ -513,6 +605,48 @@ test("current weather asks only on tap and sends approximate coordinates in the 
     })()
   `);
   assert.equal(prompts, 1);
+});
+
+test("weather uses the browser forecast when the host cannot reach Open-Meteo", async () => {
+  const { run } = loadApp();
+  await run(String.raw`
+    (async () => {
+      const hour = "2026-12-10T09:00";
+      const target = { point: [37.553456, 126.974561], position: 1, at: hour };
+      const requests = [];
+      let serverSample = { status: "unavailable" };
+      fetch = async (url, options) => {
+        requests.push({ url, options });
+        if (url === "/api/weather") {
+          return options.method === "POST"
+            ? { ok: true, json: async () => serverSample }
+            : { ok: false, status: 503 };
+        }
+        return { ok: true, json: async () => ({ hourly: { time: [hour],
+          temperature_2m: [6], precipitation: [0.1], temperature_2m_ecmwf_ifs025: [6] } }) };
+      };
+
+      const sample = await requestForecast(target);
+      assert.equal(sample.status, "ok");
+      assert.equal(sample.temperature, 6);
+      assert.equal(sample.source, "ecmwf");
+      const direct = new URL(requests[1].url);
+      assert.equal(direct.origin, "https://api.open-meteo.com");
+      assert.equal(direct.searchParams.get("latitude"), "37.55");
+      assert.equal(direct.searchParams.get("longitude"), "126.97");
+      assert.equal(requests[1].options.credentials, "omit");
+      assert.equal(requests[1].options.referrerPolicy, "no-referrer");
+
+      serverSample = { status: "outside_window" };
+      assert.equal((await requestForecast(target)).status, "outside_window");
+      serverSample = { status: "ok", source: "kma", temperature: 7, at: hour };
+      assert.equal((await requestForecast(target)).source, "kma");
+      assert.equal(requests.length, 4);
+
+      assert.equal((await requestDefaultForecast()).temp, 6);
+      assert.equal(new URL(requests[5].url).searchParams.get("latitude"), "37.57");
+    })()
+  `);
 });
 
 test("trip weather uses and clears a recent rounded GPS departure origin if route lookup fails", async () => {
