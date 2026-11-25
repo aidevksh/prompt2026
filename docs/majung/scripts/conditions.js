@@ -48,18 +48,25 @@ function defaultWeatherNotice() {
   return defaultWeatherError ? note(t("네트워크 연결을 확인하세요", "Network unavailable")) : "";
 }
 
-async function requestDefaultForecast() {
-  let endpoint = "/api/weather";
-  if (location.protocol === "file:") {
-    const params = new URLSearchParams({
-      latitude: "37.57", longitude: "126.98", timezone: "Asia/Seoul",
-      hourly: "temperature_2m,precipitation", models: "ecmwf_ifs025,best_match", forecast_days: "2",
-    });
-    endpoint = "https://api.open-meteo.com/v1/forecast?" + params;
-  }
-  const response = await fetch(endpoint, { signal: AbortSignal.timeout(14000) });
+async function weatherJson(endpoint, options) {
+  const response = await fetch(endpoint, options);
   if (!response.ok) throw new Error("weather unavailable");
-  const { hourly } = await response.json();
+  return response.json();
+}
+
+function openMeteoInBrowser(params) {
+  return weatherJson("https://api.open-meteo.com/v1/forecast?" + new URLSearchParams(params), {
+    signal: AbortSignal.timeout(12000), credentials: "omit", referrerPolicy: "no-referrer",
+  });
+}
+
+async function requestDefaultForecast() {
+  const forecast = location.protocol === "file:" ? null
+    : await weatherJson("/api/weather", { signal: AbortSignal.timeout(14000) }).catch(() => null);
+  const { hourly } = forecast || await openMeteoInBrowser({
+    latitude: "37.57", longitude: "126.98", timezone: "Asia/Seoul",
+    hourly: "temperature_2m,precipitation", models: "ecmwf_ifs025,best_match", forecast_days: "2",
+  });
   const index = hourly?.time?.indexOf(currentHour()) ?? -1;
   if (index < 0) throw new Error("current hour unavailable");
   const rows = [
@@ -212,14 +219,11 @@ function forecastBody(target = chatWeatherTarget(), saved = null) {
       ${esc(travelTimeLabel(sample.issuedAt || sample.checkedAt))}</p></section>`;
 }
 
-async function weatherFromFile(target) {
-  const params = new URLSearchParams({
+async function weatherInBrowser(target) {
+  const { hourly } = await openMeteoInBrowser({
     latitude: target.point[0].toFixed(2), longitude: target.point[1].toFixed(2), timezone: "Asia/Seoul",
     forecast_days: "5", hourly: "temperature_2m,precipitation", models: "ecmwf_ifs025",
   });
-  const response = await fetch("https://api.open-meteo.com/v1/forecast?" + params, { signal: AbortSignal.timeout(16000) });
-  if (!response.ok) throw new Error("weather unavailable");
-  const { hourly } = await response.json();
   const at = target.at.slice(0, 13) + ":00";
   const index = hourly.time.indexOf(at);
   if (index < 0 || !Number.isFinite(hourly.temperature_2m[index])) return { status: "outside_window" };
@@ -227,8 +231,7 @@ async function weatherFromFile(target) {
     temperature: hourly.temperature_2m[index], rainMm: hourly.precipitation?.[index] };
 }
 
-async function requestForecast(target) {
-  if (location.protocol === "file:") return weatherFromFile(target);
+async function requestServerForecast(target) {
   const params = {
     lat: target.point[0].toFixed(2), lon: target.point[1].toFixed(2), at: target.at,
   };
@@ -244,6 +247,11 @@ async function requestForecast(target) {
     throw new Error("invalid forecast");
   }
   return data;
+}
+
+async function requestForecast(target) {
+  const forecast = location.protocol === "file:" ? null : await requestServerForecast(target).catch(() => null);
+  return forecast && forecast.status !== "unavailable" ? forecast : weatherInBrowser(target);
 }
 
 function refreshWeather(target = chatWeatherTarget(), force = false) {

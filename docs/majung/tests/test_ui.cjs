@@ -515,6 +515,48 @@ test("current weather asks only on tap and sends approximate coordinates in the 
   assert.equal(prompts, 1);
 });
 
+test("weather uses the browser forecast when the host cannot reach Open-Meteo", async () => {
+  const { run } = loadApp();
+  await run(String.raw`
+    (async () => {
+      const hour = "2026-12-10T09:00";
+      const target = { point: [37.553456, 126.974561], position: 1, at: hour };
+      const requests = [];
+      let serverSample = { status: "unavailable" };
+      fetch = async (url, options) => {
+        requests.push({ url, options });
+        if (url === "/api/weather") {
+          return options.method === "POST"
+            ? { ok: true, json: async () => serverSample }
+            : { ok: false, status: 503 };
+        }
+        return { ok: true, json: async () => ({ hourly: { time: [hour],
+          temperature_2m: [6], precipitation: [0.1], temperature_2m_ecmwf_ifs025: [6] } }) };
+      };
+
+      const sample = await requestForecast(target);
+      assert.equal(sample.status, "ok");
+      assert.equal(sample.temperature, 6);
+      assert.equal(sample.source, "ecmwf");
+      const direct = new URL(requests[1].url);
+      assert.equal(direct.origin, "https://api.open-meteo.com");
+      assert.equal(direct.searchParams.get("latitude"), "37.55");
+      assert.equal(direct.searchParams.get("longitude"), "126.97");
+      assert.equal(requests[1].options.credentials, "omit");
+      assert.equal(requests[1].options.referrerPolicy, "no-referrer");
+
+      serverSample = { status: "outside_window" };
+      assert.equal((await requestForecast(target)).status, "outside_window");
+      serverSample = { status: "ok", source: "kma", temperature: 7, at: hour };
+      assert.equal((await requestForecast(target)).source, "kma");
+      assert.equal(requests.length, 4);
+
+      assert.equal((await requestDefaultForecast()).temp, 6);
+      assert.equal(new URL(requests[5].url).searchParams.get("latitude"), "37.57");
+    })()
+  `);
+});
+
 test("trip weather uses and clears a recent rounded GPS departure origin if route lookup fails", async () => {
   const { run, context } = loadApp();
   context.navigator = { geolocation: { getCurrentPosition: (success) =>
