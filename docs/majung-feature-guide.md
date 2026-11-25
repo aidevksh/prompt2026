@@ -87,7 +87,15 @@ python docs/majung/serve.py
 
 환경 변수는 서버를 시작하는 프로세스나 배포 환경의 비밀 설정에 지정하고 서버를 재시작합니다. 키는 브라우저 번들과 Git에 넣지 않습니다. 배포할 때 Google의 출처 표시, 이용약관·개인정보처리방침 요구사항과 Open-Meteo 이용 조건을 확인합니다. [Google Routes 설정](https://developers.google.com/maps/documentation/routes/get-api-key) · [Google 키 제한](https://developers.google.com/maps/api-security-best-practices) · [Google Routes 정책](https://developers.google.com/maps/documentation/routes/policies) · [기상청 단기예보 API](https://www.data.go.kr/data/15084084/openapi.do) · [Open-Meteo 이용 조건](https://open-meteo.com/en/terms)
 
-### 다른 네트워크의 휴대폰에서 테스트
+### Render 무료 미리보기와 고정 주소
+
+1. [Render 대시보드](https://dashboard.render.com/)에서 **New → Blueprint**를 선택하고 `aidevksh/prompt2026` 저장소의 `codex/majung-feature` 브랜치를 연결합니다. Blueprint 경로는 저장소 루트의 [`render.yaml`](../render.yaml)입니다. 생성 화면에서 `majung-mobility-preview` Web Service 한 개와 **Free** 플랜을 확인합니다. [Render Blueprint 설정](https://render.com/docs/infrastructure-as-code)
+2. `MAJUNG_GOOGLE_ROUTES_KEY`에 기존 Demo Key나 Routes API 키를 Render의 비밀 입력란에 넣습니다. Render가 `MAJUNG_PREVIEW_PASSWORD`를 생성하고, 배포 후 서비스의 **Environment**에서 확인할 수 있습니다. 브라우저 로그인에는 사용자 이름 `majung`과 이 비밀번호를 사용합니다. [Render 환경 변수](https://render.com/docs/configure-environment-variables)
+3. 배포가 **Live**가 되면 서비스에 표시된 `onrender.com` HTTPS 주소를 휴대폰으로 엽니다. `/#transit?compare=1`에서 목적지를 고르고 **현재 위치를 출발지로**를 누릅니다. `/#weather`에서는 **내 주변 날씨**를 누르고 위치 권한을 허용합니다. Render는 `/healthz`에서 서버 상태를 확인합니다. [Render 웹 서비스](https://render.com/docs/web-services) · [Render 상태 점검](https://render.com/docs/health-checks)
+
+이 미리보기의 서버 기능은 교통·날씨 테스트용입니다. 무료 인스턴스는 15분 동안 유입이 없으면 쉬며, 다음 접속에서 시작하는 데 약 1분 걸릴 수 있습니다. 서비스 주소는 재시작 뒤에도 같습니다. 새 기능 브랜치 커밋을 시연에 반영하려면 Render의 **Manual Deploy**를 사용합니다. [Render 무료 플랜](https://render.com/docs/free) · [수동 배포](https://render.com/docs/deploys)
+
+### 임시 주소로 다른 네트워크의 휴대폰에서 테스트
 
 1. 개인 Google 계정으로 **Get a Demo Key**를 누르고 테스트 키를 발급받습니다. Google의 데모 키는 결제 정보 없이 Routes의 `computeRoutes`를 쓸 수 있고 하루 사용 한도가 있습니다. 결제 연결 프로젝트가 있다면 **Routes API**를 활성화하고 API 제한에서 **Routes API**만 선택한 일반 키를 사용할 수 있습니다. [Maps Demo Key](https://developers.google.com/maps/demo-key) · [Routes API 활성화](https://console.cloud.google.com/apis/library/routes.googleapis.com) · [키 발급 화면](https://console.cloud.google.com/apis/credentials)
 2. 마중 프로젝트 폴더에서 아래를 실행합니다. `--cloudflared`에는 이 PC에 설치한 실행 파일 경로를 넣고, 화면에 표시되지 않는 입력창에 키를 붙여넣습니다. 실행기는 프로세스 안에만 `MAJUNG_GOOGLE_ROUTES_KEY`를 설정합니다. 환경 변수가 이미 설정됐으면 그 값을 사용합니다.

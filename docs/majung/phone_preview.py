@@ -26,11 +26,11 @@ MOBILITY_POSTS = {"/api/transit", "/api/weather"}
 
 
 class PhonePreviewServer(ThreadingHTTPServer):
-    def __init__(self, password):
+    def __init__(self, password, address=("127.0.0.1", 0), handler=None):
         self.public_host = ""
         token = base64.b64encode(f"{USERNAME}:{password}".encode()).decode("ascii")
         self.authorization = ("Basic " + token).encode("ascii")
-        super().__init__(("127.0.0.1", 0), PhonePreview)
+        super().__init__(address, handler or PhonePreview)
 
 
 class PhonePreview(App):
