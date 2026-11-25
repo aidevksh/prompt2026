@@ -114,6 +114,7 @@ function route(key, params = {}) {
 }
 function readRoute() {
   closeDialog(false);
+  if (pendingTravelPosition?.hash !== location.hash) pendingTravelPosition = null;
   const wasImageSample = ui.imageSample;
   const [raw, query] = location.hash.slice(1).split("?"),
     params = new URLSearchParams(query);
@@ -123,6 +124,7 @@ function readRoute() {
   ui.imageSample = ui.page === "images" && (params.get("sample") === "1" || params.get("journey") === "1");
   ui.sampleJourney = readSampleJourney(ui.page, params);
   ui.travelSample = ["transit", "weather"].includes(ui.page) && (ui.sampleJourney !== null || params.get("sample") === "1");
+  if (ui.page !== "weather" || ui.travelSample) currentWeatherLocation = null;
   ui.transitCompare = ui.page === "transit" && !ui.travelSample &&
     (params.get("compare") === "1" || params.get("manual") === "1" || !!params.get("stop"));
   ui.routeWeather = ui.page === "weather" && !ui.travelSample &&
@@ -498,10 +500,9 @@ function dispatch(id, onComplete) {
     route(page, params);
     return;
   }
-  if (action === "transit-location") {
-    locateTransitOrigin();
-    return;
-  }
+  if (action === "transit-location") return locateTransitOrigin();
+  if (action === "weather-location") return locateWeather();
+  if (action === "weather-location-clear" && ui.routeWeather) return clearWeatherLocation();
   if (action === "mode") {
     const mode = Number(key);
     if (Number.isInteger(mode) && mode >= 0 && mode < transport.length) {

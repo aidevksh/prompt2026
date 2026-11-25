@@ -8,7 +8,7 @@ from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 from threading import Lock
 from time import monotonic
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlencode
 from urllib.request import Request, urlopen
 
@@ -16,10 +16,11 @@ from urllib.request import Request, urlopen
 KST = timezone(timedelta(hours=9))
 SEOUL = (37.57, 126.98)
 KMA_URL = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst"
-ECMWF_URL = "https://api.open-meteo.com/v1/forecast"
+OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
+OPEN_METEO_CUSTOMER_URL = "https://customer-api.open-meteo.com/v1/forecast"
 ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes"
 ROUTE_FIELDS = ",".join((
-    "routes.duration", "routes.travelAdvisory.transitFare",
+    "routes.duration", "routes.warnings", "routes.travelAdvisory.transitFare",
     "routes.legs.startLocation.latLng", "routes.legs.endLocation.latLng",
     "routes.legs.steps.travelMode", "routes.legs.steps.staticDuration",
     "routes.legs.steps.transitDetails.stopDetails",
@@ -27,6 +28,7 @@ ROUTE_FIELDS = ",".join((
     "routes.legs.steps.transitDetails.transitLine.name",
     "routes.legs.steps.transitDetails.transitLine.nameShort",
     "routes.legs.steps.transitDetails.transitLine.vehicle.type",
+    "routes.legs.steps.transitDetails.transitLine.agencies.name",
 ))
 PROVIDER_ERRORS = (URLError, TimeoutError, ValueError, KeyError, TypeError, AttributeError, OSError)
 weather_cache = OrderedDict()
@@ -105,7 +107,7 @@ def kma_forecast(lat, lon, now, key):
         "serviceKey": unquote(key), "pageNo": 1, "numOfRows": 1000, "dataType": "JSON",
         "base_date": base.strftime("%Y%m%d"), "base_time": base.strftime("%H%M"),
         "nx": x, "ny": y,
-    })["response"]
+    }, timeout=6)["response"]
     if str(result["header"]["resultCode"]) not in {"0", "00"}:
         raise ValueError("KMA forecast unavailable")
     amounts = {}
@@ -144,21 +146,29 @@ def ecmwf_condition(code):
     return None
 
 
+def open_meteo_forecast(params):
+    key = os.getenv("MAJUNG_OPEN_METEO_API_KEY", "").strip()
+    if key:
+        return request_json(OPEN_METEO_CUSTOMER_URL, params={**params, "apikey": key}, timeout=6)
+    return request_json(OPEN_METEO_URL, params=params, timeout=6)
+
+
 def ecmwf_forecast(lat, lon):
-    hourly = request_json(ECMWF_URL, params={
+    hourly = open_meteo_forecast({
         "latitude": lat, "longitude": lon, "timezone": "Asia/Seoul", "forecast_days": 5,
-        "hourly": "temperature_2m,precipitation,weather_code", "models": "ecmwf_ifs025",
+        "hourly": "temperature_2m,precipitation,precipitation_probability,weather_code", "models": "ecmwf_ifs025",
     })["hourly"]
     times = hourly["time"]
     temperatures = hourly["temperature_2m"]
     precipitations = hourly.get("precipitation", [None] * len(times))
+    probabilities = hourly.get("precipitation_probability", [None] * len(times))
     codes = hourly.get("weather_code", [None] * len(times))
     slots = {}
-    for at, temp, rain, code in zip(times, temperatures, precipitations, codes, strict=True):
+    for at, temp, rain, chance, code in zip(times, temperatures, precipitations, probabilities, codes, strict=True):
         temperature = number(temp, -90, 70)
         if temperature is not None:
             slots[at] = {"temperature": temperature, "condition": ecmwf_condition(code),
-                         "rainChance": None, "rainMm": number(rain, 0, 1000)}
+                         "rainChance": number(chance, 0, 100), "rainMm": number(rain, 0, 1000)}
     return slots, None
 
 
@@ -185,28 +195,68 @@ def cached_forecast(cache_key, load):
     return entry, False
 
 
+def kma_cache_key(lat, lon, now):
+    return ("kma", *kma_grid(lat, lon), kma_base(now))
+
+
+def city_forecast(now=None):
+    now = now or datetime.now(KST)
+    key = os.getenv("MAJUNG_KMA_SERVICE_KEY", "").strip()
+    latitude, longitude = SEOUL
+    open_meteo_error = None
+    try:
+        forecast = open_meteo_forecast({
+            "latitude": latitude, "longitude": longitude, "timezone": "Asia/Seoul",
+            "hourly": "temperature_2m,precipitation", "models": "ecmwf_ifs025,best_match", "forecast_days": 2,
+        })
+        times = forecast["hourly"]["time"]
+        if not isinstance(times, list) or not times:
+            raise ValueError("forecast hours unavailable")
+    except PROVIDER_ERRORS as error:
+        if not key:
+            raise
+        open_meteo_error = error
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
+        times = [(midnight + timedelta(hours=hour)).isoformat(timespec="minutes") for hour in range(48)]
+        forecast = {"timezone": "Asia/Seoul", "utc_offset_seconds": 32400, "hourly": {"time": times}}
+
+    slots, issued, stale = {}, None, False
+    if key:
+        try:
+            (slots, issued, _), stale = cached_forecast(kma_cache_key(latitude, longitude, now),
+                                                       lambda: kma_forecast(latitude, longitude, now, key))
+        except PROVIDER_ERRORS:
+            if open_meteo_error:
+                raise open_meteo_error from None
+    forecast["hourly"]["temperature_2m_kma_seamless"] = [slots.get(hour, {}).get("temperature") for hour in times]
+    forecast["hourly"]["precipitation_kma_seamless"] = [slots.get(hour, {}).get("rainMm") for hour in times]
+    if issued:
+        forecast["kma"] = {"source": "kma", "issuedAt": issued, "stale": stale}
+    return forecast
+
+
 def weather_for(lat, lon, at, now=None):
     now = now or datetime.now(KST)
     hour = (at or now).replace(minute=0, second=0, microsecond=0).isoformat(timespec="minutes")[:16]
     if at and (at.date() < now.date() or at.date() >= now.date() + timedelta(days=5)):
         return {"status": "outside_window", "at": hour}
-    lat, lon = round(lat, 2), round(lon, 2)
     key = os.getenv("MAJUNG_KMA_SERVICE_KEY", "").strip()
     providers = []
     if key and 33 <= lat <= 39 and 124 <= lon <= 132:
-        providers.append(("kma", (*kma_grid(lat, lon), kma_base(now)), lambda: kma_forecast(lat, lon, now, key)))
-    providers.append(("ecmwf", (lat, lon), lambda: ecmwf_forecast(lat, lon)))
+        providers.append((kma_cache_key(lat, lon, now), lambda: kma_forecast(lat, lon, now, key)))
+    approx_lat, approx_lon = round(lat, 2), round(lon, 2)
+    providers.append((("ecmwf", approx_lat, approx_lon), lambda: ecmwf_forecast(approx_lat, approx_lon)))
     stale_result = None
     available = False
-    for source, location, load in providers:
+    for cache_key, load in providers:
         try:
-            (slots, issued, checked), stale = cached_forecast((source, *location), load)
+            (slots, issued, checked), stale = cached_forecast(cache_key, load)
         except PROVIDER_ERRORS:
             continue
         available = True
         sample = slots.get(hour)
         if sample is not None:
-            result = {"status": "ok", "source": source, "at": hour, "issuedAt": issued,
+            result = {"status": "ok", "source": cache_key[0], "at": hour, "issuedAt": issued,
                       "checkedAt": checked, "stale": stale, **sample}
             if not stale:
                 return result
@@ -239,6 +289,12 @@ def route_time(value):
         return None
 
 
+def route_timestamp(value):
+    if value is None:
+        return None
+    return value.isoformat(timespec="auto" if value.second or value.microsecond else "minutes")
+
+
 def location_of(location):
     point = location.get("latLng", {})
     try:
@@ -259,6 +315,7 @@ def normalize_route(route, target):
         return None
     walking = [seconds(step.get("staticDuration")) for step in steps if step.get("travelMode") == "WALK"]
     rides = []
+    operators = {}
     depart, arrive = None, None
     transfer_count = sum(step.get("travelMode") == "TRANSIT" for step in steps)
     for index, step in enumerate(steps):
@@ -267,6 +324,10 @@ def normalize_route(route, target):
         details = step.get("transitDetails", {})
         stops = details.get("stopDetails", {})
         line = details.get("transitLine", {})
+        for agency in line.get("agencies", []):
+            name = agency.get("name")
+            if isinstance(name, str) and name.strip():
+                operators[name.strip()] = None
         ride = {
             "line": str(line.get("nameShort") or line.get("name") or "")[:80],
             "vehicle": line.get("vehicle", {}).get("type", ""),
@@ -286,24 +347,47 @@ def normalize_route(route, target):
             if last and all(value is not None for value in after):
                 arrive = last + timedelta(seconds=sum(after))
     timed = bool(depart and arrive and depart < arrive)
-    if not timed:
+    if not timed and target:
         arrive = target
-        depart = target - timedelta(seconds=duration) if target else None
+        depart = target - timedelta(seconds=duration)
+    elif not timed:
+        if depart and not arrive:
+            arrive = depart + timedelta(seconds=duration)
+        elif arrive and not depart:
+            depart = arrive - timedelta(seconds=duration)
+        else:
+            depart = arrive = None
     fare = route.get("travelAdvisory", {}).get("transitFare", {})
     fare_won = None
     if fare.get("currencyCode") == "KRW" and not fare.get("nanos"):
         units = number(fare.get("units", 0), 0, 99_999_999)
         if units is not None and units.is_integer():
             fare_won = int(units)
+    warnings = route.get("warnings", [])
+    if not isinstance(warnings, list):
+        warnings = []
     return {
         "minutes": math.ceil(duration / 60),
         "walkMinutes": math.ceil(sum(walking) / 60) if all(value is not None for value in walking) else None,
         "transfers": max(0, transfer_count - 1), "fareKrw": fare_won, "rides": rides[:8],
-        "departure": depart.isoformat(timespec="minutes") if depart else None,
-        "arrival": arrive.isoformat(timespec="minutes") if arrive else None, "timed": timed,
+        "departure": route_timestamp(depart), "arrival": route_timestamp(arrive), "timed": timed,
+        "warnings": [warning.strip() for warning in warnings if isinstance(warning, str) and warning.strip()],
+        "operators": list(operators),
         "origin": location_of(legs[0].get("startLocation", {})),
         "destination": location_of(legs[-1].get("endLocation", {})),
     }
+
+
+def google_routes_error(error):
+    with error:
+        if error.code == 400:
+            try:
+                details = json.loads(error.read(8192))["error"]["details"]
+                if any(detail.get("reason") == "API_KEY_INVALID" for detail in details):
+                    return "credentials"
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                pass
+    return {401: "credentials", 403: "credentials", 429: "rate_limit"}.get(error.code, "provider_error")
 
 
 def transit_for(data, language, now=None):
@@ -317,13 +401,14 @@ def transit_for(data, language, now=None):
         raise ValueError("invalid route options")
     target = arrival - timedelta(minutes=buffer) if arrival else None
     now = now or datetime.now(KST)
-    if target and not now < target <= now + timedelta(days=99):
+    if target and not now < target <= now + timedelta(days=100):
         return {"status": "outside_window"}
     key = os.getenv("MAJUNG_GOOGLE_ROUTES_KEY", "").strip()
     if not key:
         return {"status": "unconfigured"}
     payload = {"origin": origin, "destination": destination, "travelMode": "TRANSIT", "computeAlternativeRoutes": True,
                "languageCode": {"tl": "fil", "zh": "zh-CN"}.get(language, language), "regionCode": "KR"}
+    # With neither time supplied, Google plans departure at request time.
     if target:
         payload["arrivalTime"] = target.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
@@ -331,18 +416,32 @@ def transit_for(data, language, now=None):
         response = request_json(ROUTES_URL, payload=payload,
                                 headers={"Content-Type": "application/json", "X-Goog-Api-Key": key,
                                          "X-Goog-FieldMask": ROUTE_FIELDS}, timeout=10)
+    except HTTPError as error:
+        return {"status": "unavailable", "reason": google_routes_error(error)}
     except PROVIDER_ERRORS:
-        return {"status": "unavailable"}
+        return {"status": "unavailable", "reason": "provider_error"}
+    raw_routes = response.get("routes", []) if isinstance(response, dict) and "error" not in response else None
+    if not isinstance(raw_routes, list):
+        return {"status": "unavailable", "reason": "provider_error"}
     routes = []
-    for raw_route in response.get("routes", []):
-        route = normalize_route(raw_route, target)
-        if route and target and route["timed"] and route_time(route["arrival"]) > target:
+    has_normalized_route = False
+    for raw_route in raw_routes:
+        try:
+            route = normalize_route(raw_route, target)
+        except (AttributeError, TypeError, ValueError):
             continue
-        if route and route not in routes:
+        if route is None:
+            continue
+        has_normalized_route = True
+        if target and route["timed"] and route_time(route["arrival"]) > target:
+            continue
+        if route not in routes:
             routes.append(route)
+    if raw_routes and not has_normalized_route:
+        return {"status": "unavailable", "reason": "provider_error"}
     if not routes:
         return {"status": "no_route"}
     routes.sort(key=lambda row: (route_time(row["arrival"]).timestamp() if not target and row["timed"] else math.inf,
                                  row["minutes"], row["transfers"],
                                  row["walkMinutes"] if row["walkMinutes"] is not None else math.inf))
-    return {"status": "ok", "routes": routes}
+    return {"status": "ok", "provider": "google_routes", "routes": routes}

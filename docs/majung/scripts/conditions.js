@@ -3,6 +3,8 @@
 let defaultForecast = null;
 let defaultWeatherPending = null;
 let defaultWeatherError = false;
+let currentWeatherLocation = null;
+let currentWeatherPosition = 0;
 
 const weatherSamples = new Map();
 const weatherRequests = new Map();
@@ -33,7 +35,9 @@ function defaultForecastBody(forecast = defaultForecast) {
   return `<div class="forecast-main"><strong>${esc(forecast.temp)}°</strong>
     <div><b>${esc(t("서울", "Seoul"))}</b><small>${esc(t("업데이트", "Updated"))} ${esc(checked)} KST</small></div></div>
     <div class="forecast-rows">${rows}</div>
-    <small>${esc(t("강수량 · 시간대별 모델 예보", "Precipitation"))} · ${esc(forecast.hour)} KST</small>`;
+    <small>${esc(t("강수량 · 시간대별 모델 예보", "Precipitation"))} · ${esc(forecast.hour)} KST</small>
+    ${forecast.rows.some(([model, temperature]) => model === "KMA" && !Number.isFinite(temperature))
+    ? note(t("이 시간의 기상청 예보를 가져올 수 없어요.", "KMA data is unavailable for this hour.")) : ""}`;
 }
 
 function defaultWeatherNotice() {
@@ -48,7 +52,7 @@ async function requestDefaultForecast() {
   if (location.protocol === "file:") {
     const params = new URLSearchParams({
       latitude: "37.57", longitude: "126.98", timezone: "Asia/Seoul",
-      hourly: "temperature_2m,precipitation", models: "kma_seamless,ecmwf_ifs025,best_match", forecast_days: "2",
+      hourly: "temperature_2m,precipitation", models: "ecmwf_ifs025,best_match", forecast_days: "2",
     });
     endpoint = "https://api.open-meteo.com/v1/forecast?" + params;
   }
@@ -90,6 +94,24 @@ function chatWeatherTarget() {
   return { point: [37.57, 126.98], label: t("서울 도심", "Central Seoul"), at: currentHour() };
 }
 
+function locateWeather() {
+  if (ui.page !== "weather" || ui.travelSample) return;
+  requestTravelPosition(3000, t("서울 날씨나 일정의 날씨는 계속 볼 수 있어요.", "You can still view Seoul or trip weather."), (point) => {
+    currentWeatherLocation = {
+      point: point.map((part) => Number(part.toFixed(2))),
+      position: ++currentWeatherPosition,
+    };
+    route("weather", { journeyWeather: 1, ...(ui.travelStopId ? { stop: ui.travelStopId } : {}), period: "now" });
+  });
+}
+
+function clearWeatherLocation() {
+  pendingTravelPosition = null;
+  currentWeatherLocation = null;
+  render();
+  refreshWeather(weatherTarget());
+}
+
 function weatherTarget(period = ui.weatherPeriod || "now", stop = travelStop()) {
   const trip = activeTransitRoute(stop?.id || "");
   const query = currentTransitQuery(stop);
@@ -108,12 +130,13 @@ function weatherTarget(period = ui.weatherPeriod || "now", stop = travelStop()) 
     const at = trip?.arrival?.slice(0, 16) || planned;
     return point && at ? { point, label: stop && !destinationEdited ? nameOf(stop) : t("목적지", "Destination"), at } : null;
   }
+  if (currentWeatherLocation) return { ...currentWeatherLocation, label: t("현재 위치 주변", "Near your location"), at: currentHour() };
   const point = coordinatePair(trip?.origin);
   return point ? { point, label: t("출발지", "Origin"), at: currentHour() } : chatWeatherTarget();
 }
 
-const weatherKey = (target) => target && target.point.map((part) => part.toFixed(2)).join(",") +
-  "/" + target.at.slice(0, 13);
+const weatherKey = (target) => target && (target.position ? "current/" + target.position :
+  target.point.map((part) => part.toFixed(2)).join(",")) + "/" + target.at.slice(0, 13);
 
 function cachedWeather(target) {
   const key = weatherKey(target);
@@ -180,10 +203,13 @@ async function weatherFromFile(target) {
 
 async function requestForecast(target) {
   if (location.protocol === "file:") return weatherFromFile(target);
-  const params = new URLSearchParams({
+  const params = {
     lat: target.point[0].toFixed(2), lon: target.point[1].toFixed(2), at: target.at,
-  });
-  const response = await fetch("/api/weather?" + params, { signal: AbortSignal.timeout(22000) });
+  };
+  const signal = AbortSignal.timeout(22000);
+  const response = target.position ? await fetch("/api/weather", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(params), signal,
+  }) : await fetch("/api/weather?" + new URLSearchParams(params), { signal });
   if (!response.ok) throw new Error("weather unavailable");
   const data = await response.json();
   if (!["ok", "outside_window", "unavailable"].includes(data?.status) ||
@@ -324,9 +350,10 @@ function weatherPage() {
     return panel(t("서울 날씨", "Live weather"),
       defaultForecastBody() + defaultWeatherNotice() + `<div class="actions">
       ${button("refreshweather", t("현재 예보 조회", "Update weather"), "primary", "cloud")}
+      ${button("weather-location", t("내 주변 날씨", "Weather near me"), "chip", "pin")}
       ${linkPage("rescue", "chip")}
       <a class="chip" href="#weather?journeyWeather=1">${esc(t("이동 중 날씨", "Weather for the trip"))}</a>
-      </div>` + external("provider", "https://open-meteo.com/en/docs", t("날씨 출처", "Weather source"))) +
+      </div>${weatherLocationNote()}` + external("provider", "https://open-meteo.com/en/docs", t("날씨 출처", "Weather source"))) +
       weatherSampleEntry();
   }
   const stop = travelStop();
@@ -344,10 +371,16 @@ function weatherPage() {
     ${pending && cachedWeather(target) ? `<p role="status">${esc(t("최신 예보를 확인하고 있어요.", "Checking for a newer forecast…"))}</p>` : ""}
     <div class="actions ma-travel-links">
       ${target && !pending ? button("refreshweather", t("예보 다시 조회", "Refresh forecast"), "chip", "cloud") : ""}
+      ${button("weather-location", t("내 주변 날씨", "Weather near me"), "chip", "pin")}
+      ${currentWeatherLocation ? button("weather-location-clear", t("위치 사용 취소", "Stop using my location"), "chip") : ""}
       ${!target ? button("travel-transit", t("교통 경로 조회", "Find a route"), "primary", "route") : ""}
       <a class="chip" href="#weather">${esc(t("서울 날씨", "Seoul weather"))}</a>
       ${external("warnings", "https://www.weather.go.kr/w/weather/warning/status.do", t("기상청 특보 확인", "Check KMA weather alerts"))}
-    </div>`);
+    </div>${weatherLocationNote()}`);
+}
+
+function weatherLocationNote() {
+  return `<small>${esc(t("내 주변 날씨에는 약 1km 단위로 줄인 좌표를 사용해요.", "Weather near you uses your location rounded to about 1 km."))}</small>`;
 }
 
 function weatherSampleEntry() {

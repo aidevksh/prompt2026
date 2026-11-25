@@ -8,7 +8,7 @@ from pathlib import Path
 from sys import path
 from types import SimpleNamespace
 from unittest.mock import patch
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 path.insert(0, str(Path(__file__).resolve().parents[1]))
 from server import travel
@@ -41,8 +41,22 @@ class RequestValidationTests(unittest.TestCase):
             planner.assert_called_once_with()
             forecast.assert_called_once_with(37.57, 126.98, datetime(2026, 12, 10, 10, 30, tzinfo=travel.KST))
 
+    def test_weather_accepts_location_in_post_body(self):
+        sample = {"status": "ok", "at": "2026-12-10T09:00", **SAMPLE}
+        with patch.object(travel, "weather_for", return_value=sample) as forecast:
+            request = self.photo_request("weather", lat=37.57, lon=126.98)
+            self.assertEqual(App.do_POST(request), (200, sample))
+            request = self.photo_request("weather", lat=37.57, lon=126.98, at="2026-12-10T09:30")
+            self.assertEqual(App.do_POST(request), (200, sample))
+            for data in ({"lat": 37.57}, {"lat": True, "lon": 126.98}, {"lat": 37.57, "lon": 190},
+                         {"lat": 37.57, "lon": 126.98, "at": "2026-12-10T00:30Z"}):
+                request = self.photo_request("weather", **data)
+                self.assertEqual(App.do_POST(request), (400, {"error": "invalid_weather_request"}))
+        self.assertEqual([call.args for call in forecast.call_args_list],
+                         [(37.57, 126.98, None), (37.57, 126.98, NOW)])
+
     def test_malformed_post_bodies_get_a_client_error(self):
-        for endpoint in ("menu", "docent", "receipt", "transit"):
+        for endpoint in ("menu", "docent", "receipt", "transit", "weather"):
             for payload, error in ((b"{", "invalid_json"), (b"\xff", "invalid_json"),
                                    (b"[]", "invalid_request")):
                 with self.subTest(endpoint=endpoint, payload=payload):
@@ -236,6 +250,55 @@ class WeatherTests(unittest.TestCase):
         self.assertEqual(slots["2026-12-10T09:00"]["rainMm"], 0)
         self.assertIsNone(slots["2026-12-10T09:00"]["rainChance"])
 
+    def test_ecmwf_returns_probability_and_uses_the_configured_host(self):
+        hour = "2026-12-10T09:00"
+        data = {"hourly": {"time": [hour], "temperature_2m": [7], "precipitation": [0],
+                           "precipitation_probability": [60], "weather_code": [61]}}
+        for key, host in (("", travel.OPEN_METEO_URL), ("paid-key", travel.OPEN_METEO_CUSTOMER_URL)):
+            with self.subTest(host=host), patch.dict("os.environ", {"MAJUNG_OPEN_METEO_API_KEY": key}), \
+                 patch.object(travel, "request_json", return_value=data) as request:
+                slots, _ = travel.ecmwf_forecast(*SEOUL)
+            self.assertEqual(slots[hour], {**SAMPLE, "rainMm": 0})
+            self.assertEqual(request.call_args.args, (host,))
+            params = request.call_args.kwargs["params"]
+            self.assertEqual(params.get("apikey"), key or None)
+            self.assertIn("precipitation_probability", params["hourly"].split(","))
+
+    def test_city_weather_uses_the_direct_kma_feed_when_configured(self):
+        hour = "2026-12-10T09:00"
+        issued = "2026-12-10T08:00+09:00"
+        city = {"hourly": {"time": [hour], "temperature_2m_best_match": [8]}}
+        with patch.dict("os.environ", {"MAJUNG_KMA_SERVICE_KEY": "demo"}), \
+             patch.object(travel, "open_meteo_forecast", return_value=city) as meteo, \
+             patch.object(travel, "kma_forecast", return_value=({hour: SAMPLE}, issued)) as kma:
+            result = travel.city_forecast(NOW)
+        self.assertEqual(result["hourly"]["temperature_2m_kma_seamless"], [7])
+        self.assertEqual(result["hourly"]["precipitation_kma_seamless"], [1])
+        self.assertEqual(result["hourly"]["temperature_2m_best_match"], [8])
+        self.assertEqual(result["kma"], {"source": "kma", "issuedAt": issued, "stale": False})
+        self.assertNotIn("kma_seamless", meteo.call_args.args[0]["models"])
+        kma.assert_called_once_with(*travel.SEOUL, NOW, "demo")
+
+    def test_city_weather_can_show_direct_kma_during_an_open_meteo_outage(self):
+        hour = "2026-12-10T09:00"
+        with patch.dict("os.environ", {"MAJUNG_KMA_SERVICE_KEY": "demo"}), \
+             patch.object(travel, "open_meteo_forecast", side_effect=URLError("offline")), \
+             patch.object(travel, "kma_forecast", return_value=({hour: SAMPLE}, None)):
+            result = travel.city_forecast(NOW)
+        index = result["hourly"]["time"].index(hour)
+        self.assertEqual(result["hourly"]["temperature_2m_kma_seamless"][index], 7)
+        self.assertNotIn("temperature_2m_best_match", result["hourly"])
+
+    def test_city_weather_leaves_unavailable_kma_fields_empty(self):
+        city = {"hourly": {"time": ["2026-12-10T09:00"], "temperature_2m_best_match": [8]}}
+        with patch.dict("os.environ", {"MAJUNG_KMA_SERVICE_KEY": ""}), \
+             patch.object(travel, "open_meteo_forecast", return_value=city), \
+             patch.object(travel, "kma_forecast") as kma:
+            result = travel.city_forecast(NOW)
+        self.assertEqual(result["hourly"]["temperature_2m_kma_seamless"], [None])
+        self.assertNotIn("kma", result)
+        kma.assert_not_called()
+
     def test_provider_error_marks_cached_value_stale(self):
         with patch.dict("os.environ", {"MAJUNG_KMA_SERVICE_KEY": ""}), \
              patch.object(travel, "monotonic", return_value=0), \
@@ -269,6 +332,24 @@ class TransitTests(unittest.TestCase):
         self.assertTrue(payload["computeAlternativeRoutes"])
         self.assertNotIn("transitPreferences", payload)
 
+    def test_gps_origin_requests_departure_now_and_keeps_transit_attribution(self):
+        source = google_route()
+        source["warnings"] = ["Some station elevators may be closed."]
+        line = source["legs"][0]["steps"][1]["transitDetails"]["transitLine"]
+        line["agencies"] = [{"name": "서울교통공사"}, {"name": "서울교통공사"}]
+        query = {**self.query, "from": "37.55123,126.97234", "arrival": ""}
+        with patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": "demo"}), \
+             patch.object(travel, "request_json", return_value={"routes": [source]}) as request:
+            result = travel.transit_for(query, "ko", NOW)
+        payload = request.call_args.kwargs["payload"]
+        self.assertEqual(payload["origin"], {"location": {"latLng": {"latitude": 37.55123, "longitude": 126.97234}}})
+        self.assertNotIn("arrivalTime", payload)
+        self.assertNotIn("departureTime", payload)
+        self.assertEqual(result["provider"], "google_routes")
+        self.assertEqual(result["routes"][0]["arrival"], "2026-12-11T14:35+09:00")
+        self.assertEqual(result["routes"][0]["warnings"], source["warnings"])
+        self.assertEqual(result["routes"][0]["operators"], ["서울교통공사"])
+
     def test_google_key_or_route_can_be_missing(self):
         with patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": ""}), \
              patch.object(travel, "request_json") as request:
@@ -284,6 +365,24 @@ class TransitTests(unittest.TestCase):
             result = travel.transit_for(self.query, "en", NOW)
         self.assertEqual(result["status"], "unavailable")
 
+    def test_provider_errors_distinguish_credentials_and_rate_limit(self):
+        invalid_key = b'{"error":{"details":[{"reason":"API_KEY_INVALID"}]}}'
+        for code, body, reason in ((400, invalid_key, "credentials"), (403, b"", "credentials"),
+                                    (429, b"", "rate_limit"), (503, b"", "provider_error")):
+            error = HTTPError(travel.ROUTES_URL, code, "upstream", None, BytesIO(body))
+            with self.subTest(code=code), patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": "demo"}), \
+                 patch.object(travel, "request_json", side_effect=error):
+                self.assertEqual(travel.transit_for(self.query, "ko", NOW), {"status": "unavailable", "reason": reason})
+
+    def test_malformed_provider_routes_do_not_hide_a_valid_alternative(self):
+        malformed = {**google_route(), "legs": [None]}
+        for raw_routes, status in ((None, "unavailable"), ([malformed], "unavailable"),
+                                   ([malformed, google_route()], "ok")):
+            with self.subTest(status=status), patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": "demo"}), \
+                 patch.object(travel, "request_json", return_value={"routes": raw_routes}):
+                result = travel.transit_for(self.query, "ko", NOW)
+                self.assertEqual(result["status"], status)
+
     def test_alternatives_keep_bus_and_rail_segments_in_order(self):
         mixed = google_route()
         steps = mixed["legs"][0]["steps"]
@@ -295,7 +394,7 @@ class TransitTests(unittest.TestCase):
             }})
         mixed["duration"] = "2400s"
         too_late = google_route()
-        too_late["legs"][0]["steps"][1]["transitDetails"]["stopDetails"]["arrivalTime"] = "2026-12-11T05:44:00Z"
+        too_late["legs"][0]["steps"][1]["transitDetails"]["stopDetails"]["arrivalTime"] = "2026-12-11T05:39:20.5Z"
         with patch.dict("os.environ", {"MAJUNG_GOOGLE_ROUTES_KEY": "demo"}), \
              patch.object(travel, "request_json", return_value={"routes": [google_route(), mixed, too_late]}):
             result = travel.transit_for(self.query, "en", NOW)

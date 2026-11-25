@@ -289,10 +289,10 @@ test("the itinerary comparison routes from the prior stop to the next itinerary 
   `);
 });
 
-test("using the current location refreshes the same itinerary destination", async () => {
+test("current location routes the same itinerary destination for departure now", async () => {
   const { run, context } = loadApp();
   context.navigator = { geolocation: { getCurrentPosition: (success) =>
-    success({ coords: { latitude: 37.551234, longitude: 126.972345 } }) } };
+    success({ coords: { latitude: 37.551234, longitude: 126.972345, accuracy: 30 } }) } };
   context.Event = class {};
   await run(String.raw`
     (async () => {
@@ -302,19 +302,23 @@ test("using the current location refreshes the same itinerary destination", asyn
       ui.transitCompare = true;
       ui.travelStopId = stop.id;
       const values = { from: "이전 출발지", to: stop.name, date: stop.date, time: stop.time, buffer: "15" };
-      const field = { isConnected: true, set value(value) { values.from = value; }, dispatchEvent() {} };
+      const field = { get value() { return values.from; }, set value(value) { values.from = value; }, dispatchEvent() {} };
       shell.querySelector = () => ({ values, querySelector: () => field, reportValidity: () => true });
       let request;
       fetch = async (_url, options) => {
         request = JSON.parse(options.body);
-        return { ok: true, json: async () => ({ status: "unconfigured" }) };
+        return { ok: true, json: async () => ({ status: "ok", routes: [{ minutes: 100, fareKrw: null,
+          departure: "2026-12-10T09:30:00+09:00", arrival: "2026-12-10T11:10:00+09:00", rides: [] }] }) };
       };
       locateTransitOrigin();
       await new Promise((resolve) => setTimeout(resolve, 0));
       assert.equal(request.from, "37.55123,126.97235");
       assert.equal(request.to, stop.name);
-      assert.equal(request.arrival, "2026-12-10T11:00");
+      assert.equal(request.arrival, "");
       assert.equal(ui.travelStopId, stop.id);
+      assert.equal(currentTransitQuery().time, "11:00");
+      assert.match(transitResults(), /늦게 도착할 수 있어요/);
+      assert.doesNotMatch(JSON.stringify(state), /37\.55123/);
     })()
   `);
 });
@@ -347,6 +351,74 @@ test("default city weather and trip weather open separate forecast views", async
       assert.match(requests[1], /^\/api\/weather\?/);
     })()
   `);
+});
+
+test("current weather asks only on tap and sends approximate coordinates in the body", async () => {
+  const { run, context } = loadApp();
+  let prompts = 0;
+  context.navigator = { geolocation: { getCurrentPosition: (success, _error, options) => {
+    prompts++;
+    assert.equal(options.enableHighAccuracy, false);
+    success({ coords: { latitude: 37.551234, longitude: 126.972345, accuracy: 60 } });
+  } } };
+  await run(String.raw`
+    (async () => {
+      const requests = [];
+      fetch = async (url, options) => {
+        requests.push({ url, method: options.method, body: options.body && JSON.parse(options.body) });
+        return { ok: true, json: async () => options.method === "POST"
+          ? { status: "ok", source: "ecmwf", at: "2026-12-10T09:00", temperature: 6 }
+          : { status: "unavailable" } };
+      };
+      route("weather");
+      readRoute();
+      await defaultWeatherPending;
+      assert.equal(requests.length, 1);
+      assert.equal(currentWeatherLocation, null);
+      dispatch("weather-location");
+      readRoute();
+      assert.equal(location.hash, "#weather?journeyWeather=1&period=now");
+      await weatherRequests.get(weatherKey(weatherTarget()));
+      assert.deepEqual(requests[1], { url: "/api/weather", method: "POST", body: {
+        lat: "37.55", lon: "126.97", at: "2026-12-10T09:00",
+      } });
+      assert.match(weatherPage(), /현재 위치 주변/);
+      assert.doesNotMatch(JSON.stringify(state), /37\.55/);
+      dispatch("weather-location-clear");
+      assert.equal(currentWeatherLocation, null);
+      assert.equal(weatherTarget().label, "서울 도심");
+    })()
+  `);
+  assert.equal(prompts, 1);
+});
+
+test("location denial, insecure contexts, and leaving the screen preserve manual flows", () => {
+  const { run, context } = loadApp();
+  let success, failure, prompts = 0;
+  context.navigator = { geolocation: { getCurrentPosition: (ok, error) => { prompts++; success = ok; failure = error; } } };
+  run(String.raw`
+    let notice;
+    notify = (message) => { notice = message; };
+    ui.page = "weather";
+    location.hash = "#weather";
+    globalThis.isSecureContext = false;
+    dispatch("weather-location");
+    assert.match(notice, /HTTPS/);
+    globalThis.isSecureContext = true;
+    dispatch("weather-location");
+  `);
+  assert.equal(prompts, 1);
+  failure({ code: 1 });
+  run(String.raw`
+    assert.match(notice, /위치 권한/);
+    assert.equal(location.hash, "#weather");
+    assert.equal(currentWeatherLocation, null);
+    dispatch("weather-location");
+    route("transit");
+    readRoute();
+  `);
+  success({ coords: { latitude: 37.55, longitude: 126.97, accuracy: 50 } });
+  run('assert.equal(location.hash, "#transit"); assert.equal(currentWeatherLocation, null);');
 });
 
 test("sample transit and weather links share routes without starting a live request", () => {

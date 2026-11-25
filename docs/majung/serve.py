@@ -242,13 +242,18 @@ def planner_weather():
     global planner_weather_cache
     checked, forecast = planner_weather_cache
     if forecast is None or monotonic() - checked > 600:
-        forecast = public_json("https://api.open-meteo.com/v1/forecast", {
-            "latitude": 37.57, "longitude": 126.98, "timezone": "Asia/Seoul",
-            "hourly": "temperature_2m,precipitation", "models": "kma_seamless,ecmwf_ifs025,best_match",
-            "forecast_days": 2,
-        })
+        forecast = travel.city_forecast()
         planner_weather_cache = (monotonic(), forecast)
     return forecast
+
+
+def location_weather(lat, lon, at=None):
+    try:
+        latitude, longitude = travel.coordinates(lat, lon)
+        local_time = travel.korea_datetime(at) if at is not None else None
+    except ValueError:
+        return 400, {"error": "invalid_weather_request"}
+    return 200, travel.weather_for(latitude, longitude, local_time)
 
 
 def place_results(lang, term):
@@ -923,15 +928,11 @@ class App(SimpleHTTPRequestHandler):
             if not any(key in args for key in ("lat", "lon", "at")):
                 try:
                     return self.reply(200, planner_weather())
-                except (URLError, TimeoutError, ValueError, OSError):
+                except travel.PROVIDER_ERRORS:
                     return self.reply(503, {"error": "provider_unavailable"})
-            try:
-                lat, lon = travel.coordinates(args.get("lat", [travel.SEOUL[0]])[0],
-                                              args.get("lon", [travel.SEOUL[1]])[0])
-                at = travel.korea_datetime(args["at"][0]) if "at" in args else None
-            except ValueError:
-                return self.reply(400, {"error": "invalid_weather_request"})
-            return self.reply(200, travel.weather_for(lat, lon, at))
+            return self.reply(*location_weather(args.get("lat", [travel.SEOUL[0]])[0],
+                                                args.get("lon", [travel.SEOUL[1]])[0],
+                                                args.get("at", [None])[0]))
         if path == "/api/places":
             try:
                 args = parse_qs(url.query)
@@ -949,7 +950,7 @@ class App(SimpleHTTPRequestHandler):
         if not self.local_host() or self.headers.get("Origin") != "http://" + self.headers["Host"]:
             return self.reply(403, {})
         photos = {"/api/vision", "/api/menu", "/api/docent", "/api/receipt"}
-        if self.path not in photos | {"/api/intent", "/api/reviews", "/api/transit", "/api/planner-order"}:
+        if self.path not in photos | {"/api/intent", "/api/reviews", "/api/transit", "/api/weather", "/api/planner-order"}:
             return self.reply(404, {})
         try:
             length = int(self.headers.get("Content-Length", 0))
@@ -961,6 +962,8 @@ class App(SimpleHTTPRequestHandler):
                 return self.reply(400, {"error": "invalid_json"})
             if not isinstance(data, dict):
                 return self.reply(400, {"error": "invalid_request"})
+            if self.path == "/api/weather":
+                return self.reply(*location_weather(data.get("lat"), data.get("lon"), data.get("at")))
             if self.path == "/api/transit":
                 lang = data.get("lang")
                 if not isinstance(lang, str) or lang not in VISION_LANGUAGES:

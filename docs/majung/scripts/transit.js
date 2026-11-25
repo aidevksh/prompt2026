@@ -1,6 +1,7 @@
 "use strict";
 
 const transitLookup = { request: null, result: null, selected: 0, stop: "", stopVersion: "", checkedAt: 0 };
+let pendingTravelPosition = null;
 const transitSample = {
   appointment: "14:00", departure: "13:04",
   origin: ["경복궁", "Gyeongbokgung Palace"], destination: ["국립중앙박물관", "National Museum of Korea"],
@@ -57,6 +58,43 @@ function coordinatePair(value) {
   const pair = Array.isArray(value) ? value : typeof value === "string" && /^-?\d+(?:\.\d+)?,\s*-?\d+(?:\.\d+)?$/.test(value)
     ? value.split(",").map(Number) : [];
   return pair.length === 2 && pair.every(Number.isFinite) && Math.abs(pair[0]) <= 90 && Math.abs(pair[1]) <= 180 ? pair : null;
+}
+
+function requestTravelPosition(maxAccuracy, fallback, apply) {
+  const unavailable = (message) => notify(message + " " + fallback);
+  if (globalThis.isSecureContext === false || location.protocol === "file:") {
+    unavailable(t("휴대폰 위치는 HTTPS 주소에서 사용할 수 있어요.", "Location on a phone requires an HTTPS address."));
+    return;
+  }
+  if (!globalThis.navigator?.geolocation) {
+    unavailable(t("이 기기에서 위치를 가져올 수 없어요.", "This device cannot provide your location."));
+    return;
+  }
+  const hash = location.hash;
+  if (pendingTravelPosition?.hash === hash) return;
+  const request = { hash };
+  pendingTravelPosition = request;
+  const finish = () => {
+    if (pendingTravelPosition !== request) return false;
+    pendingTravelPosition = null;
+    return location.hash === hash;
+  };
+  notify(t("현재 위치를 확인하고 있어요.", "Finding your location…"));
+  navigator.geolocation.getCurrentPosition(({ coords }) => {
+    if (!finish()) return;
+    const point = coordinatePair([coords.latitude, coords.longitude]);
+    if (!point || (Number.isFinite(coords.accuracy) && coords.accuracy > maxAccuracy)) {
+      unavailable(t("현재 위치를 정확히 확인하기 어려워요.", "Your location is not accurate enough."));
+      return;
+    }
+    notify("");
+    apply(point);
+  }, (error) => {
+    if (!finish()) return;
+    unavailable(error?.code === 1
+      ? t("위치 권한이 꺼져 있어요. 브라우저 설정에서 허용할 수 있어요.", "Location permission is blocked. You can allow it in your browser settings.")
+      : t("현재 위치를 가져오지 못했어요.", "Could not get your location."));
+  }, { timeout: 10000, maximumAge: 0, enableHighAccuracy: maxAccuracy <= 250 });
 }
 
 function activeTransitRoute(stop = ui.travelStopId || "") {
@@ -136,15 +174,23 @@ function rideVehicle(vehicle) {
 function transitRouteDetail(route) {
   const departure = route.departure && travelTimeLabel(route.departure);
   const arrival = route.arrival && travelTimeLabel(route.arrival);
+  const trip = currentTransitQuery();
+  const goal = trip.useCurrentLocation && trip.date && trip.time ? Date.parse(trip.date + "T" + trip.time + ":00+09:00") : NaN;
+  const minutesLate = Math.ceil((Date.parse(route.arrival) - goal) / 60000);
+  const warnings = Array.isArray(route.warnings) ? route.warnings.filter((warning) => typeof warning === "string") : [];
+  const operators = Array.isArray(route.operators) ? route.operators.filter((operator) => typeof operator === "string") : [];
   return `<section class="ma-travel-route-detail" aria-live="polite">
     ${departure ? `<div class="ma-travel-highlight"><div><small>${esc(t("출발 권장", "Suggested departure"))}</small>
       <strong class="ma-travel-clock">${esc(departure)}</strong></div>
       ${arrival ? `<span>${esc(t("도착 예상", "Expected arrival"))} ${esc(arrival)}</span>` : ""}</div>` : ""}
     ${!route.timed && departure ? note(t("소요 시간을 바탕으로 계산했어요. 세부 출발 시각은 지도에서 확인하세요.", "Calculated from the trip duration. Verify exact times in Maps.")) : ""}
+    ${minutesLate > 0 ? note(t("이 경로로 지금 출발하면 목표 시각보다 ", "Leaving now on this route is expected to be late by ") + travelMinutes(minutesLate) + t(" 늦게 도착할 수 있어요.", ".")) : ""}
     ${route.rides.length ? `<ol class="ma-travel-rides">${route.rides.map((ride) => `<li><strong dir="auto">${esc([rideVehicle(ride.vehicle), ride.line].filter(Boolean).join(" · "))}</strong>
       ${ride.from || ride.to ? `<span dir="auto">${esc([ride.from, ride.to].filter(Boolean).join(" → "))}</span>` : ""}
       ${ride.headsign ? `<small dir="auto">${esc(ride.headsign)} · ${esc(t("방면", "Direction"))}</small>` : ""}</li>`).join("")}</ol>` : ""}
     <p>${route.fareKrw === null ? esc(t("제공된 요금 정보 없음", "No fare provided")) : esc(t("예상 교통비", "Estimated fare") + " · " + money(route.fareKrw))}</p>
+    ${operators.length ? `<p dir="auto">${esc(t("운영사", "Operators") + " · " + operators.join(" · "))}</p>` : ""}
+    ${warnings.map((warning) => note(warning)).join("")}
     <p class="ma-travel-source ma-google-attribution" translate="no">Google Maps</p>
   </section>`;
 }
@@ -163,7 +209,9 @@ function transitResults() {
       no_route: t("표시할 대중교통 경로가 없어요. 출발지나 목적지를 확인하세요.", "No public transit route was returned. Check the origin and destination."),
       cancelled: t("경로 조회를 취소했어요.", "Route search cancelled."),
     };
-    return note(fallback[result.status] || t("경로를 가져오지 못했어요. 다시 조회하거나 Google 지도에서 확인하세요.", "Could not load routes. Try again or check Google Maps."));
+    const service = result.reason === "credentials" ? fallback.unconfigured : result.reason === "rate_limit"
+      ? t("경로 서비스가 잠시 바빠요. 잠시 뒤 다시 조회하거나 Google 지도에서 확인하세요.", "The route service is busy. Try later or check Google Maps.") : "";
+    return note(fallback[result.status] || service || t("경로를 가져오지 못했어요. 다시 조회하거나 Google 지도에서 확인하세요.", "Could not load routes. Try again or check Google Maps."));
   }
   const route = activeTransitRoute();
   if (!route) return note(t("조회한 경로가 오래됐어요. 출발 전에 다시 조회하세요.", "Refresh the route before leaving."));
@@ -277,7 +325,8 @@ function transportView() {
     ${stops.map((item) => `<option value="${esc(item.id)}" ${item.id === stop?.id ? "selected" : ""}>${esc(dateLabel(item.date) + " · " + item.time + " · " + nameOf(item))}</option>`).join("")}</select></label>` : "";
   const previous = stop && previousTransitStop(stop);
   let origin = "";
-  if (stop && !trip.from) origin = t("현재 위치를 사용하거나 출발지를 입력해 주세요.", "Use your location or enter a starting point.");
+  if (trip.useCurrentLocation) origin = t("현재 위치에서 지금 출발하는 경로를 기준으로 안내해요.", "Routes use your location and assume you are leaving now.");
+  else if (stop && !trip.from) origin = t("현재 위치를 사용하거나 출발지를 입력해 주세요.", "Use your location or enter a starting point.");
   else if (stop && trip.from === plannedOrigin(stop)) {
     origin = trip.from === trip.to ? t("출발지와 목적지가 같아요. 다른 곳에 있다면 현재 위치를 사용하세요.", "The origin and destination are the same. Use your current location if you're elsewhere.")
       : previous ? t("같은 날 직전 일정에서 출발", "Origin is the previous stop that day") : t("숙소에서 출발", "Origin is your accommodation");
@@ -297,6 +346,7 @@ function transportView() {
         ${busy ? "" : button("transit-location", t("현재 위치를 출발지로", "Use my location as origin"), "chip", "pin")}
         ${transitDirections(trip)}
       </div>` +
+      (busy ? "" : `<small>${esc(t("허용한 출발 좌표는 Google 경로 조회에 사용돼요.", "If you allow it, your origin coordinates are used to request routes from Google."))}</small>`) +
       `<div data-transit-results>${transitResults()}
       <div class="actions ma-travel-links">
         ${button("travel-access", t("엘리베이터·출구 확인", "Check lifts and exits"), "chip", "sliders")}
@@ -312,6 +362,7 @@ async function submitTransit(values) {
   const previous = currentTransitQuery();
   const date = values.date ?? previous.date, time = values.time ?? previous.time;
   const buffer = values.buffer === undefined ? previous.buffer : Number(values.buffer);
+  const useCurrentLocation = values.useCurrentLocation === true || (previous.useCurrentLocation === true && previous.from === from);
   if (!from || !to || from.toLocaleLowerCase() === to.toLocaleLowerCase()) {
     notify(t("서로 다른 출발지와 목적지를 입력하세요.", "Enter a different origin and destination."));
     return;
@@ -321,9 +372,10 @@ async function submitTransit(values) {
     shell.querySelector(`form[data-form="transit"] [name="${date ? "time" : "date"}"]`)?.focus();
     return;
   }
+  pendingTravelPosition = null;
   cancelTransitLookup();
   const stop = ui.travelStopId || "";
-  const query = { from, to, date, time, buffer, stop, stopVersion: stopVersion(travelStop()) };
+  const query = { from, to, date, time, buffer, stop, stopVersion: stopVersion(travelStop()), useCurrentLocation };
   ui.transitQuery = query;
   Object.assign(transitLookup, { stop, stopVersion: query.stopVersion, result: null, selected: 0, checkedAt: 0 });
   if (location.protocol === "file:") {
@@ -342,7 +394,7 @@ async function submitTransit(values) {
   try {
     const response = await fetch("/api/transit", {
       method: "POST", headers: { "Content-Type": "application/json" }, signal: request.signal,
-      body: JSON.stringify({ from, to, arrival: stop && remaining < 1 ? "" : arrival, buffer: effectiveBuffer, lang: state.lang }),
+      body: JSON.stringify({ from, to, arrival: useCurrentLocation || (stop && remaining < 1) ? "" : arrival, buffer: effectiveBuffer, lang: state.lang }),
     });
     if (!response.ok) throw new Error("route lookup failed");
     const result = await response.json();
@@ -368,17 +420,18 @@ async function submitTransit(values) {
 }
 
 function locateTransitOrigin() {
-  const formElement = shell.querySelector('form[data-form="transit"]');
-  const field = formElement?.querySelector('[name="from"]');
-  const unavailable = () => notify(t("현재 위치를 확인할 수 없어요. 출발지를 직접 입력하세요.", "Location unavailable. Enter your origin instead."));
-  if (!field || !navigator.geolocation) return unavailable();
-  navigator.geolocation.getCurrentPosition(({ coords }) => {
-    if (!field.isConnected) return;
-    field.value = coords.latitude.toFixed(5) + "," + coords.longitude.toFixed(5);
+  if (!ui.transitCompare || ui.travelSample) return;
+  const formSelector = 'form[data-form="transit"]';
+  const previousOrigin = shell.querySelector(formSelector)?.querySelector('[name="from"]')?.value;
+  if (previousOrigin === undefined) return;
+  requestTravelPosition(250, t("출발지를 직접 입력할 수 있어요.", "You can enter an origin manually."), (point) => {
+    const formElement = shell.querySelector(formSelector);
+    const field = formElement?.querySelector('[name="from"]');
+    if (!field || field.value !== previousOrigin) return;
+    field.value = point.map((value) => value.toFixed(5)).join(",");
     field.dispatchEvent(new Event("input", { bubbles: true }));
-    if (formElement.reportValidity()) submitTransit(Object.fromEntries(new FormData(formElement)));
-    else field.focus();
-  }, () => { if (field.isConnected) unavailable(); }, { timeout: 8000, maximumAge: 60000 });
+    if (formElement.reportValidity()) submitTransit({ ...Object.fromEntries(new FormData(formElement)), useCurrentLocation: true });
+  });
 }
 
 function travelTimeLabel(timestamp) {

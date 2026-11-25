@@ -52,7 +52,7 @@ function controls(form) {
     label:
       el.getAttribute("aria-label") || el.parentElement.firstChild.textContent,
     type: el.type,
-    value: el.value,
+    value: form.dataset.form === "transit" && el.name === "from" && coordinatePair(el.value) ? "" : el.value,
     options: el.options
       ? [...el.options].map((o) => ({ value: o.value, label: o.textContent }))
       : undefined,
