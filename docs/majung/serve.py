@@ -587,7 +587,7 @@ def stated_depart_values(texts):
 
 
 ARRIVAL_CUE = re.compile(r"\bby\b|까지|までに|之前|以前|[点點時]\s*前|arriv|get to the airport|"
-                         r"도착|到着|到达|到達|到机场|到機場", re.I)
+                         r"도착|到着|着(?:き|く|け|い)|到达|到達|到机场|到機場", re.I)
 
 
 AIRPORT_WORDS = re.compile(r"airport|공항|空港|机场|機場|\b(?:ICN|GMP|PUS|CJU)\b", re.I)
@@ -596,7 +596,7 @@ AIRPORT_WORDS = re.compile(r"airport|공항|空港|机场|機場|\b(?:ICN|GMP|PU
 def stated_target(texts, *, require_airport=False):
     """Read the desired arrival separately from a flight, including late evening before a morning flight."""
     for text in texts:
-        clauses = re.split(r"[,，;；。!?！？]|(?<![aApP])\.\s+|\band\b|그리고", text, flags=re.I)
+        clauses = re.split(r"[,，、;；。!?！？]|(?<![aApP])\.\s+|\band\b|그리고", text, flags=re.I)
         candidates = [time for clause in clauses
                       if not FLIGHT_WORDS.search(clause) and ARRIVAL_CUE.search(clause)
                       and (not require_airport or AIRPORT_WORDS.search(clause))
