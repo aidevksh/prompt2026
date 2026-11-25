@@ -161,6 +161,12 @@ const plannerJourney = (() => {
   function settings(leg, cityId, date) {
     return choicesForDate(leg, date)?.[cityId]?.[leg] || {};
   }
+  function arrivalAirportName() {
+    const cityId = city();
+    const registered = mentionedAirports(state.trip.arrivalAirport);
+    const airport = settings("arrival", cityId, state.trip.arrival).airport || (registered.length === 1 ? registered[0] : "");
+    return localAirports[cityId].includes(airport) ? t(...airports[airport].slice(0, 2)) : "";
+  }
   function tripForPreview(trip, cityId) {
     const date = journeyDate(), leg = direction();
     if (!date || date === state.trip[leg]) return trip;
@@ -512,7 +518,7 @@ const plannerJourney = (() => {
     observed.add(host);
     refreshPreview();
   }
-  return { panelHtml, handle, prepareArrival, watchResult, tripForPreview, blockStaleWrite };
+  return { panelHtml, handle, prepareArrival, watchResult, tripForPreview, blockStaleWrite, arrivalAirportName };
 })();
 
 function plannerJourneyPanel() {

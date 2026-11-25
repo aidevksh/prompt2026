@@ -400,6 +400,40 @@ test("the home mobility shortcut opens the route finder with a GPS origin contro
   `);
 });
 
+test("first-time route search leads with destination and honors arrival mode when using GPS", async () => {
+  const { run } = loadApp();
+  await run(String.raw`
+    (async () => {
+      state.lang = "en";
+      route("transit", { manual: 1 });
+      readRoute();
+      const first = transportView();
+      assert.match(first, /Destination[\s\S]*Use my location as origin[\s\S]*Choose a station, airport or your hotel[\s\S]*Try a travel example/);
+      assert.match(first, /name="from" type="text" value=""/);
+      assert.match(first, /data-transit-schedule hidden disabled/);
+      const results = [{ minutes: 10, walkMinutes: 4, transfers: 0, fareKrw: 1450,
+        rides: [{ vehicle: "SUBWAY", line: "4", from: "Seoul Station", fromKorean: "서울역", to: "Ichon" }],
+        steps: [{ mode: "walk", minutes: 3, instruction: "Walk north" }, { mode: "ride", rideIndex: 0 }, { mode: "walk", minutes: 1 }]
+      }, { minutes: 18, walkMinutes: 1, transfers: 1, fareKrw: 1600, rides: [] }];
+      const requests = [];
+      fetch = async (_url, options) => {
+        requests.push(JSON.parse(options.body));
+        return { ok: true, json: async () => ({ status: "ok", routes: results }) };
+      };
+      const query = { from: "37.55500,126.97000", to: "이촌역", date: "2026-12-10", time: "11:00", useCurrentLocation: true };
+      const lookup = submitTransit({ ...query, when: "arrive" });
+      assert.match(transportView(), /ma-transit-query" inert[\s\S]*Use my location as origin[\s\S]*Finding routes/);
+      await lookup;
+      assert.equal(requests[0].arrival, "2026-12-10T11:00");
+      assert.match(transitResults(), /Fastest[\s\S]*Least walking/);
+      assert.match(transitRouteDetail(results[0]), /Before boarding[\s\S]*Walk north[\s\S]*Seoul Station[\s\S]*서울역[\s\S]*After getting off/);
+      assert.match(transitRouteDetail(results[0]), /href="#card"[^>]*>[\s\S]*How to pay before boarding/);
+      await submitTransit({ ...query, when: "now" });
+      assert.equal(requests[1].arrival, "");
+    })()
+  `);
+});
+
 test("the itinerary comparison routes from the prior stop to the next itinerary item", async () => {
   const { run } = loadApp();
   await run(String.raw`

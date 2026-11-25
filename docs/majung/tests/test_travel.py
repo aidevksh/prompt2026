@@ -248,6 +248,18 @@ class WeatherTests(unittest.TestCase):
         request.assert_not_called()
         self.assertEqual(result["status"], "outside_window")
 
+    def test_following_weather_hours_keep_provider_conditions_across_midnight(self):
+        now = NOW.replace(hour=23)
+        samples = {"2026-12-10T23:00": SAMPLE, "2026-12-11T00:00": {**SAMPLE, "rainChance": 70},
+                   "2026-12-11T02:00": {**SAMPLE, "temperature": 4}, "2026-12-11T03:00": SAMPLE}
+        with patch.dict("os.environ", {"MAJUNG_KMA_SERVICE_KEY": ""}), \
+             patch.object(travel, "ecmwf_forecast", return_value=(samples, None)):
+            result = travel.weather_for(*SEOUL, None, now)
+        self.assertEqual(result["hours"], [
+            {"at": "2026-12-11T00:00", **SAMPLE, "rainChance": 70},
+            {"at": "2026-12-11T02:00", **SAMPLE, "temperature": 4},
+        ])
+
     def test_missing_weather_fields_stay_missing(self):
         data = {"hourly": {"time": ["2026-12-10T09:00", "2026-12-10T10:00"],
                            "temperature_2m": [0, None], "precipitation": [0, None]}}
@@ -327,12 +339,26 @@ class TransitTests(unittest.TestCase):
         self.assertEqual(result["walkMinutes"], 13)
         self.assertEqual(result["transfers"], 0)
         self.assertEqual(result["fareKrw"], 1550)
+        self.assertEqual(result["steps"], [{"mode": "walk", "minutes": 7}, {"mode": "ride", "rideIndex": 0},
+                                           {"mode": "walk", "minutes": 6}])
         self.assertEqual(result["rides"][0], {
             "line": "Line 4", "vehicle": "SUBWAY", "headsign": "Oido",
             "from": "Seoul Station", "to": "Ichon", "stopCount": 4,
             "fromLocation": [37.553, 126.972], "toLocation": [37.523, 126.974],
             "boardAt": "2026-12-11T14:00+09:00", "alightAt": "2026-12-11T14:29+09:00",
         })
+
+    def test_walking_steps_appear_in_order_and_only_use_provider_instructions(self):
+        walks = [{"travelMode": "WALK", "staticDuration": "35s", "navigationInstruction": {"instructions": "Turn right"}},
+                 {"travelMode": "WALK", "staticDuration": "32s"}]
+        steps = [*walks, {"travelMode": "TRANSIT"},
+                 {"travelMode": "WALK", "staticDuration": "60s", "navigationInstruction": {"instructions": "Walk to Exit 2"}},
+                 {"travelMode": "TRANSIT"}, {"travelMode": "WALK", "navigationInstruction": "invalid"}]
+        self.assertEqual(travel.traveler_steps(steps, 2), [
+            {"mode": "walk", "minutes": 2}, {"mode": "ride", "rideIndex": 0},
+            {"mode": "walk", "minutes": 1, "instruction": "Walk to Exit 2"},
+            {"mode": "ride", "rideIndex": 1}, {"mode": "walk", "minutes": None},
+        ])
 
     def test_unavailable_stop_metadata_does_not_hide_the_ride(self):
         for count in (None, True, 0, -1, "4", 1.5):

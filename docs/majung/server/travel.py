@@ -6,6 +6,7 @@ import os
 import re
 from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
+from itertools import groupby
 from threading import Lock
 from time import monotonic
 from urllib.error import HTTPError, URLError
@@ -25,6 +26,7 @@ ROUTE_FIELDS = ",".join((
     "routes.duration", "routes.warnings", "routes.travelAdvisory.transitFare",
     "routes.legs.startLocation.latLng", "routes.legs.endLocation.latLng",
     "routes.legs.steps.travelMode", "routes.legs.steps.staticDuration",
+    "routes.legs.steps.navigationInstruction.instructions",
     "routes.legs.steps.transitDetails.stopDetails",
     "routes.legs.steps.transitDetails.stopCount",
     "routes.legs.steps.transitDetails.headsign",
@@ -210,7 +212,8 @@ def city_forecast(now=None):
     try:
         forecast = open_meteo_forecast({
             "latitude": latitude, "longitude": longitude, "timezone": "Asia/Seoul",
-            "hourly": "temperature_2m,precipitation", "models": "ecmwf_ifs025,best_match", "forecast_days": 2,
+            "hourly": "temperature_2m,precipitation,precipitation_probability,weather_code",
+            "models": "ecmwf_ifs025,best_match", "forecast_days": 2,
         })
         times = forecast["hourly"]["time"]
         if not isinstance(times, list) or not times:
@@ -233,6 +236,8 @@ def city_forecast(now=None):
                 raise open_meteo_error from None
     forecast["hourly"]["temperature_2m_kma_seamless"] = [slots.get(hour, {}).get("temperature") for hour in times]
     forecast["hourly"]["precipitation_kma_seamless"] = [slots.get(hour, {}).get("rainMm") for hour in times]
+    forecast["hourly"]["precipitation_probability_kma_seamless"] = [slots.get(hour, {}).get("rainChance") for hour in times]
+    forecast["hourly"]["condition_kma_seamless"] = [slots.get(hour, {}).get("condition") for hour in times]
     if issued:
         forecast["kma"] = {"source": "kma", "issuedAt": issued, "stale": stale}
     return forecast
@@ -240,7 +245,8 @@ def city_forecast(now=None):
 
 def weather_for(lat, lon, at, now=None):
     now = now or datetime.now(KST)
-    hour = (at or now).replace(minute=0, second=0, microsecond=0).isoformat(timespec="minutes")[:16]
+    start = (at or now).replace(minute=0, second=0, microsecond=0)
+    hour = start.isoformat(timespec="minutes")[:16]
     if at and (at.date() < now.date() or at.date() >= now.date() + timedelta(days=5)):
         return {"status": "outside_window", "at": hour}
     key = os.getenv("MAJUNG_KMA_SERVICE_KEY", "").strip()
@@ -259,8 +265,10 @@ def weather_for(lat, lon, at, now=None):
         available = True
         sample = slots.get(hour)
         if sample is not None:
+            upcoming = [(start + timedelta(hours=offset)).isoformat(timespec="minutes")[:16] for offset in range(1, 4)]
             result = {"status": "ok", "source": cache_key[0], "at": hour, "issuedAt": issued,
-                      "checkedAt": checked, "stale": stale, **sample}
+                      "checkedAt": checked, "stale": stale, **sample,
+                      "hours": [{"at": next_hour, **slots[next_hour]} for next_hour in upcoming if next_hour in slots]}
             if not stale:
                 return result
             if stale_result is None:
@@ -306,6 +314,28 @@ def location_of(location):
         return list(coordinates(point.get("latitude"), point.get("longitude")))
     except ValueError:
         return None
+
+
+def traveler_steps(steps, ride_count):
+    ordered = []
+    ride_index = 0
+    for mode, group in groupby(steps, key=lambda step: step.get("travelMode")):
+        if mode == "TRANSIT":
+            for _ in group:
+                if ride_index >= ride_count:
+                    return ordered
+                ordered.append({"mode": "ride", "rideIndex": ride_index})
+                ride_index += 1
+        elif mode == "WALK":
+            walks = list(group)
+            durations = [seconds(step.get("staticDuration")) for step in walks]
+            minutes = math.ceil(sum(durations) / 60) if all(value is not None for value in durations) else None
+            # Instructions for an isolated walking step may name the entrance or stop.
+            navigation = walks[0].get("navigationInstruction") if len(walks) == 1 else None
+            instruction = navigation.get("instructions") if isinstance(navigation, dict) else None
+            ordered.append({"mode": "walk", "minutes": minutes,
+                            **({"instruction": instruction.strip()[:240]} if isinstance(instruction, str) and instruction.strip() else {})})
+    return ordered
 
 
 def normalize_route(route, target):
@@ -383,6 +413,7 @@ def normalize_route(route, target):
         "minutes": math.ceil(duration / 60),
         "walkMinutes": math.ceil(sum(walking) / 60) if all(value is not None for value in walking) else None,
         "transfers": max(0, transfer_count - 1), "fareKrw": fare_won, "rides": rides[:8],
+        "steps": traveler_steps(steps, min(8, len(rides))),
         "departure": route_timestamp(depart), "arrival": route_timestamp(arrive), "timed": timed,
         "warnings": [warning.strip() for warning in warnings if isinstance(warning, str) and warning.strip()],
         "operators": list(operators),

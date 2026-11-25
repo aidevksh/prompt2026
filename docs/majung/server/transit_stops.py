@@ -67,7 +67,7 @@ def stop_matches(stop, names, location, subway):
 
 def intermediate_stops(ride):
     count = ride["stopCount"]
-    if count is None or count < 2:
+    if count is None or count < 1:
         return {}
     vehicle = ride["vehicle"]
     subway = vehicle in SUBWAY_VEHICLES
@@ -90,12 +90,16 @@ def intermediate_stops(ride):
             if not stop_matches(trip[end], destination_names, destination, subway):
                 continue
             stops = [(row[0], row[3] if len(row) > 3 else "") for row in trip[index + 1:end]]
-            if selected is not None and selected != stops:
+            match = (board[0], trip[end][0], stops)
+            if selected is not None and selected != match:
                 return {}
-            selected = stops
+            selected = match
     if selected is None:
         return {}
+    boarding, alighting, stops = selected
     return {
         "stopSource": source,
-        "intermediateStops": [{"name": name, **({"englishName": alias} if alias else {})} for name, alias in selected],
+        "fromKorean": boarding,
+        "toKorean": alighting,
+        "intermediateStops": [{"name": name, **({"englishName": alias} if alias else {})} for name, alias in stops],
     }

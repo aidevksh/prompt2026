@@ -629,19 +629,11 @@ shell.addEventListener("click", (e) => {
     shell.querySelector("#askForm textarea")?.focus();
   }
   if (action === "ma-journey-route/hotel") {
-    ui.mode = 0;
-    ui.legacyTransitQuery = {
-      from: t("인천국제공항", "Incheon International Airport"),
-      to: state.trip.hotel,
-    };
-    route("transit");
+    openManualTransit(plannerJourney.arrivalAirportName(), state.trip.hotel);
   }
   if (action === "ma-journey-route/next") {
     const next = nextTripStop();
-    if (!next) return;
-    ui.mode = 0;
-    ui.legacyTransitQuery = { from: "", to: nameOf(next) };
-    route("transit");
+    if (next) openStopTransit(next.id);
   }
 });
 document.addEventListener("input", (e) => {

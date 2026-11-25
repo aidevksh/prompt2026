@@ -39,9 +39,19 @@ function transfer(trip, city = "seoul", { itinerary = [], days = [], stepfree = 
     hash() { return location.hash; },
     submit(q) { studio.draft = q; return ctx.submitPlannerJourney(q); },
     previewTrip() { return vm.runInContext("plannerJourney.tripForPreview(state.trip, plannerPreferences.city)", ctx); },
+    arrivalAirport() { return vm.runInContext("plannerJourney.arrivalAirportName()", ctx); },
     messages, studio,
   };
 }
+
+test("the home hotel shortcut uses the saved arrival airport without assuming Incheon", () => {
+  assert.equal(transfer({ airport: "ICN" }).arrivalAirport(), "");
+  assert.equal(transfer({ arrivalAirport: "GMP" }).arrivalAirport(), "김포국제공항");
+  const selected = { arrivalAirport: "ICN", journeyChoices: { seoul: { arrival: { airport: "gmp" } } } };
+  assert.equal(transfer(selected).arrivalAirport(), "김포국제공항");
+  assert.equal(transfer({ arrivalAirport: "PUS" }, "seoul").arrivalAirport(), "");
+  assert.equal(transfer({ arrivalAirport: "PUS" }, "busan").arrivalAirport(), "김해국제공항");
+});
 
 test("귀국 출발지를 다시 말하면 지난 경유지와 이름이 겹치는 숙소를 건너뛰어요", () => {
   const journey = transfer({ hotel: "서울역 호텔" });

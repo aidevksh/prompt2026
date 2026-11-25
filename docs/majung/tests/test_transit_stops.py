@@ -23,7 +23,8 @@ class TransitStopsTests(unittest.TestCase):
             "to": "Samgakji Station. War Memorial", "fromLocation": [37.555403, 126.972592],
             "toLocation": [37.535985, 126.974161], "stopCount": 3,
         })
-        self.assertEqual(result, {"stopSource": "seoul_bus", "intermediateStops": [
+        self.assertEqual(result, {"stopSource": "seoul_bus", "fromKorean": "서울역버스환승센터",
+                                  "toKorean": "삼각지역.전쟁기념관", "intermediateStops": [
             {"name": "갈월동"}, {"name": "숙대입구.서울시교육청역"},
         ]})
 
@@ -45,7 +46,8 @@ class TransitStopsTests(unittest.TestCase):
                  station("증미"), station("등촌"), express[3], station("신목동"), station("선유도"), arrive]
         with patch.object(transit_stops, "patterns", return_value={"9": [local, express, express[::-1]]}):
             express_result = transit_stops.intermediate_stops(subway_ride(**{"from": "Gimpo Airport Station", "to": "Dangsan"}))
-            self.assertEqual(express_result, {"stopSource": "seoul_subway", "intermediateStops": [
+            self.assertEqual(express_result, {"stopSource": "seoul_subway", "fromKorean": "김포공항",
+                                              "toKorean": "당산", "intermediateStops": [
                 {"name": "마곡나루", "englishName": "Magongnaru"}, {"name": "가양", "englishName": "Gayang"},
                 {"name": "염창", "englishName": "Yeomchang"},
             ]})
@@ -60,11 +62,16 @@ class TransitStopsTests(unittest.TestCase):
                 "fromLocation": [37.5551, 126.97075], "toLocation": [37.566, 126.9771], "stopCount": 3}
         with patch.object(transit_stops, "patterns", return_value={"n16": [route]}):
             result = transit_stops.intermediate_stops(ride)
-            self.assertEqual(result, {"stopSource": "seoul_bus", "intermediateStops": [
+            self.assertEqual(result, {"stopSource": "seoul_bus", "fromKorean": "서울역", "toKorean": "시청", "intermediateStops": [
                 {"name": "첫 정류장"}, {"name": "두 번째 정류장"},
             ]})
             self.assertEqual(transit_stops.intermediate_stops({**ride, "fromLocation": [37.57, 126.97]}), {})
             self.assertEqual(transit_stops.intermediate_stops({**ride, "line": "N17"}), {})
+
+    def test_adjacent_stops_still_include_confirmed_korean_signs(self):
+        with patch.object(transit_stops, "patterns", return_value={"9": [[station("김포공항", "Gimpo Airport"), station("당산", "Dangsan")]]}):
+            result = transit_stops.intermediate_stops(subway_ride(stopCount=1, **{"from": "Gimpo Airport", "to": "Dangsan"}))
+        self.assertEqual(result, {"stopSource": "seoul_subway", "fromKorean": "김포공항", "toKorean": "당산", "intermediateStops": []})
 
     def test_different_patterns_with_the_same_endpoints_and_count_do_not_guess(self):
         board, arrive = station("김포공항"), station("당산")

@@ -150,3 +150,80 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.ma-weather-location {
+  margin-block: .6rem .85rem;
+  padding: .7rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: .9rem;
+  background: var(--wash);
+  overflow-wrap: anywhere;
+}
+
+.ma-weather-location > p { margin: 0; }
+
+.ma-weather-location > p span { color: var(--muted); }
+
+.ma-weather-location-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .3rem .5rem;
+  margin-block: .55rem .35rem;
+}
+
+.ma-weather-location-picker label { grid-column: 1 / -1; font-weight: 650; }
+
+.ma-weather-location-picker :is(select, button) { min-block-size: 44px; }
+
+.ma-weather-location-picker select { min-inline-size: 0; inline-size: 100%; }
+
+.ma-weather-units {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin-block: .5rem;
+}
+
+.ma-weather-units button { min-inline-size: 44px; min-block-size: 44px; justify-content: center; }
+
+.ma-weather-units button[aria-pressed="true"] { border-color: var(--teal); color: var(--teal); }
+
+.ma-weather-next { margin-block: .7rem; }
+
+.ma-weather-next h3, .ma-weather-arrival-advice h3 { margin-block: 0 .35rem; font-size: 1rem; }
+
+.ma-weather-next ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+  gap: .45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ma-weather-next li {
+  display: grid;
+  align-content: start;
+  gap: .2rem;
+  min-inline-size: 0;
+  padding: .45rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  overflow-wrap: anywhere;
+}
+
+.ma-weather-next :is(time, span) { color: var(--muted); font-size: .875em; }
+
+.ma-weather-models summary { min-block-size: 44px; align-content: center; cursor: pointer; }
+
+.ma-weather-arrival-advice {
+  margin-block: .7rem;
+  padding: .7rem .8rem;
+  border-inline-start: 3px solid var(--teal);
+  background: var(--wash);
+}
+
+.ma-weather-arrival-advice ol { padding-inline-start: 1.35rem; overflow-wrap: anywhere; }
+
+.ma-weather-arrival-advice button { min-block-size: 44px; }
