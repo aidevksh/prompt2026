@@ -272,6 +272,39 @@ function plannerLanguageAccess(q) {
   return null;
 }
 
+// The on-device airport calculator reads "HH:MM" and "ホテルから空港までN分" / "从酒店到机场要N分钟".
+// Rewrite the same facts said another way ("23時半", "空港まで1時間半", "去机场要一个小时") so the
+// calculator can answer without the model. An hour of 1–12 without 午前/午後 stays as said: it is ambiguous.
+function plannerLanguageAirportRule(q) {
+  let s = String(q || "").normalize("NFKC").replace(/\s+/g, "");
+  if (!s || /[가-힣]/.test(s) || !/空港|[机機][场場]/.test(s)) return null;
+  const original = s;
+  const pad = (n) => String(n).padStart(2, "0");
+  // Clock: 午後/下午 + h時(半|m分) → 24h; bare 0 or 13–23 with 半 → HH:30.
+  s = s.replace(/(午前|午後|上午|下午|晚上|夜)?(\d{1,2})[時点點](半|(\d{1,2})分)/g, (all, period, h, tail, m) => {
+    let hour = Number(h);
+    const minute = tail === "半" ? 30 : Number(m);
+    if (minute > 59 || hour > 23) return all;
+    if (period) { if (hour < 1 || hour > 12) return all; hour = hour % 12 + (/午後|下午|晚上|夜/.test(period) ? 12 : 0); }
+    else if (hour >= 1 && hour <= 12) return all;
+    return pad(hour) + ":" + pad(minute);
+  });
+  // Travel time in hours → minutes.
+  const hanzi = { 一: 1, 两: 2, 兩: 2, 二: 2, 三: 3 };
+  s = s.replace(/([一两兩二三]|\d{1,2})?(?:个|個)?半(?:个|個)?小[时時]|([一两兩二三]|\d{1,2})(?:个|個)?小[时時]半?|(\d{1,2})時間(半)?/g, (all, halfLead, h, jh, jhalf) => {
+    if (jh) return (Number(jh) * 60 + (jhalf ? 30 : 0)) + "分";
+    if (all.includes("半") && !h) return ((halfLead ? (hanzi[halfLead] ?? Number(halfLead)) : 0) * 60 + 30) + "分钟";
+    return ((hanzi[h] ?? Number(h)) * 60 + (all.endsWith("半") ? 30 : 0)) + "分钟";
+  });
+  s = s.replace(/(\d+)分[钟鐘]/g, "$1分");
+  // "想在前一天23点…到机场": the calculator reads the goal right after 想在; it works out the previous day itself.
+  s = s.replace(/(想|希望|需要)(在)?前一天(?:晚上|夜里|夜裡)?(?=\d)/, "$1$2");
+  // Travel phrased from the airport side only.
+  if (!/(?:ホテル|宿泊先)から/.test(s)) s = s.replace(/(?<![\p{Script=Han}])(?:(金浦|仁川)?空港)まで(?:は)?(?:約)?(\d+)分/u, "ホテルから$1空港まで$2分");
+  if (!/(?:从|從)酒店/.test(s)) s = s.replace(/(?:去|到)((?:金浦|仁川)?[机機][场場])(?:需要|要|约|約)?(\d+)分/, "从酒店到$1要$2分");
+  return s === original ? null : s;
+}
+
 function plannerLanguageCanonical(q) {
   const s = plannerLanguageNormalize(q);
   if (!s || /[가-힣]/.test(s)) return null;
@@ -340,11 +373,12 @@ function plannerLanguageInstall() {
     wrapped.plannerLanguage = true;
     globalThis[name] = wrapped;
   }
-  // The general hands-free handler only receives access questions, so other replies keep the original words.
+  // The hands-free handler only receives access questions and airport calculator facts in its own wording;
+  // everything else keeps the original words.
   const reply = globalThis.handsFreeReply;
   if (typeof reply === "function" && !reply.plannerLanguage) {
     const wrapped = function (q, ...rest) {
-      return reply.call(this, (typeof q === "string" && plannerLanguageAccess(q)) || q, ...rest);
+      return reply.call(this, (typeof q === "string" && (plannerLanguageAccess(q) || plannerLanguageAirportRule(q))) || q, ...rest);
     };
     wrapped.plannerLanguage = true;
     globalThis.handsFreeReply = wrapped;
