@@ -224,8 +224,10 @@ test('one mobile trip from the home request through a rainy day and departure', 
   await page.reload();
   await page.locator('.ma-mobile-brand [data-action="go/home"]').tap();
   await ask(page, rain, true);
-  await page.locator('.planner-city-links a').filter({ hasText: '서울' }).tap();
-  assert.match(await page.locator('.planner-day').innerText(), /18:00\s+성수 저녁 예약/);
+  // Today's saved visits are all in Seoul, so the rain report opens Seoul without asking for the city.
+  await page.waitForURL(url => url.hash.includes('report=rain') && url.hash.includes('city=seoul'));
+  assert.equal(await page.locator('.planner-city-links').count(), 0);
+  assert.match(await page.locator('.planner-day').innerText(), /그대로\s+18:00\s+성수 저녁 예약/);
   await page.locator('[data-planner=save]').tap();
   await page.locator('#planner-result a[href="#plan"]').tap();
   await page.reload();

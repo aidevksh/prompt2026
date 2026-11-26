@@ -118,9 +118,18 @@ function plannerChatRequest(q) {
   const inTrip = currentDate >= state.trip.arrival && currentDate <= state.trip.departure;
   const activeCity = ui.page === "planner" && plannerSession?.cityChosen && !plannerSession.journey
     ? plannerPreferences.city : "";
-  const city = named || activeCity || ((inTrip || params.scope !== "today") && plannerTripCity());
+  const city = named || activeCity || ((inTrip || params.scope !== "today") && plannerTripCity()) ||
+    (params.report && plannerItineraryCity(params.reportDate));
   if (city) params.city = city;
   return params;
+}
+
+// Rain on a day whose saved visits are all in one city is rain in that city.
+// Stops without a known place say nothing about the city.
+function plannerItineraryCity(date) {
+  const cities = new Set(state.itinerary.filter(row => row.date === date)
+    .map(row => typeof plannerSavedCity === "function" ? plannerSavedCity(row.place) : null).filter(Boolean));
+  return cities.size === 1 ? [...cities][0] : "";
 }
 
 function plannerRequest(q) {
