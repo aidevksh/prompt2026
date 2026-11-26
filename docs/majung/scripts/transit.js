@@ -404,13 +404,40 @@ function transitWalkInstructionList(step) {
     : `<ol class="ma-transit-walk-directions">${instructions.map((instruction) => `<li dir="auto">${esc(instruction)}</li>`).join("")}</ol>`;
 }
 
-function transitBoardingWalkMap(route, ride) {
+function transitMapStart(route) {
+  const query = currentTransitQuery();
+  const preview = globalThis.majungGuidedPreview;
+  const gps = !preview && query.useCurrentLocation ? coordinatePair(query.from) : null;
+  const point = gps || coordinatePair(route.origin);
+  const label = preview ? t("예시 출발 위치", "Sample starting location")
+    : gps ? t("GPS로 확인한 출발 위치", "Starting location from GPS") : t("출발 지점", "Route start");
+  return { point, label };
+}
+
+function transitBoardingWalkUrl(route, ride) {
   if (globalThis.majungGuidedPreview || !ride) return "";
   const to = coordinatePair(ride.fromLocation)?.join(",") || transitStopName(ride, "from");
-  if (!to) return "";
-  const url = transitMapUrl({ from: coordinatePair(route.origin)?.join(","), to }, "walking");
+  return transitMapUrl({ from: transitMapStart(route).point?.join(","), to }, "walking");
+}
+
+function transitBoardingWalkMap(route, ride) {
+  const url = transitBoardingWalkUrl(route, ride);
+  if (!url) return "";
   return `<a class="chip ma-transit-walk-map" href="${esc(url)}" target="_blank" rel="noopener noreferrer">
     ${icon("pin")}<span>${esc(t("도보 길찾기 지도 열기", "Open walking directions"))}</span></a>`;
+}
+
+function transitJourneyMap(route, walk = null, ride = null, showFallback = false) {
+  const preview = globalThis.majungGuidedPreview;
+  const destination = ride
+    ? { point: coordinatePair(ride.fromLocation), label: transitStopName(ride, "from") || t("타는 곳", "Boarding stop") }
+    : { point: coordinatePair(route.destination), label: t("목적지", "Destination") };
+  const label = walk ? t("승차 지점까지 지도 보기", "Map to the boarding stop") : t("전체 경로 지도 보기", "Map of the full route");
+  const fallbackUrl = showFallback && !preview ? ride ? transitBoardingWalkUrl(route, ride) : transitMapUrl(currentTransitQuery()) : "";
+  return transitInlineMap({ origin: transitMapStart(route), destination,
+    polylines: walk ? walk.polylines : [route.polyline], label,
+    preview: Boolean(preview), sampleEmbed: preview?.stationMap, fallbackUrl,
+    caption: preview ? t("서울역 광장 지도 · 예시 출발점 표시", "Seoul Station Plaza · Sample starting point") : "" });
 }
 
 function transitRouteSteps(route) {
@@ -513,7 +540,8 @@ function transitFollowPanel(route) {
     <h2 id="transit-follow-heading" tabindex="-1">${esc(title)}</h2>
     ${step?.ride ? transitFollowRide(step.ride, step.mode) : ""}
     ${step?.mode === "walk" ? `${Number.isFinite(step.minutes) ? `<p>${esc(t("도보", "Walk") + " " + travelMinutes(step.minutes))}</p>` : ""}
-      ${transitWalkInstructionList(step)}${transitBoardingWalkMap(route, step.boardingRide)}` : ""}
+      ${transitWalkInstructionList(step)}${step.boardingRide ? transitJourneyMap(route, step, step.boardingRide) : ""}
+      ${transitBoardingWalkMap(route, step.boardingRide)}` : ""}
     ${stale ? `<p class="ma-travel-source">${esc(t("출발 전에 조회한 경로예요. 운행 변경은 지도에서 확인하세요.", "These steps use the route you started. Check Maps for service changes."))}</p>` : ""}
     <div class="actions ma-transit-follow-actions">
       ${step ? button("transit-follow/next", advance, "primary") : ""}
@@ -695,11 +723,13 @@ function transitRouteOverview(route, alternatives) {
       ${walkToBoard ? `<div class="ma-transit-walk-preview">
         <strong dir="auto">${esc(approachTitle)}${Number.isFinite(firstStep.minutes) ? ` · ${esc(travelMinutes(firstStep.minutes))}` : ""}</strong>
         ${firstInstruction ? `<span dir="auto">${esc(firstInstruction)}</span>` : transitBoardingWalkMap(route, ride)}
+        ${transitJourneyMap(route, firstStep, ride, Boolean(firstInstruction))}
       </div>` : ""}
       <strong class="ma-transit-route-vehicle" dir="auto">${esc(title)}</strong>
       ${boarding ? `<span dir="auto">${esc(boarding)}</span>` : ""}
       ${onward && onward !== vehicle ? `<span>${esc(onward)}</span>` : ""}
       <span class="ma-transit-route-timing">${esc(timing)}</span>
+      ${walkToBoard ? "" : transitJourneyMap(route, null, null, true)}
     </div>
     ${late > 0 ? note(t("일정 시작보다 약 ", "Expected to arrive about ") + travelMinutes(late) +
       t(" 늦게 도착할 수 있어요.", " after the scheduled start.")) : ""}

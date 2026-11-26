@@ -61,6 +61,55 @@
   overflow-wrap: anywhere;
 }
 
+.ma-transit-map {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  margin-block: .25rem;
+}
+
+.ma-transit-map > summary {
+  box-sizing: border-box;
+  min-block-size: 44px;
+  padding: .65rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ma-transit-map .ma-transit-map-frame {
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: clamp(220px, 38vh, 320px);
+  margin-block: .5rem 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--wash);
+}
+
+.ma-transit-map .ma-transit-map-frame:not([hidden]) {
+  display: block;
+}
+
+.ma-transit-map-frame iframe {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border: 0;
+}
+
+.ma-transit-map-caption,
+.ma-transit-map-status {
+  margin-block: .5rem 0;
+}
+
+.ma-transit-map-status:empty {
+  display: none;
+}
+
 .ma-transit-route-timing {
   color: var(--muted);
   font-variant-numeric: tabular-nums;

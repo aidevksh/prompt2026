@@ -24,8 +24,10 @@ OPEN_METEO_CUSTOMER_URL = "https://customer-api.open-meteo.com/v1/forecast"
 ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes"
 ROUTE_FIELDS = ",".join((
     "routes.duration", "routes.warnings", "routes.travelAdvisory.transitFare",
+    "routes.polyline.encodedPolyline",
     "routes.legs.startLocation.latLng", "routes.legs.endLocation.latLng",
     "routes.legs.steps.travelMode", "routes.legs.steps.staticDuration",
+    "routes.legs.steps.polyline.encodedPolyline",
     "routes.legs.steps.navigationInstruction.instructions",
     "routes.legs.steps.transitDetails.stopDetails",
     "routes.legs.steps.transitDetails.stopCount",
@@ -316,6 +318,14 @@ def location_of(location):
         return None
 
 
+def encoded_polyline(route_or_step):
+    polyline = route_or_step.get("polyline")
+    encoded = polyline.get("encodedPolyline") if isinstance(polyline, dict) else None
+    if isinstance(encoded, str) and 2 <= len(encoded) <= 65536 and re.fullmatch(r"[?-~]+", encoded):
+        return encoded
+    return None
+
+
 def traveler_steps(steps, ride_count):
     ordered = []
     ride_index = 0
@@ -331,6 +341,9 @@ def traveler_steps(steps, ride_count):
             durations = [seconds(step.get("staticDuration")) for step in walks]
             minutes = math.ceil(sum(durations) / 60) if all(value is not None for value in durations) else None
             segment = {"mode": "walk", "minutes": minutes}
+            polylines = [encoded_polyline(step) for step in walks]
+            if all(polylines):
+                segment["polylines"] = polylines
             instructions = []
             for step in walks:
                 navigation = step.get("navigationInstruction")
@@ -417,7 +430,7 @@ def normalize_route(route, target):
     warnings = route.get("warnings", [])
     if not isinstance(warnings, list):
         warnings = []
-    return {
+    normalized = {
         "minutes": math.ceil(duration / 60),
         "walkMinutes": math.ceil(sum(walking) / 60) if all(value is not None for value in walking) else None,
         "transfers": max(0, transfer_count - 1), "fareKrw": fare_won, "rides": rides[:8],
@@ -428,6 +441,10 @@ def normalize_route(route, target):
         "origin": location_of(legs[0].get("startLocation", {})),
         "destination": location_of(legs[-1].get("endLocation", {})),
     }
+    polyline = encoded_polyline(route)
+    if polyline:
+        normalized["polyline"] = polyline
+    return normalized
 
 
 def google_routes_error(error):

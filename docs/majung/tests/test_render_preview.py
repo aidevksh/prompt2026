@@ -131,6 +131,21 @@ class RenderPreviewTests(unittest.TestCase):
                     self.assertEqual(self.request("POST", "/api/transit", origin=origin, body=ROUTE_QUERY)[0], 403)
             transit.assert_not_called()
 
+    def test_map_config_only_serves_the_separate_browser_key_with_authentication(self):
+        path = "/api/maps-config"
+        routes_key = "synthetic-routes-key"
+        for browser_key, expected in [("synthetic-browser-key", "synthetic-browser-key"),
+                                      ("", ""), (routes_key, "")]:
+            with patch.dict("os.environ", {"MAJUNG_GOOGLE_MAPS_BROWSER_KEY": browser_key,
+                                           "MAJUNG_GOOGLE_ROUTES_KEY": routes_key}):
+                status, headers, body = self.request("GET", path)
+                self.assertEqual(status, 200)
+                self.assertEqual(headers["Cache-Control"], "no-store")
+                self.assertEqual(json.loads(body), {"browserKey": expected})
+                self.assertNotIn(routes_key.encode(), body)
+                self.assertEqual(self.request("GET", path, password=None)[0], 401)
+                self.assertEqual(self.request("GET", path, host="different.onrender.com")[0], 403)
+
     def test_preview_does_not_serve_private_apis_or_server_source(self):
         for method, path in [("GET", "/phone_preview.py"), ("GET", "/api/status"),
                              ("POST", "/api/menu"), ("POST", "/api/receipt"),

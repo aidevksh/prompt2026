@@ -885,18 +885,22 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   });
 
   const requests = [];
+  const walkingPolyline = '_p~iF~ps|U_ulLnnqC';
+  let mapConfigRequests = 0;
+  let browserMapConfigured = false;
   const makeRoute = (minutes, walkMinutes, arrival, vehicle) => {
     const isBus = vehicle === 'BUS';
     const walkToBoard = isBus ? 1 : 3;
     return {
-      minutes, walkMinutes, transfers: 0, timed: true, origin: [37.55462, 126.97064],
+      minutes, walkMinutes, transfers: 0, timed: true, origin: [37.5548, 126.9709],
       destination: [37.57013, 126.99961], departure: '2026-11-24T14:20:00+09:00',
       arrival: '2026-11-24T' + arrival + ':00+09:00',
       rides: [{ vehicle, line: isBus ? '173' : '1', from: isBus ? 'Seoul Station Bus Center' : 'Seoul Station',
         fromKorean: isBus ? '서울역 버스환승센터' : '서울역', fromLocation: [37.5556, 126.9724],
         to: 'Jongno 5-ga', toKorean: '종로5가', stopCount: 4 }],
       steps: [
-        { mode: 'walk', minutes: walkToBoard, ...(!isBus ? { instructions: ['Cross the station plaza.', 'Follow the signs for Line 1.'] } : {}) },
+        { mode: 'walk', minutes: walkToBoard, ...(!isBus ? { instructions: ['Cross the station plaza.', 'Follow the signs for Line 1.'],
+          polylines: [walkingPolyline] } : {}) },
         { mode: 'ride', rideIndex: 0 }, { mode: 'walk', minutes: walkMinutes - walkToBoard },
       ],
     };
@@ -905,6 +909,10 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   await context.route('**/*', route => {
     const target = new URL(route.request().url());
     if (target.origin !== new URL(url).origin) return route.abort();
+    if (target.pathname === '/api/maps-config') {
+      mapConfigRequests++;
+      return route.fulfill({ json: { browserKey: browserMapConfigured ? 'browser-map-test-key' : '' } });
+    }
     if (target.pathname === '/api/status') return route.fulfill({ json: { menuProvider: 'openai' } });
     if (target.pathname === '/api/transit') {
       requests.push(route.request().postDataJSON());
@@ -926,6 +934,31 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   });
 
   const page = await context.newPage();
+  let sdkRequests = 0;
+  await page.route('https://maps.googleapis.com/maps/api/js?*', request => {
+    sdkRequests++;
+    assert.equal(new URL(request.request().url()).searchParams.get('key'), 'browser-map-test-key');
+    return request.fulfill({ contentType: 'text/javascript', body: `(${function installMapSdk() {
+      const probe = window.mapProbe = { markers: [], paths: [] };
+      const libraries = {
+        maps: {
+          Map: class { fitBounds() {} },
+          Polyline: class { constructor({ path }) { probe.paths.push(path); } },
+        },
+        core: { LatLngBounds: class { extend() {} } },
+        marker: {
+          AdvancedMarkerElement: class {
+            constructor({ position, title }) { probe.markers.push({ position, title }); }
+            append() {}
+          },
+          PinElement: class {},
+        },
+        geometry: { encoding: { decodePath: () => [{ lat: 37.5548, lng: 126.9709 }, { lat: 37.5556, lng: 126.9724 }] } },
+      };
+      window.google = { maps: { importLibrary: name => Promise.resolve(libraries[name]) } };
+      window.majungTransitMapsReady();
+    }})()` });
+  });
   page.setDefaultTimeout(7000);
   await page.clock.setFixedTime(new Date('2026-11-24T14:20:00+09:00'));
   const errors = [];
@@ -957,6 +990,28 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   const routeSummary = page.locator('.ma-transit-route-glance');
   assert.match(await routeSummary.innerText(), /First: walk to Seoul Station · 3 min[\s\S]*Cross the station plaza\.[\s\S]*Subway · Line 1[\s\S]*Board at Seoul Station · Get off at Jongno 5-ga/);
   assert.match(await routeSummary.innerText(), /Estimated travel time 21 min · Walk 9 min/);
+  const map = routeSummary.locator('.ma-transit-map');
+  const mapToggle = map.locator('summary');
+  assert.ok((await mapToggle.boundingBox()).height >= 44);
+  assert.equal(mapConfigRequests, 0);
+  assert.equal(sdkRequests, 0);
+  await mapToggle.tap();
+  await map.getByText(/The map did not load here/).waitFor();
+  assert.equal(await map.locator('.ma-transit-map-frame').isVisible(), false);
+  assert.match(await map.locator('a').getAttribute('href'), /travelmode=walking/);
+  assert.equal(sdkRequests, 0);
+  await mapToggle.tap();
+  browserMapConfigured = true;
+  await mapToggle.tap();
+  await map.locator('.ma-transit-map-frame').waitFor();
+  const mapProbe = await page.evaluate(() => window.mapProbe);
+  assert.deepEqual(mapProbe.markers, [
+    { position: { lat: 37.55462, lng: 126.97064 }, title: 'Starting location from GPS' },
+    { position: { lat: 37.5556, lng: 126.9724 }, title: 'Seoul Station' },
+  ]);
+  assert.deepEqual(mapProbe.paths, [[{ lat: 37.5548, lng: 126.9709 }, { lat: 37.5556, lng: 126.9724 }]]);
+  assert.equal(sdkRequests, 1);
+  await mapToggle.tap();
   await rainCompare.tap();
   const comparison = page.locator('#transit-route-options');
   assert.equal(await page.locator('.ma-transit-recommendation:visible, .ma-transit-settings:visible, [data-transit-weather-result]:visible').count(), 0);
@@ -990,6 +1045,10 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   const walkingRoute = new URL(await walkMap.getAttribute('href'));
   assert.equal(walkingRoute.searchParams.get('travelmode'), 'walking');
   assert.equal(walkingRoute.searchParams.get('destination'), '37.5556,126.9724');
+  assert.equal(walkingRoute.searchParams.get('origin'), '37.55462,126.97064');
+  await tap('.ma-transit-follow .ma-transit-map > summary');
+  await page.locator('.ma-transit-follow .ma-transit-map-frame').waitFor();
+  assert.equal(await page.evaluate(() => window.mapProbe.paths.length), 1);
   const finishedFirstWalk = page.getByRole('button', { name: 'I’m at the stop', exact: true });
   await expectPrimary(finishedFirstWalk);
   await finishedFirstWalk.tap();
@@ -1079,8 +1138,11 @@ test('공유 시연 링크를 열면 일정 입력 없이 우천 경로와 한�
       page.on('pageerror', error => errors.push(error.message));
       await page.route('**/*', request => {
         const target = new URL(request.request().url());
+        if (target.origin === 'https://www.google.com' && target.pathname === '/maps/embed') {
+          return request.fulfill({ contentType: 'text/html', body: '<p>Sample map</p>' });
+        }
         if (target.origin !== new URL(url).origin) return request.abort();
-        if (/^\/api\/(transit|weather|menu)$/.test(target.pathname)) externalCalls.push(target.pathname);
+        if (/^\/api\/(transit|weather|menu|maps-config)$/.test(target.pathname)) externalCalls.push(target.pathname);
         return request.continue();
       });
       await page.addInitScript(stored => {
@@ -1111,6 +1173,15 @@ test('공유 시연 링크를 열면 일정 입력 없이 우천 경로와 한�
       await routeSummary.waitFor();
       assert.match(await routeSummary.innerText(), /First: walk to Seoul Station · 3 min[\s\S]*Cross the plaza toward the Seoul Station building\.[\s\S]*Subway · Line 1[\s\S]*Board at Seoul Station · Get off at Jongno 5-ga/);
       assert.match(await routeSummary.innerText(), /Estimated travel time 21 min · Walk 9 min/);
+      const sampleMap = routeSummary.locator('.ma-transit-map');
+      assert.equal(await sampleMap.locator('iframe').count(), 0);
+      await sampleMap.locator('summary').tap();
+      const frame = sampleMap.locator('iframe');
+      await frame.waitFor();
+      assert.match(await frame.getAttribute('src'), /^https:\/\/www\.google\.com\/maps\/embed\?pb=/);
+      assert.match(await sampleMap.innerText(), /Seoul Station Plaza · Sample starting point/);
+      assert.ok((await frame.boundingBox()).height >= 200);
+      await sampleMap.locator('summary').tap();
       await tap('[data-transit-compare]');
       const routeOptions = page.locator('#transit-route-options');
       const shorterWalk = routeOptions.locator('label:has(input[value="1"])');

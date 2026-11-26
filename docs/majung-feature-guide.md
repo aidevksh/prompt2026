@@ -72,6 +72,10 @@ python docs/majung/serve.py
 2. `MAJUNG_GOOGLE_ROUTES_KEY`에 기존 Demo Key나 Routes API 키를 Render의 비밀 입력란에 넣습니다. Render가 `MAJUNG_PREVIEW_PASSWORD`를 생성하고, 배포 후 서비스의 **Environment**에서 확인할 수 있습니다. 브라우저 로그인에는 사용자 이름 `majung`과 이 비밀번호를 사용합니다. [Render 환경 변수](https://render.com/docs/configure-environment-variables)
 3. 배포가 **Live**가 되면 서비스에 표시된 `onrender.com` HTTPS 주소를 휴대폰으로 엽니다. `/#transit?compare=1`에서 목적지와 출발지를 확인하고 **날씨 자세히**를 펼쳐 예보를 확인합니다. Render는 `/healthz`에서 서버 상태를 확인합니다. [Render 웹 서비스](https://render.com/docs/web-services) · [Render 상태 점검](https://render.com/docs/health-checks)
 
+앱 안에서 GPS 출발점과 승차 지점을 지도에 표시하려면 **Environment**에 `MAJUNG_GOOGLE_MAPS_BROWSER_KEY`를 추가합니다. Google Cloud에서 Maps JavaScript API용 브라우저 키를 별도로 만들고, 애플리케이션 제한은 **웹사이트**, 허용 사이트는 `https://majung-mobility-preview.onrender.com/*`로 지정합니다. API 제한은 **Maps JavaScript API**로 설정합니다. 이 키는 지도 로딩 시 브라우저에 전달됩니다. 서버용 `MAJUNG_GOOGLE_ROUTES_KEY`는 별도로 보관합니다. [Google Maps JavaScript API 키 설정](https://developers.google.com/maps/documentation/javascript/get-api-key)
+
+휴대폰에서 **현재 위치를 출발지로 → 승차 지점까지 지도 보기**를 눌러 확인합니다. 지도는 위치를 조회할 때 받은 GPS 좌표를 출발점으로 쓰고, Routes가 도보 경로 좌표를 제공하면 지도에 선을 표시합니다. 광장시장 체험의 지도는 서울역 광장 예시 위치를 표시합니다. [Google Routes 경로 좌표](https://developers.google.com/maps/documentation/routes/traffic_on_polylines)
+
 무료 인스턴스는 유입이 없으면 쉬고 첫 접속에서 다시 시작할 수 있습니다. [Render 무료 플랜](https://render.com/docs/free)
 
 ### main 배포 시 실제 사진 분석 설정

@@ -27,7 +27,7 @@ function loadApp() {
       addEventListener: (event, listener) => (events[event] ||= []).push(listener),
     },
   });
-  for (const filename of ["catalog", "views", "transit", "records", "routes", "conditions", "itinerary", "planner-save", "planner-ui", "app", "vision", "menu"]) {
+  for (const filename of ["catalog", "views", "transit-map", "transit", "records", "routes", "conditions", "itinerary", "planner-save", "planner-ui", "app", "vision", "menu"]) {
     const source = readFileSync(join(__dirname, "..", "scripts", filename + ".js"), "utf8");
     vm.runInContext(source, context, { filename: filename + ".js" });
   }

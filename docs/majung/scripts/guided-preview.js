@@ -20,6 +20,7 @@ if (new URLSearchParams(location.search).get("demo") === "guided-travel") {
 
   globalThis.majungGuidedPreview = {
     origin,
+    stationMap: "https://www.google.com/maps/embed?pb=!1m4!3m2!1m1!2zMzfCsDMzJzE2LjYiTiAxMjbCsDU4JzE0LjMiRQ!5e0!3m2!1sko!2skr!4v1795703483168!5m2!1sko!2skr",
     clock: () => ({ date: sampleDate, time: "14:20" }),
     itinerary: () => [{ id: "market-trip", place: "market", name: "", date: sampleDate, time: "15:00", cost: 0 }],
     routes(from, to) {

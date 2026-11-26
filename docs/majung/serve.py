@@ -43,7 +43,7 @@ FILES.update(f"/styles/{name}.css" for name in (
 FILES.update(f"/scripts/{name}.js" for name in (
     "app", "assistant", "catalog", "command", "community", "conditions", "guided-preview",
     "context", "decisions", "dialogue", "discovery", "handsfree", "i18n",
-    "menu", "records", "routes", "studio", "transit", "views", "vision", "voice", "itinerary",
+    "menu", "records", "routes", "studio", "transit", "transit-map", "views", "vision", "voice", "itinerary",
     "planner-engine", "planner-data", "planner-model", "planner-ui", "planner-save",
     "planner-journey", "planner-languages",
 ))
@@ -947,6 +947,11 @@ class App(SimpleHTTPRequestHandler):
                                     "menuProvider": image_provider("menu", shared)[0],
                                     "docentProvider": image_provider("docent", shared)[0],
                                     "receiptProvider": receipt_provider, "receiptAvailable": bool(receipt_provider)})
+        if path == "/api/maps-config":
+            browser_key = os.getenv("MAJUNG_GOOGLE_MAPS_BROWSER_KEY", "").strip()
+            if browser_key == os.getenv("MAJUNG_GOOGLE_ROUTES_KEY", "").strip():
+                browser_key = ""
+            return self.reply(200, {"browserKey": browser_key})
         if path == "/api/weather":
             args = parse_qs(url.query, keep_blank_values=True)
             # The planner consumes hourly data for Seoul; route weather requests one target hour.

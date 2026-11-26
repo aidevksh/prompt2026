@@ -92,7 +92,7 @@ class PhonePreview(App):
             return self.reply(200, {"ready": False, "imageProvider": provider, "menuProvider": provider,
                                     "docentProvider": provider, "receiptProvider": provider,
                                     "receiptAvailable": bool(provider)})
-        if path != "/api/weather" and not self.static_path(path):
+        if path not in {"/api/weather", "/api/maps-config"} and not self.static_path(path):
             return self.send_error(404)
         return super().do_GET()
 

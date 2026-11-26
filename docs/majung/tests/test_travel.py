@@ -372,6 +372,31 @@ class TransitTests(unittest.TestCase):
             {"mode": "ride", "rideIndex": 1}, {"mode": "walk", "minutes": None},
         ])
 
+    def test_route_keeps_complete_walking_geometry_in_order(self):
+        source = google_route()
+        overview = "_p~iF~ps|U_ulLnnqC_mqNvxq`@"
+        walk_paths = ["_p~iF~ps|U_ulLnnqC", "_flwFn`faV_ibE_ibE"]
+        source["polyline"] = {"encodedPolyline": overview}
+        provider_steps = source["legs"][0]["steps"]
+        provider_steps.insert(1, {"travelMode": "WALK", "staticDuration": "60s"})
+        for step, path in zip(provider_steps, walk_paths):
+            step["polyline"] = {"encodedPolyline": path}
+        provider_steps[0]["navigationInstruction"] = {"instructions": "Continue to the station"}
+
+        result = travel.normalize_route(source, None)
+        self.assertEqual(result["polyline"], overview)
+        self.assertEqual(result["steps"][0], {"mode": "walk", "minutes": 8,
+                                              "polylines": walk_paths,
+                                              "instructions": ["Continue to the station"]})
+        self.assertNotIn("polylines", result["steps"][-1])
+
+        provider_steps[1]["polyline"] = {"encodedPolyline": "invalid geometry"}
+        source["polyline"] = {"encodedPolyline": []}
+        result = travel.normalize_route(source, None)
+        self.assertNotIn("polyline", result)
+        self.assertNotIn("polylines", result["steps"][0])
+        self.assertEqual(result["steps"][0]["instructions"], ["Continue to the station"])
+
     def test_unavailable_stop_metadata_does_not_hide_the_ride(self):
         for count in (None, True, 0, -1, "4", 1.5):
             with self.subTest(count=count):
@@ -401,8 +426,10 @@ class TransitTests(unittest.TestCase):
         self.assertEqual(payload["arrivalTime"], "2026-12-11T05:45:00Z")
         self.assertTrue(payload["computeAlternativeRoutes"])
         self.assertNotIn("transitPreferences", payload)
-        self.assertIn("routes.legs.steps.transitDetails.stopCount",
-                      request.call_args.kwargs["headers"]["X-Goog-FieldMask"].split(","))
+        fields = request.call_args.kwargs["headers"]["X-Goog-FieldMask"].split(",")
+        self.assertIn("routes.legs.steps.transitDetails.stopCount", fields)
+        self.assertIn("routes.polyline.encodedPolyline", fields)
+        self.assertIn("routes.legs.steps.polyline.encodedPolyline", fields)
 
     def test_weather_alternative_searches_a_later_departure_in_korea_time(self):
         query = {**self.query, "arrival": "", "departure": "2026-12-11T13:50"}
