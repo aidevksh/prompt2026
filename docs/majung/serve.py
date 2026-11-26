@@ -37,11 +37,11 @@ if BIND != "127.0.0.1" and not any(
 FILES = {"/", "/index.html", "/assets/seoul.webp", "/assets/photos/credits.js"}
 FILES.update(f"/styles/{name}.css" for name in (
     "design", "atlas", "conversation", "command", "voice", "glass", "brand",
-    "theme", "mobile", "liquid", "planner", "menu", "travel", "transit-sample", "weather-demo",
+    "theme", "mobile", "liquid", "planner", "menu", "travel", "weather-demo",
 ))
 FILES.update(f"/scripts/{name}.js" for name in (
     "app", "assistant", "catalog", "command", "community", "conditions",
-    "context", "decisions", "dialogue", "discovery", "handsfree", "i18n", "journey-demo",
+    "context", "decisions", "dialogue", "discovery", "handsfree", "i18n",
     "menu", "records", "routes", "studio", "transit", "views", "vision", "voice", "itinerary",
     "planner-engine", "planner-data", "planner-model", "planner-ui", "planner-save",
     "planner-journey", "planner-languages",
@@ -79,8 +79,9 @@ MENU_ITEM_SCHEMA = {
         "translated": {"type": "string"},
         "korean": {"type": "string"},
         "price": {"type": ["integer", "null"]},
+        "priceBasis": {"type": "string", "enum": ["unspecified", "person", "plate", "unclear"]},
     },
-    "required": ["original", "translated", "korean", "price"],
+    "required": ["original", "translated", "korean", "price", "priceBasis"],
     "additionalProperties": False,
 }
 MENU_SCHEMA = {
@@ -109,7 +110,10 @@ MENU_INSTRUCTIONS = (
     "Leave korean empty for a printed Korean item name, otherwise supply a faithful Korean "
     "translation or transliteration of the printed name. Do not add ingredients "
     "or dishes. Price is the clear full numeric KRW price tied to that exact item, or null. "
-    "Do not guess, convert prices, or choose between unclear variants. Return as separate items "
+    "Set priceBasis to person only for a price explicitly per person, or plate only for a price explicitly "
+    "per plate. A dish name that says 'serves 3–4' does not by itself specify a per-person price. Use unclear "
+    "when visible qualifiers or variants make the pricing basis ambiguous, with price null. Use unspecified "
+    "when the menu does not print either basis. Do not guess, convert prices, or choose between unclear variants. Return as separate items "
     "only variants with clearly identified names and prices. Omit unreadable names. "
     "Return at most maxItems entries. Set needsRetake when there are more items than maxItems, "
     "or blur, glare or cropping hides names or prices. Return no items for other kinds of photos."
@@ -768,8 +772,13 @@ def analyze_menu(image, language, config):
         if not original or not re.search(r"[가-힣]", korean):
             continue
         price = row["price"]
+        price_basis = row.get("priceBasis")
+        if price_basis not in ("person", "plate", "unclear"):
+            price_basis = "unspecified"
+        if price_basis == "unclear" or type(price) is not int or not 0 <= price <= 99_999_999:
+            price = None
         items.append({"original": original, "translated": korean if language == "ko" else translated,
-                      "korean": korean, "price": price if type(price) is int and 0 <= price <= 99_999_999 else None})
+                      "korean": korean, "price": price, "priceBasis": price_basis})
     return {"items": items, "needsRetake": result["needsRetake"] is True or len(result["items"]) >= max_items}
 
 

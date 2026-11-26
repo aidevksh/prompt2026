@@ -3,7 +3,7 @@
 import os
 import re
 
-from phone_preview import PhonePreview, PhonePreviewServer
+from phone_preview import PhonePreview, PhonePreviewServer, shared_image_provider
 
 
 class RenderPreview(PhonePreview):
@@ -28,8 +28,8 @@ class RenderPreview(PhonePreview):
 
 
 class RenderPreviewServer(PhonePreviewServer):
-    def __init__(self, password, public_host, port):
-        super().__init__(password, ("0.0.0.0", port), RenderPreview)
+    def __init__(self, password, public_host, port, *, photos=False):
+        super().__init__(password, ("0.0.0.0", port), RenderPreview, photos=photos)
         self.public_host = public_host
 
 
@@ -49,7 +49,10 @@ def main():
     except ValueError:
         raise SystemExit("Set PORT to the Render service port.") from None
 
-    with RenderPreviewServer(password, hostname, port) as server:
+    photos = os.getenv("MAJUNG_ENABLE_PHOTOS", "") == "1"
+    if photos and (shared_image_provider() or ("",))[0] != "openai":
+        raise SystemExit("Set MAJUNG_OPENAI_API_KEY to enable photos in the Render preview.")
+    with RenderPreviewServer(password, hostname, port, photos=photos) as server:
         print(f"Majung preview is listening for https://{hostname}", flush=True)
         server.serve_forever()
 

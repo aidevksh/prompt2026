@@ -52,3 +52,160 @@ test("browser forecast fallback keeps current rain and the next three hourly sam
   assert.match(requestUrl.searchParams.get("hourly"), /precipitation_probability,weather_code/);
   assert.equal(run('weatherTemperatureUnit = "fahrenheit"; weatherTemperature(10)'), "50°F");
 });
+
+test("trip weather requests only arrival until opened, then reuses matching forecasts", async () => {
+  const actual = { origin: [37.55, 126.97], destination: [37.52, 126.98],
+    departure: "2026-12-11T14:10+09:00", arrival: "2026-12-11T15:00+09:00" };
+  const requests = [];
+  const run = loadWeather({
+    ui: { page: "transit", transitCompare: true, transitWeatherOpen: false },
+    document: { addEventListener() {}, querySelector: () => null },
+    activeTransitRoute: () => actual, coordinatePair: (value) => Array.isArray(value) ? value : null,
+    render: () => assert.fail("Weather updates must not redraw the route form"),
+    fetch: async (url, options) => {
+      const params = new URL(url, "https://majung.example").searchParams;
+      const at = params.get("at");
+      requests.push([params.get("lat"), at, options.method]);
+      return { ok: true, json: async () => ({
+        status: "ok", source: "ecmwf", at: at.slice(0, 13) + ":00", condition: "rain", temperature: 10,
+      }) };
+    },
+  });
+  await run("Promise.all([refreshTransitWeather(), refreshTransitWeather()])");
+  assert.deepEqual(requests, [["37.52", "2026-12-11T15:00", undefined]]);
+  await run("ui.transitWeatherOpen = true; refreshTransitWeather()");
+  assert.deepEqual(requests, [
+    ["37.52", "2026-12-11T15:00", undefined], ["37.55", "2026-12-11T14:10", undefined],
+  ]);
+});
+
+test("a named itinerary stop shows the visit forecast until a route provides an arrival time", () => {
+  const stop = { id: "visit", date: "2026-12-11", time: "16:25" };
+  const destination = "National Museum of Korea";
+  let actual = null;
+  const run = loadWeather({
+    places: { national: [["국립중앙박물관", destination], [], [], 0, "37.5239,126.9806"] },
+    activeTransitRoute: () => actual, travelStop: () => stop,
+    itineraryDestination: () => destination, nameOf: () => destination,
+    currentTransitQuery: () => ({ stop: stop.id, from: "", to: destination, when: "now" }),
+    coordinatePair: (value) => value === "37.5239,126.9806" ? [37.5239, 126.9806] : Array.isArray(value) ? value : null,
+    esc: String, pair: (labels) => labels[1],
+  });
+
+  assert.deepEqual(Array.from(run('weatherTarget("arrival").point')), [37.5239, 126.9806]);
+  assert.equal(run('weatherTarget("arrival").at'), "2026-12-11T16:25");
+  assert.match(run("transitWeatherCard()"), /Destination weather at planned time[\s\S]*National Museum of Korea · 16:25/);
+  assert.doesNotMatch(run("transitWeatherCard()"), /Weather around arrival/);
+
+  actual = { destination: [37.52, 126.98], arrival: "2026-12-11T16:05+09:00" };
+  assert.deepEqual(Array.from(run('weatherTarget("arrival").point')), [37.52, 126.98]);
+  assert.equal(run('weatherTarget("arrival").at'), "2026-12-11T16:05");
+  assert.match(run("transitWeatherCard()"), /Weather around arrival/);
+});
+
+test("a selected airport preset requests its current forecast without an arrival estimate", async () => {
+  let destination = "Incheon Airport Terminal 1";
+  const requests = [];
+  const run = loadWeather({
+    ui: { page: "transit", transitCompare: true },
+    document: { addEventListener() {}, querySelector: () => null },
+    currentTransitQuery: () => ({ stop: "", from: "", to: destination, when: "now" }),
+    esc: String, pair: (labels) => labels[1],
+    fetch: async (url) => {
+      const params = new URL(url, "https://majung.example").searchParams;
+      requests.push([params.get("lat"), params.get("lon"), params.get("at")]);
+      return { ok: true, json: async () => ({ status: "ok", source: "ecmwf", at: params.get("at"),
+        condition: "clear", temperature: 5 }) };
+    },
+  });
+
+  await run("refreshTransitWeather()");
+  assert.deepEqual(requests, [["37.46", "126.44", "2026-12-11T14:00"]]);
+  assert.match(run("transitWeatherCard()"), /Current destination weather[\s\S]*Incheon International Airport.*Clear/);
+  assert.doesNotMatch(run("transitWeatherCard()"), /Weather around arrival/);
+  assert.equal(run('weatherTarget("arrival")'), null);
+
+  destination = "Unknown Airport";
+  await run("refreshTransitWeather()");
+  assert.equal(requests.length, 1);
+  assert.doesNotMatch(run("transitWeatherCard()"), /Current destination weather/);
+});
+
+test("the rain card offers a shorter walk only when it still reaches the visit on time", () => {
+  const stop = { id: "museum", date: "2026-12-11", time: "16:00" };
+  const original = { minutes: 30, walkMinutes: 14, departure: "2026-12-11T14:00+09:00",
+    arrival: "2026-12-11T14:30+09:00", destination: [37.52, 126.98] };
+  const walking = { ...original, minutes: 40, walkMinutes: 4, arrival: "2026-12-11T14:40+09:00" };
+  const late = { ...walking, minutes: 125, walkMinutes: 1, arrival: "2026-12-11T16:05+09:00" };
+  const run = loadWeather({
+    ui: { page: "transit", transitCompare: true, transitWeatherOpen: false },
+    activeTransitRoute: () => original, transitLookup: { result: { routes: [original, late, walking] } },
+    coordinatePair: (value) => Array.isArray(value) ? value : null,
+    travelStop: () => stop, itineraryDestination: () => "Museum", nameOf: () => "Museum",
+    currentTransitQuery: () => ({ stop: stop.id, from: "Seoul Station", to: "Museum" }),
+    esc: String, pair: (labels) => labels[1], travelMinutes: (minutes) => minutes + " min",
+    button: (command, label) => command + " " + label,
+  });
+  run(`
+    weatherSamples.set(weatherKey(weatherTarget("arrival")), {
+      saved: Date.now(), value: { status: "ok", condition: "rain", temperature: 10 },
+    });
+  `);
+  assert.match(run("transitWeatherCard()"), /Weather around arrival[\s\S]*14 min → 4 min · Arrives 10 min later\.[\s\S]*weather-move\/walking/);
+  stop.time = "14:35";
+  assert.doesNotMatch(run("transitWeatherCard()"), /weather-move\/walking/);
+});
+
+test("rain alternatives show shorter walking and save only after confirmation", async () => {
+  const stop = { id: "museum", date: "2026-12-11", time: "16:00" };
+  const original = { minutes: 30, walkMinutes: 14, transfers: 0, departure: "2026-12-11T14:00+09:00", arrival: "2026-12-11T14:30+09:00" };
+  const walking = { ...original, minutes: 40, walkMinutes: 4, arrival: "2026-12-11T14:40+09:00" };
+  const lookup = { result: { routes: [original, walking] }, selected: 0 };
+  let confirm;
+  let saves = 0;
+  const run = loadWeather({
+    activeTransitRoute: () => lookup.result.routes[lookup.selected], transitLookup: lookup,
+    ui: { page: "weather", routeWeather: true, weatherPeriod: "arrival" },
+    travelStop: () => stop, stopVersion: () => "version", itineraryDestination: () => "Museum",
+    currentTransitQuery: () => ({ stop: stop.id, from: "Seoul Station", to: "Museum" }),
+    esc: String, pair: (labels) => labels[1], travelTimeLabel: (time) => time.slice(11, 16),
+    travelMinutes: (minutes) => minutes + " min", button: (command, label) => command + " " + label,
+    note: String, render() {}, notify() {}, plannerStorageConflict: () => "", withPlannerWriteLock: (run) => run(),
+    confirmChange: (_title, _body, action) => { confirm = action; },
+    persist: () => { saves++; return true; }, chooseTransitAlternative: (index) => { lookup.selected = index; },
+  });
+  const html = run(`
+    const target = { point: [37.55, 126.97], at: "2026-12-11T14:30" };
+    weatherSamples.set(weatherKey(target), { saved: Date.now(), value: { status: "ok", condition: "rain" } });
+    arrivalRainAdvice(target);
+  `);
+  assert.match(html, /Leave as planned.*[\s\S]+Arrive 14:30.*Walk 14 min/);
+  assert.match(html, /Walk less.*[\s\S]+Arrive 14:40.*Walk 4 min/);
+  assert.match(html, /Leave later/);
+  run('confirmWeatherMove("walking")');
+  assert.equal(saves, 0);
+  await confirm();
+  assert.equal(saves, 1);
+  assert.equal(lookup.selected, 1);
+  assert.equal(stop.time, "16:00");
+  assert.equal(stop.weatherMove.arrival, walking.arrival);
+  assert.match(run("savedWeatherMove(travelStop())"), /Walk less.+14:40/);
+});
+
+test("later departure requests a new route and rejects an earlier provider departure", async () => {
+  const original = { departure: "2099-12-11T14:00+09:00" };
+  const earlier = { timed: true, minutes: 25, rides: [], departure: "2099-12-11T14:15+09:00", arrival: "2099-12-11T14:40+09:00" };
+  const later = { ...earlier, departure: "2099-12-11T14:33+09:00", arrival: "2099-12-11T14:58+09:00" };
+  let request;
+  const run = loadWeather({
+    activeTransitRoute: () => original, currentTransitQuery: () => ({ from: "Seoul Station", to: "Museum" }),
+    render() {}, fetch: async (_url, options) => {
+      request = JSON.parse(options.body);
+      return { ok: true, json: async () => ({ status: "ok", routes: [earlier, later] }) };
+    },
+  });
+  await run("lookUpLaterWeatherRoute()");
+  assert.deepEqual(request, { from: "Seoul Station", to: "Museum", departure: "2099-12-11T14:30", lang: "en" });
+  assert.equal(run("laterWeatherRoute.route.arrival"), later.arrival);
+  assert.equal(run('weatherMoveFitsSchedule(laterWeatherRoute.route, { date: "2099-12-11", time: "14:45" })'), false);
+});

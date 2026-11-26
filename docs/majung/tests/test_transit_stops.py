@@ -47,7 +47,7 @@ class TransitStopsTests(unittest.TestCase):
         with patch.object(transit_stops, "patterns", return_value={"9": [local, express, express[::-1]]}):
             express_result = transit_stops.intermediate_stops(subway_ride(**{"from": "Gimpo Airport Station", "to": "Dangsan"}))
             self.assertEqual(express_result, {"stopSource": "seoul_subway", "fromKorean": "김포공항",
-                                              "toKorean": "당산", "intermediateStops": [
+                                              "fromEnglish": "Gimpo Airport", "toKorean": "당산", "toEnglish": "Dangsan", "intermediateStops": [
                 {"name": "마곡나루", "englishName": "Magongnaru"}, {"name": "가양", "englishName": "Gayang"},
                 {"name": "염창", "englishName": "Yeomchang"},
             ]})
@@ -68,10 +68,19 @@ class TransitStopsTests(unittest.TestCase):
             self.assertEqual(transit_stops.intermediate_stops({**ride, "fromLocation": [37.57, 126.97]}), {})
             self.assertEqual(transit_stops.intermediate_stops({**ride, "line": "N17"}), {})
 
-    def test_adjacent_stops_still_include_confirmed_korean_signs(self):
+    def test_adjacent_stops_still_include_confirmed_korean_and_english_signs(self):
         with patch.object(transit_stops, "patterns", return_value={"9": [[station("김포공항", "Gimpo Airport"), station("당산", "Dangsan")]]}):
             result = transit_stops.intermediate_stops(subway_ride(stopCount=1, **{"from": "Gimpo Airport", "to": "Dangsan"}))
-        self.assertEqual(result, {"stopSource": "seoul_subway", "fromKorean": "김포공항", "toKorean": "당산", "intermediateStops": []})
+        self.assertEqual(result, {"stopSource": "seoul_subway", "fromKorean": "김포공항", "fromEnglish": "Gimpo Airport",
+                                  "toKorean": "당산", "toEnglish": "Dangsan", "intermediateStops": []})
+
+    def test_ambiguous_english_sign_does_not_hide_a_confirmed_korean_route(self):
+        first = [station("김포공항", "Gimpo Airport"), station("당산", "Dangsan")]
+        second = [station("김포공항", "Gimpo Int'l Airport"), station("당산", "Dangsan")]
+        with patch.object(transit_stops, "patterns", return_value={"9": [first, second]}):
+            result = transit_stops.intermediate_stops(subway_ride(stopCount=1))
+        self.assertEqual(result, {"stopSource": "seoul_subway", "fromKorean": "김포공항",
+                                  "toKorean": "당산", "toEnglish": "Dangsan", "intermediateStops": []})
 
     def test_different_patterns_with_the_same_endpoints_and_count_do_not_guess(self):
         board, arrive = station("김포공항"), station("당산")

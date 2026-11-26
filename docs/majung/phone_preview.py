@@ -13,21 +13,27 @@ import sys
 from http.client import HTTPSConnection, HTTPException
 from http.server import ThreadingHTTPServer
 from queue import Empty, Queue
-from threading import Thread
+from threading import BoundedSemaphore, Thread
 from time import monotonic, sleep
 from urllib.parse import urlsplit
 
-from serve import App, travel
+from serve import App, shared_image_provider, travel
 
 
 USERNAME = "majung"
 TUNNEL_HOST = re.compile(r"https://([a-z0-9-]+\.trycloudflare\.com)(?=[\s|]|$)")
 MOBILITY_POSTS = {"/api/transit", "/api/weather"}
+PHOTO_POSTS = {"/api/menu", "/api/receipt", "/api/docent"}
 
 
 class PhonePreviewServer(ThreadingHTTPServer):
-    def __init__(self, password, address=("127.0.0.1", 0), handler=None):
+    # A phone loads many same-origin scripts in parallel through the HTTPS proxy.
+    request_queue_size = 128
+
+    def __init__(self, password, address=("127.0.0.1", 0), handler=None, *, photos=False):
         self.public_host = ""
+        self.photos = photos
+        self.photo_slot = BoundedSemaphore(1)
         token = base64.b64encode(f"{USERNAME}:{password}".encode()).decode("ascii")
         self.authorization = ("Basic " + token).encode("ascii")
         super().__init__(address, handler or PhonePreview)
@@ -65,7 +71,8 @@ class PhonePreview(App):
     def end_headers(self):
         self.send_header("X-Robots-Tag", "noindex, nofollow")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Permissions-Policy", "geolocation=(self), camera=(), microphone=()")
+        camera = "(self)" if self.server.photos else "()"
+        self.send_header("Permissions-Policy", f"geolocation=(self), camera={camera}, microphone=()")
         self.send_header("X-Frame-Options", "DENY")
         # JSON responses already carry no-store through App.reply().
         if not getattr(self, "path", "").startswith("/api/"):
@@ -80,6 +87,11 @@ class PhonePreview(App):
         if not self.authorized():
             return
         path = urlsplit(self.path).path
+        if path == "/api/status" and self.server.photos:
+            provider = (shared_image_provider() or ("",))[0]
+            return self.reply(200, {"ready": False, "imageProvider": provider, "menuProvider": provider,
+                                    "docentProvider": provider, "receiptProvider": provider,
+                                    "receiptAvailable": bool(provider)})
         if path != "/api/weather" and not self.static_path(path):
             return self.send_error(404)
         return super().do_GET()
@@ -91,14 +103,23 @@ class PhonePreview(App):
     def do_POST(self):
         if not self.authorized():
             return
-        if self.path not in MOBILITY_POSTS:
+        photo = self.server.photos and self.path in PHOTO_POSTS
+        if not photo and self.path not in MOBILITY_POSTS:
             return self.send_error(404)
         if self.headers.get("Origin") != self.request_origin():
             return self.reply(403, {})
         length = self.headers.get("Content-Length", "")
-        if not length.isascii() or not length.isdecimal() or len(length) > 4 or int(length) > 4096:
+        maximum = 6_000_000 if photo else 4096
+        if not length.isascii() or not length.isdecimal() or len(length) > len(str(maximum)) or not 1 <= int(length) <= maximum:
             return self.reply(413, {})
-        return super().do_POST()
+        if not photo:
+            return super().do_POST()
+        if not self.server.photo_slot.acquire(blocking=False):
+            return self.reply(429, {"error": "photo_analysis_busy"})
+        try:
+            return super().do_POST()
+        finally:
+            self.server.photo_slot.release()
 
 
 def read_tunnel_host(stream, hosts):
@@ -129,9 +150,9 @@ def wait_for_login(host):
     raise RuntimeError("HTTPS 주소에서 휴대폰 테스트 로그인 화면을 확인하지 못했습니다.")
 
 
-def run_preview(cloudflared, minutes):
+def run_preview(cloudflared, minutes, *, photos=False):
     password = secrets.token_urlsafe(18)
-    with PhonePreviewServer(password) as server:
+    with PhonePreviewServer(password, photos=photos) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -151,8 +172,10 @@ def run_preview(cloudflared, minutes):
                         raise RuntimeError("Cloudflare에서 임시 HTTPS 주소를 받지 못했습니다.")
                     server.public_host = host
                     wait_for_login(host)
+                    if photos:
+                        print(f"이미지 바로가기  https://{host}/#images", flush=True)
                     print(f"휴대폰 주소  https://{host}/#transit?compare=1", flush=True)
-                    print(f"날씨 바로가기  https://{host}/#weather", flush=True)
+                    print(f"이동 날씨 바로가기  https://{host}/#transit?compare=1&weather=1", flush=True)
                     print(f"사용자 이름  {USERNAME}")
                     print(f"비밀번호  {password}")
                     print(f"이 창을 열어 두면 {minutes}분 동안 접속할 수 있습니다. Ctrl+C로 종료합니다.", flush=True)
@@ -177,27 +200,33 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cloudflared", default=shutil.which("cloudflared"))
     parser.add_argument("--minutes", default=30, type=int, choices=range(5, 61), metavar="5-60")
+    parser.add_argument("--images", action="store_true", help="Allow menu, receipt, and docent photo analysis.")
     options = parser.parse_args()
     if not options.cloudflared:
         parser.error("cloudflared를 PATH에 등록하거나 --cloudflared로 위치를 지정하세요.")
+    if options.images and (shared_image_provider() or ("",))[0] not in {"codex", "openai"}:
+        parser.error("Set MAJUNG_IMAGE_PROVIDER=codex with a signed-in CLI, or configure MAJUNG_OPENAI_API_KEY.")
     key = os.getenv("MAJUNG_GOOGLE_ROUTES_KEY", "").strip()
-    if not key:
+    if not key and not options.images:
         if not sys.stdin.isatty():
             parser.error("키를 가려서 입력할 수 있는 PowerShell 창에서 실행하세요.")
         key = getpass.getpass("Google Maps Demo Key 또는 Routes API 키 (화면에 표시되지 않음): ").strip()
-    if not key:
-        parser.error("Google Routes 키가 필요합니다.")
-    os.environ["MAJUNG_GOOGLE_ROUTES_KEY"] = key
-    print("서울역에서 국립중앙박물관까지 Google Routes 연결을 확인합니다.", flush=True)
-    result = travel.transit_for({"from": "서울역", "to": "국립중앙박물관"}, "ko")
-    if result["status"] == "no_route":
-        print("Google 요청은 성공했습니다. 현재 출발 시각의 경로는 휴대폰에서 다시 확인하세요.", flush=True)
-    elif result["status"] != "ok":
-        parser.exit(1, f"Google Routes 확인 실패 ({result.get('reason', result['status'])}). 키와 사용 한도를 확인하세요.\n")
+        if not key:
+            parser.error("Google Routes 키가 필요합니다.")
+    if key:
+        os.environ["MAJUNG_GOOGLE_ROUTES_KEY"] = key
+        print("서울역에서 국립중앙박물관까지 Google Routes 연결을 확인합니다.", flush=True)
+        result = travel.transit_for({"from": "서울역", "to": "국립중앙박물관"}, "ko")
+        if result["status"] == "no_route":
+            print("Google 요청은 성공했습니다. 현재 출발 시각의 경로는 휴대폰에서 다시 확인하세요.", flush=True)
+        elif result["status"] != "ok":
+            parser.exit(1, f"Google Routes 확인 실패 ({result.get('reason', result['status'])}). 키와 사용 한도를 확인하세요.\n")
+        else:
+            print(f"Google Routes 확인 완료 ({len(result['routes'])}개 경로).", flush=True)
     else:
-        print(f"Google Routes 확인 완료 ({len(result['routes'])}개 경로).", flush=True)
+        print("Google Routes 키 없이 시작합니다. 사진·날씨를 확인하고 길찾기는 Google 지도에서 열 수 있습니다.", flush=True)
     try:
-        run_preview(options.cloudflared, options.minutes)
+        run_preview(options.cloudflared, options.minutes, photos=options.images)
     except (OSError, RuntimeError) as error:
         parser.exit(1, str(error) + "\n")
 

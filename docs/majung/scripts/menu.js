@@ -32,7 +32,6 @@ function menuScanner() {
         field("translation", text("내 언어로 기록", "In my language"), "text", ui.menuTranslation, 'maxlength="160"') +
         field("price", text("메뉴 단가 (원, 선택)", "Unit price (KRW, optional)"), "number", ui.menuPrice ?? "", 'min="0" max="99999999" step="1" inputmode="numeric"'),
         text("주문 카드 보기", "Show order card"))}
-      ${!menuScan.photo && !ui.menuText ? button("samplemenu", text("예시 사용", "Try example"), "chip") : ""}
     </details>`,
   );
 }
@@ -59,14 +58,23 @@ function menuFeedback() {
   ));
   const won = new Intl.NumberFormat(language, { style: "currency", currency: "KRW" });
   const rows = items.map((item, index) => {
-    const name = menuItemName(item, language) || text("번역 확인 필요", "Translation unavailable");
-    const price = item.price === null ? text("가격 확인 필요", "Confirm price") : won.format(item.price);
+    const translation = menuItemName(item, language);
+    const name = translation || text("번역 확인 필요", "Translation unavailable");
+    const price = item.price === null || item.priceBasis === "unclear" ? text("가격 확인 필요", "Confirm price") : won.format(item.price);
+    const basis = menuPriceBasis(item.priceBasis, text);
+    const review = [item.priceBasis === "unclear" ? text("가격 기준이 불분명해요.", "The basis for this price is unclear.")
+      : item.price === null ? text("가격을 사진에서 확인해 주세요.", "Check the price against the photo.") : "",
+    !translation ? text("메뉴명을 사진에서 확인해 주세요.", "Check the dish name against the photo.") : ""].filter(Boolean).join(" ");
+    const check = menuScan.photo ? `<button type="button" class="chip" data-menu-photo-review="${index}"
+      aria-label="${esc(`${text("사진 보며 수정", "Edit with photo")} · ${translation || item.original}`)}">${esc(text("사진 보며 수정", "Edit with photo"))}</button>` : "";
     return `<li><button type="button" class="ma-menu-item" data-action="menu-item/${index}">
       <span class="ma-menu-item-name"><b dir="auto">${esc(name)}</b></span>
-      <span class="ma-menu-item-price"><bdi>${esc(price)}</bdi>${icon("arrow")}</span>
-    </button>${name !== item.original ? `<details class="ma-menu-original">
+      <span class="ma-menu-item-price"><span><bdi>${esc(price)}</bdi>${basis ? `<small>${esc(basis)}</small>` : ""}</span>${icon("arrow")}</span>
+    </button>${review ? `<div class="ma-menu-review-note"><p>${esc(review)}</p>${check}</div>` : ""}
+    ${name !== item.original || (!review && check) ? `<details class="ma-menu-original">
       <summary>${esc(text("메뉴 원문 보기", "View original name"))}</summary>
       <p dir="auto"${/[가-힣]/u.test(item.original) ? ' lang="ko"' : ""}>${esc(item.original)}</p>
+      ${review ? "" : check}
     </details>` : ""}</li>`;
   });
   return `<section class="ma-menu-results" lang="${language}" aria-labelledby="menu-result-title">
@@ -83,6 +91,48 @@ function menuItemName(item, language) {
   return name;
 }
 
+function menuPriceBasis(value, text) {
+  if (value === "person") return text("1인당", "Per person");
+  if (value === "plate") return text("한 접시당", "Per plate");
+  return "";
+}
+
+document.addEventListener("click", (event) => {
+  const trigger = event.target.closest("[data-menu-photo-review]");
+  if (!trigger || !menuScan.photo || !menuScan.result) return;
+  const index = Number(trigger.dataset.menuPhotoReview);
+  const { items, language } = menuScan.result;
+  const item = items[index];
+  if (!item) return;
+  const text = (ko, en) => t(ko, en, language);
+  const basisChoices = [
+    ["unspecified", text("사진에 기준 표시 없음", "No basis printed")],
+    ["person", menuPriceBasis("person", text)],
+    ["plate", menuPriceBasis("plate", text)],
+    ["unclear", text("아직 확인 못 함", "Still unclear")],
+  ];
+  openPhotoReview({ title: text("메뉴판 원본과 비교", "Check the original menu"), source: menuScan.photo,
+    alt: text("촬영한 메뉴판", "Photographed menu"), text,
+    fields: field("original", text("사진에 적힌 메뉴명", "Printed menu name"), "text", item.original, 'required maxlength="160"') +
+      (language === "ko" ? "" : field("translated", text("번역된 메뉴명", "Translated menu name"), "text", item.translated, 'maxlength="160"')) +
+      field("korean", text("한국어 주문용 메뉴명", "Korean name for ordering"), "text", item.korean, 'required maxlength="160" pattern=".*[가-힣].*"') +
+      field("price", text("가격 (원)", "Price (KRW)"), "number", item.price ?? "", 'min="0" max="99999999" step="1" inputmode="numeric"') +
+      opts("priceBasis", text("가격 기준", "Price basis"), basisChoices, item.priceBasis || "unspecified"),
+    save: (values) => {
+      const shownName = values.original.trim() || item.original;
+      const typedKorean = values.korean.trim();
+      const korean = shownName !== item.original && typedKorean === item.korean && /[가-힣]/u.test(shownName)
+        ? shownName : typedKorean;
+      items[index] = { ...item, original: shownName, korean,
+        translated: language === "ko" ? korean : values.translated.trim(),
+        priceBasis: values.priceBasis, price: values.price === "" || values.priceBasis === "unclear" ? null : Number(values.price) };
+      closeDialog(false);
+      redrawMenu();
+      document.querySelector(`[data-action="menu-item/${index}"]`)?.focus();
+    },
+  });
+});
+
 function koreanQuantity(quantity) {
   const ones = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉"];
   const tens = ["", "열", "스물", "서른", "마흔", "쉰", "예순", "일흔", "여든", "아흔"];
@@ -91,6 +141,7 @@ function koreanQuantity(quantity) {
 
 function menuOrderPhrase(menu) {
   const quantity = Number.isInteger(menu.quantity) && menu.quantity >= 1 && menu.quantity <= 99 ? menu.quantity : 1;
+  if (menu.priceBasis === "person") return `${menu.original} ${koreanQuantity(quantity)} 사람 먹을 만큼 주세요.`;
   return `${menu.original} ${koreanQuantity(quantity)} 개 주세요.`;
 }
 
@@ -163,7 +214,8 @@ function selectMenuItem(index) {
     printedName: item.original === item.korean ? undefined : item.original,
     translation: menuItemName(item, menuScan.result.language),
     language: menuScan.result.language,
-    price: item.price,
+    price: item.priceBasis === "unclear" ? null : item.price,
+    priceBasis: item.priceBasis,
     quantity: 1,
   };
   persist();
@@ -185,10 +237,12 @@ function orderCardActions(text) {
 }
 
 function orderQuantityField(text) {
+  const basis = menuPriceBasis(state.lastMenu.priceBasis, text);
+  const orderPrice = text("확인한 단가 (원, 선택)", "Confirmed unit price (KRW, optional)");
   return `<div class="ma-order-fields"><label>${esc(text("주문 수량", "Order quantity"))}
     <input id="order-quantity" type="number" inputmode="numeric" min="1" max="99" step="1"
       value="${esc(state.lastMenu.quantity ?? 1)}" required></label>
-    <label>${esc(text("확인한 단가 (원, 선택)", "Confirmed unit price (KRW, optional)"))}
+    <label>${esc(basis ? `${orderPrice} · ${basis}` : orderPrice)}
       <input id="order-price" type="number" inputmode="numeric" min="0" max="99999999" step="1"
         value="${esc(state.lastMenu.price ?? "")}"></label></div>`;
 }

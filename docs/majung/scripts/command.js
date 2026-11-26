@@ -13,7 +13,6 @@ const commandPages = [
   "map",
   "transit",
   "card",
-  "weather",
   "scan",
   "phrases",
   "access",
@@ -30,7 +29,7 @@ const commandPages = [
 const commandSuggestions = [
   ["trip", "plan", "explore", "builder"],
   ["transit", "card", "map", "phrases"],
-  ["explore", "plan", "weather", "scan"],
+  ["explore", "plan", "transit", "scan"],
   ["depart", "transit", "plan", "wallet"],
   ["journal", "wallet", "saved", "community"],
 ];
@@ -39,7 +38,7 @@ function commandPage(key) {
   return {
     label: pair(page),
     glyph: page[2],
-    fields: [...page.slice(0, 2), aliases[key] || ""],
+    fields: [...page.slice(0, 2), aliases[key] || "", ...(key === "transit" ? [aliases.weather || ""] : [])],
     action: "go/" + key,
   };
 }
@@ -292,10 +291,10 @@ function openTools() {
       ),
     ],
     [
-      "weather",
+      "transit",
       t(
-        "서울의 시간대별 기온과 강수량을 확인해요.",
-        "Check hourly temperatures and rain in Seoul.",
+        "다음 일정까지 갈 경로와 도착 무렵 날씨를 확인해요.",
+        "Check routes and arrival weather for your next stop.",
       ),
     ],
     [
@@ -321,7 +320,7 @@ function openTools() {
       ],
       [
         t("여행 중", "During your stay"),
-        ["map", "access", "weather", "rescue", "plan", "saved"],
+        ["map", "access", "rescue", "plan", "saved"],
       ],
       [
         t("말하기와 결제", "Speaking & spending"),

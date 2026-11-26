@@ -138,7 +138,7 @@ function catalog() {
     const host = document.createElement("div");
     const snapshot = { ...ui };
     Object.assign(ui, { edit: "", place: "", receipt: null, scan: "menu" });
-    if (id === "transit") Object.assign(ui, { transitCompare: false, travelSample: false });
+    if (id === "transit") ui.transitCompare = false;
     try {
       host.innerHTML = screens[key]();
     } finally {
