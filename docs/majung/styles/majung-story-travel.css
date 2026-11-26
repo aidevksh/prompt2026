@@ -3,12 +3,7 @@
   margin-block: .6rem 1rem;
 }
 
-:root:not(.contrast) .ma-transit-heading small {
-  color: var(--accent);
-  font-weight: 700;
-}
-
-:root:not(.contrast):not(.large) .ma-transit-heading h2 {
+:root:not(.large) .ma-transit-heading h1 {
   margin: 0;
   font-size: clamp(1.5rem, 4.5vw, 2.15rem);
   line-height: 1.15;
@@ -20,15 +15,6 @@
   color: var(--muted);
 }
 
-:root:not(.contrast) .ma-transit-heading p {
-  justify-self: start;
-  padding: .3rem .65rem;
-  border-radius: 999px;
-  color: var(--story-mint-ink);
-  background: var(--story-mint);
-  line-height: 1.35;
-}
-
 :root:not(.contrast) .ma-transit-overview .ma-travel-highlight {
   align-items: center;
   gap: .55rem;
@@ -38,11 +24,23 @@
 }
 
 :root:not(.contrast) .ma-transit-overview .ma-travel-highlight > span {
-  padding-inline-start: .65rem;
-  border-inline-start: 1px solid var(--line);
-  color: var(--ink);
-  font-weight: 700;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+.ma-transit-story:has(#transit-route-options[open])
+  :is(.ma-transit-start, .ma-transit-recommendation, .ma-transit-details,
+      [data-transit-weather-result], .ma-transit-settings) {
+  display: none;
+}
+
+.ma-transit-story:has([data-transit-compare]):not(:has(.ma-transit-follow))
+  :is(#transit-route-options:not([open]), .ma-transit-follow-entry):not(:focus-within) {
+  display: none;
+}
+
+.ma-transit-story:has(.ma-transit-follow) [data-trip-weather-summary] {
+  display: none;
 }
 
 :root:not(.contrast) :is(.ma-transit-overview, .ma-travel-route-detail) .ma-travel-clock {
@@ -116,12 +114,6 @@
   border: 0;
 }
 
-.ma-transit-options legend {
-  margin-block-end: .45rem;
-  padding: 0;
-  font-weight: 700;
-}
-
 .ma-transit-options label {
   display: grid;
   grid-template-columns: 1rem minmax(0, 1fr) auto;
@@ -184,14 +176,6 @@
   white-space: normal;
 }
 
-.ma-transit-walking-savings {
-  margin: 0;
-  color: var(--story-mint-ink);
-  padding: .55rem .65rem;
-  border-radius: 10px;
-  background: var(--story-mint);
-}
-
 :root:not(.contrast) .ma-transit-follow {
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -235,7 +219,7 @@
 }
 
 :root:not(.contrast) .ma-weather-inline {
-  padding: .8rem;
+  padding: .4rem .65rem;
   border-radius: 14px;
   background: var(--wash);
 }
@@ -253,8 +237,8 @@
 }
 
 :root:not(.contrast) .ma-weather-inline-option {
-  gap: .5rem;
-  margin-block-start: .65rem;
+  gap: .3rem;
+  margin-block-start: 0;
   padding: .55rem .65rem;
   border-radius: 11px;
   background: var(--story-mint);

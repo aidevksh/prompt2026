@@ -661,23 +661,15 @@ function destinationWeatherLabel(target) {
 
 function tripWeatherSummary(route, stop) {
   const target = weatherTarget("arrival", stop, true);
-  const rain = target?.timing === "arrival" && routeRainLikely(cachedWeather(target));
-  const walking = rain && route ? weatherMoveOptions()?.walking : null;
+  if (target?.timing !== "arrival" || !routeRainLikely(cachedWeather(target))) return "";
+  const walking = route && weatherMoveOptions()?.walking;
   const canChooseWalking = walking && Number.isFinite(route.walkMinutes) && weatherMoveFitsSchedule(walking, weatherMoveStop());
-  const arriveChange = walking && Math.round((Date.parse(walking.arrival) - Date.parse(route.arrival)) / 60000);
-  const timing = Number.isFinite(arriveChange) && arriveChange !== 0
-    ? arriveChange > 0 ? t("도착이 ", "Arrives ") + travelMinutes(arriveChange) + t(" 늦어요.", " later.")
-      : t("도착이 ", "Arrives ") + travelMinutes(-arriveChange) + t(" 빨라요.", " earlier.")
-    : "";
-  const summary = [target?.label, target?.timing === "planned" ? target.at.slice(11, 16) : "", tripWeatherLine(target)]
-    .filter(Boolean).join(" · ");
-  return `<p class="ma-weather-inline-label" role="status"><strong>${esc(destinationWeatherLabel(target))}</strong>
-    <span>${esc(summary)}</span></p>
-    ${canChooseWalking ? `<div class="ma-weather-inline-option"><p>${esc(t("도보 ", "Walking ") +
-      travelMinutes(route.walkMinutes) + " → " + travelMinutes(walking.walkMinutes) + (timing ? " · " + timing : ""))}</p>
-      <button class="chip" type="button" data-transit-compare aria-controls="transit-route-options">
+  return `<div class="ma-weather-inline-option">
+    <p class="ma-weather-inline-label" role="status">${esc(t("도착 무렵 비 예상", "Rain expected near arrival"))}</p>
+    ${canChooseWalking ? `<button class="chip" type="button" data-transit-compare aria-controls="transit-route-options">
         ${esc(t("비 오는 날 경로 비교", "Compare routes in the rain"))}
-      </button></div>` : ""}`;
+      </button>` : ""}
+  </div>`;
 }
 
 function tripWeatherDetails(stop) {

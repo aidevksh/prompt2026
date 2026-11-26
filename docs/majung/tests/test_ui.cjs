@@ -577,7 +577,7 @@ test("first-time route search leads with destination and honors arrival mode whe
       const editor = first.match(/<details[^>]*ma-transit-editor"[^>]*>/)?.[0];
       assert.ok(editor);
       assert.doesNotMatch(editor, /\sopen(?:\s|>)/);
-      assert.match(first, /Search addresses or change the time[\s\S]*Find routes/);
+      assert.match(first, /data-transit-disclosure="tools"\s*>[\s\S]*Enter an address or time[\s\S]*Find routes/);
       assert.match(first, /name="from" type="text" value=""/);
       assert.match(first, /data-transit-schedule hidden disabled/);
       const results = [{ minutes: 10, walkMinutes: 4, transfers: 0, fareKrw: 1450,

@@ -25,24 +25,25 @@ function menuScanner() {
     ${menuFeedback()}
     ${!provider ? `<p class="ma-menu-feedback">${esc(photoProviderUnavailable(text))}</p>` : ""}
     ${retakeForMore && provider ? picker + privacy : ""}
-    ${!menuScan.pending ? `<div class="ma-menu-options">
-      <details class="ma-menu-input" id="menu-photo-language">
-        <summary>${esc(text("언어", "Language"))} · <bdi>${esc(nativeName(language))}</bdi></summary>
+    ${!menuScan.pending ? `<details class="ma-menu-input" id="menu-photo-options"${!provider ? " open" : ""}>
+      <summary>${esc(text("메뉴판 옵션", "Menu options"))}</summary>
+      <div class="ma-menu-options">
         ${photoLanguageField("menu-language", language, text("번역 언어", "Translation language"))}
-      </details>
-      ${selectedPhoto ? `<details class="ma-menu-input">
-        <summary>${esc(text("선택한 사진", "Selected image"))}</summary>
-        <img class="preview" alt="${esc(text("선택한 사진", "Selected image"))}" src="${esc(menuScan.photo)}">
-        ${provider && hasDishes && !retakeForMore ? picker + privacy : ""}
-      </details>` : ""}
-      <details class="ma-menu-input"><summary>${esc(text("직접 입력", "Enter manually"))}</summary>
-        ${form("menu",
-          field("original", text("메뉴 원문", "Original menu item"), "text", ui.menuText, 'required maxlength="160"') +
-          field("translation", text("내 언어로 기록", "In my language"), "text", ui.menuTranslation, 'maxlength="160"') +
-          field("price", text("메뉴 단가 (원, 선택)", "Unit price (KRW, optional)"), "number", ui.menuPrice ?? "", 'min="0" max="99999999" step="1" inputmode="numeric"'),
-          text("주문 카드 보기", "Show order card"))}
-      </details>
-    </div>` : ""}
+        ${selectedPhoto ? `<details class="ma-menu-input">
+          <summary>${esc(text("선택한 사진", "Selected image"))}</summary>
+          <img class="preview" alt="${esc(text("선택한 사진", "Selected image"))}" src="${esc(menuScan.photo)}">
+          ${provider && hasDishes && !retakeForMore ? picker + privacy : ""}
+        </details>` : ""}
+        <details class="ma-menu-input">
+          <summary>${esc(text("직접 입력", "Enter manually"))}</summary>
+          ${form("menu",
+            field("original", text("메뉴 원문", "Original menu item"), "text", ui.menuText, 'required maxlength="160"') +
+            field("translation", text("내 언어로 기록", "In my language"), "text", ui.menuTranslation, 'maxlength="160"') +
+            field("price", text("메뉴 단가 (원, 선택)", "Unit price (KRW, optional)"), "number", ui.menuPrice ?? "", 'min="0" max="99999999" step="1" inputmode="numeric"'),
+            text("주문 카드 보기", "Show order card"))}
+        </details>
+      </div>
+    </details>` : ""}
   </section>`;
 }
 
@@ -82,14 +83,14 @@ function menuFeedback() {
       <span class="ma-menu-item-price"><span><bdi>${esc(price)}</bdi>${basis ? `<small>${esc(basis)}</small>` : ""}</span>${icon("arrow")}</span>
     </button>${review ? `<div class="ma-menu-review-note"><p>${esc(review)}</p>${check}</div>` : ""}
     ${name !== item.original || (!review && check) ? `<details class="ma-menu-original">
-      <summary>${esc(text("메뉴 원문 보기", "View original name"))}</summary>
+      <summary>${esc(text("메뉴 원문", "Original name"))}</summary>
       <p dir="auto"${/[가-힣]/u.test(item.original) ? ' lang="ko"' : ""}>${esc(item.original)}</p>
       ${review ? "" : check}
     </details>` : ""}</li>`;
   });
   return `<section class="ma-menu-results" lang="${language}" aria-labelledby="menu-result-title">
     <h2 id="menu-result-title" tabindex="-1">${esc(text("주문할 메뉴를 선택하세요", "Choose a dish to order"))}</h2>
-    ${needsRetake ? `<p class="ma-menu-note">${esc(text("더 많은 메뉴를 보려면 아직 읽지 못한 구역을 가까이 찍어주세요.", "For more dishes, take a closer photo of the remaining section."))}</p>` : ""}
+    ${needsRetake ? `<p class="ma-menu-note">${esc(text("나머지 메뉴는 가까이 찍어주세요.", "Photograph the remaining dishes up close."))}</p>` : ""}
     <ul>${rows.join("")}</ul>
   </section>`;
 }
@@ -166,7 +167,7 @@ function redrawMenu(focusResults = false) {
   const restoreLanguage = document.activeElement?.id === "menu-language";
   render();
   if (restoreLanguage) {
-    const languageOptions = document.getElementById("menu-photo-language");
+    const languageOptions = document.getElementById("menu-photo-options");
     if (languageOptions) {
       languageOptions.open = true;
       document.getElementById("menu-language")?.focus({ preventScroll: true });
@@ -245,12 +246,13 @@ function menuOrderCard() {
   const menu = state.lastMenu;
   const language = ui.menuTranslationLang || state.lang;
   const text = (ko, en) => t(ko, en, language);
+  const translation = ui.menuTranslation === menu.original ? "" : ui.menuTranslation;
   const price = Number.isInteger(menu.price)
     ? new Intl.NumberFormat(language, { style: "currency", currency: "KRW" }).format(menu.price)
     : "";
   return `<section class="ma-menu-flow ma-menu-order-flow" lang="${esc(language)}" dir="auto">
-    ${ui.menuTranslation || price ? `<div class="ma-menu-selection">
-      <span dir="auto">${esc(ui.menuTranslation)}</span>
+    ${translation || price ? `<div class="ma-menu-selection">
+      ${translation ? `<span dir="auto">${esc(translation)}</span>` : ""}
       ${price ? `<bdi>${esc(price)}</bdi>` : ""}
     </div>` : ""}
     <div class="showcard ma-menu-order">
@@ -267,7 +269,7 @@ function menuOrderCard() {
 function orderCardActions(text) {
   const order = state.orderItems;
   return `<details class="ma-menu-input ma-order-draft"${order.length ? " open" : ""}>
-    <summary>${esc(text("이번 주문", "Current order"))} (${order.length})</summary>
+    <summary>${esc(text("이번 주문", "Current order"))}${order.length ? " (" + order.length + ")" : ""}</summary>
     ${order.length ? `<ul>${order.map((row) => `<li>
       <span>${esc(row.label || row.name)} × ${row.quantity}${Number.isInteger(row.unitPrice) ? ` · ${esc(money(row.unitPrice * row.quantity))}` : ""}</span>
       <button type="button" class="chip" data-action="remove-order/${esc(row.id)}" aria-label="${esc(text("주문 품목 삭제", "Remove order item") + " · " + (row.label || row.name))}">${esc(text("삭제", "Remove"))}</button>
@@ -284,7 +286,7 @@ function orderQuantityField(text) {
   const orderPrice = text("확인한 단가 (원, 선택)", "Confirmed unit price (KRW, optional)");
   const quantity = state.lastMenu.quantity ?? 1;
   return `<div class="ma-order-fields"><div>
-    <label for="order-quantity">${esc(text("주문 수량", "Order quantity"))}</label>
+    <label for="order-quantity">${esc(text("수량", "Quantity"))}</label>
     <div class="ma-order-stepper">
       <button type="button" id="order-quantity-minus" class="chip" data-action="order-quantity/minus"
         aria-label="${esc(text("수량 줄이기", "Decrease quantity"))}" aria-disabled="${quantity <= 1}">−</button>

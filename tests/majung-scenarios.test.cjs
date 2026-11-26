@@ -924,6 +924,7 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   await tap('[data-action="transit-location"]');
   await tap('[data-transit-compare]');
   const comparison = page.locator('#transit-route-options');
+  assert.equal(await page.locator('.ma-transit-recommendation:visible, .ma-transit-settings:visible, [data-transit-weather-result]:visible').count(), 0);
   const shorterWalk = comparison.locator('label').filter({ has: page.locator('input[value="1"]') });
   assert.match(await shorterWalk.innerText(), /Least walking[\s\S]*Walk 4 min/);
   await shorterWalk.tap();

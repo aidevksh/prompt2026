@@ -435,10 +435,9 @@ function homeActions({ kind, stop, key }) {
     content = nextTripTravelCard(stop, { home: true });
   } else if (kind === "menu") {
     content = `<section aria-labelledby="ma-home-heading">
-      <h1 id="ma-home-heading">${esc(t("메뉴판을 읽어드릴까요?", "Would you like help ordering?"))}</h1>
+      <h1 id="ma-home-heading">${esc(t("도착했어요", "Arrived"))}</h1>
       <div class="ma-next-journey-card ma-next-journey-info">
         <h2 dir="auto">${esc(nameOf(stop))}</h2>
-        <p>${esc(t("도착을 확인했어요.", "You’ve confirmed your arrival."))}</p>
         ${button("scan/menu", t("메뉴판 찍기", "Take a menu photo"), "primary", "camera")}
       </div>
       ${button("home-arrival-dismiss/" + stop.id, t("주문 건너뛰기", "Skip ordering"), "ma-home-next")}
@@ -447,7 +446,6 @@ function homeActions({ kind, stop, key }) {
     content = `<section aria-labelledby="ma-home-heading">
       <h1 id="ma-home-heading">${esc(t("어디로 갈까요?", "Where are you going?"))}</h1>
       <div class="ma-next-journey-card ma-next-journey-info">
-        <p>${esc(t("가고 싶은 장소를 고르면 지금 위치에서 안내해요.", "Choose a destination for directions from your location."))}</p>
         ${button("travel-transit", t("목적지 고르기", "Choose a destination"), "primary", "route")}
       </div>
     </section>`;
@@ -499,7 +497,7 @@ function drawWorkspace(focus, activeCommand) {
     ? `<a class="ma-back" href="${esc(menuBack || "#" + menuParent)}">${icon("back")}<span>${
       esc(menuBack ? t("길 안내로 돌아가기", "Back to directions") : pair(pages[menuParent]))
     }</span></a>`
-    : ui.transitCompare ? button("go/home", label, "ma-back", "back") : "";
+    : ui.transitCompare ? button("go/home", t("홈", "Home"), "ma-back", "back") : "";
   const content = home ? homeActions(homeJourneyContext())
     : chat ? screens.assistant()
     : '<div class="task-body' +
@@ -515,9 +513,7 @@ function drawWorkspace(focus, activeCommand) {
             "ma-back",
             "back",
           ))) +
-      "<h1>" +
-      esc(title) +
-      "</h1></div>" +
+      (ui.transitCompare ? "" : "<h1>" + esc(title) + "</h1>") + "</div>" +
       (tripPage
         ? '<div class="ma-trip-grid">' + inspectorContent(true) + "</div>"
         : screens[ui.page]()) +

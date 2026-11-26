@@ -79,22 +79,26 @@ test("trip weather requests only arrival until opened, then reuses matching fore
   ]);
 });
 
-test("a named itinerary stop shows the visit forecast until a route provides an arrival time", () => {
+test("weather details distinguish the visit time from an estimated route arrival", () => {
   const stop = { id: "visit", date: "2026-12-11", time: "16:25" };
   const destination = "National Museum of Korea";
   let actual = null;
   const run = loadWeather({
     places: { national: [["국립중앙박물관", destination], [], [], 0, "37.5239,126.9806"] },
     activeTransitRoute: () => actual, travelStop: () => stop,
+    transitLookup: { result: { routes: [] } },
     itineraryDestination: () => destination, nameOf: () => destination,
     currentTransitQuery: () => ({ stop: stop.id, from: "", to: destination, when: "now" }),
     coordinatePair: (value) => value === "37.5239,126.9806" ? [37.5239, 126.9806] : Array.isArray(value) ? value : null,
-    esc: String, pair: (labels) => labels[1],
+    esc: String, pair: (labels) => labels[1], external: (_id, _url, label) => label,
   });
 
   assert.deepEqual(Array.from(run('weatherTarget("arrival").point')), [37.5239, 126.9806]);
   assert.equal(run('weatherTarget("arrival").at'), "2026-12-11T16:25");
-  assert.match(run("transitWeatherCard()"), /Destination weather at planned time[\s\S]*National Museum of Korea · 16:25/);
+  assert.match(run("transitWeatherCard()"), /Weather details/);
+  assert.doesNotMatch(run("transitWeatherCard()"), /National Museum of Korea/);
+  run("ui.transitWeatherOpen = true");
+  assert.match(run("transitWeatherCard()"), /Destination weather at planned time · National Museum of Korea/);
   assert.doesNotMatch(run("transitWeatherCard()"), /Weather around arrival/);
 
   actual = { destination: [37.52, 126.98], arrival: "2026-12-11T16:05+09:00" };
@@ -111,6 +115,7 @@ test("a selected airport preset requests its current forecast without an arrival
     document: { addEventListener() {}, querySelector: () => null },
     currentTransitQuery: () => ({ stop: "", from: "", to: destination, when: "now" }),
     esc: String, pair: (labels) => labels[1],
+    external: (_id, _url, label) => label, travelTimeLabel: (value) => value?.slice(11, 16),
     fetch: async (url) => {
       const params = new URL(url, "https://majung.example").searchParams;
       requests.push([params.get("lat"), params.get("lon"), params.get("at")]);
@@ -121,11 +126,14 @@ test("a selected airport preset requests its current forecast without an arrival
 
   await run("refreshTransitWeather()");
   assert.deepEqual(requests, [["37.46", "126.44", "2026-12-11T14:00"]]);
-  assert.match(run("transitWeatherCard()"), /Current destination weather[\s\S]*Incheon International Airport.*Clear/);
+  assert.doesNotMatch(run("transitWeatherCard()"), /Incheon International Airport|Clear|ECMWF/);
+  run("ui.transitWeatherOpen = true");
+  assert.match(run("transitWeatherCard()"), /Current destination weather · Incheon International Airport[\s\S]*Clear[\s\S]*ECMWF IFS · Open-Meteo/);
   assert.doesNotMatch(run("transitWeatherCard()"), /Weather around arrival/);
   assert.equal(run('weatherTarget("arrival")'), null);
 
   destination = "Unknown Airport";
+  run("ui.transitWeatherOpen = false");
   await run("refreshTransitWeather()");
   assert.equal(requests.length, 1);
   assert.doesNotMatch(run("transitWeatherCard()"), /Current destination weather/);
@@ -151,8 +159,11 @@ test("the rain card offers a shorter walk only when it still reaches the visit o
       saved: Date.now(), value: { status: "ok", condition: "rain", temperature: 10 },
     });
   `);
-  assert.match(run("transitWeatherCard()"), /Weather around arrival[\s\S]*14 min → 4 min · Arrives 10 min later\.[\s\S]*data-transit-compare[^>]*aria-controls="transit-route-options"[^>]*>\s*Compare routes in the rain/);
+  const brief = run("transitWeatherCard()");
+  assert.match(brief, /Rain expected near arrival[\s\S]*data-transit-compare[^>]*aria-controls="transit-route-options"[^>]*>\s*Compare routes in the rain/);
+  assert.doesNotMatch(brief, /Museum|10°C|Walking|Arrives 10 min later/);
   stop.time = "14:35";
+  assert.match(run("transitWeatherCard()"), /Rain expected near arrival/);
   assert.doesNotMatch(run("transitWeatherCard()"), /data-transit-compare/);
 });
 
