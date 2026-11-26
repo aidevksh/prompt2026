@@ -35,45 +35,141 @@
 .ma-next-journey .ma-travel-links { margin-block: .8rem 0; }
 .ma-next-journey .ma-travel-links button { justify-content: center; min-block-size: 44px; inline-size: min(100%, 21rem); }
 
-.ma-home-help {
-  margin-block: 1rem;
+.ma-home-flow {
+  box-sizing: border-box;
+  inline-size: min(100%, 35rem);
+  margin-inline: auto;
+  padding: clamp(.9rem, 3vw, 1.5rem) var(--content-gutter) 1rem;
 }
 
-.ma-home-help h2 {
-  margin: 0 0 .35rem;
-  font-size: clamp(1.05rem, 4vw, 1.28rem);
-}
-
-.ma-home-help button {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: .65rem;
-  inline-size: 100%;
-  min-block-size: 44px;
-  padding: .35rem .1rem;
-  border: 0;
-  border-block-end: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
-  color: var(--ink);
-  text-align: start;
+.ma-home-flow h1 {
+  margin: 0 0 .8rem;
+  font-size: clamp(1.65rem, 6vw, 2rem);
+  line-height: 1.12;
+  letter-spacing: -.04em;
   overflow-wrap: anywhere;
 }
 
-.ma-home-help button:hover { color: var(--accent); }
-.ma-home-help-icon {
+.ma-home-flow .ma-next-journey-info {
   display: grid;
-  place-items: center;
-  inline-size: 1.8rem;
-  block-size: 1.8rem;
-  border-radius: 8px;
-  background: var(--wash);
-  color: var(--accent);
+  gap: .4rem;
 }
 
-.ma-home-help-icon svg { inline-size: 1rem; block-size: 1rem; }
-.ma-home-help-arrow { color: var(--accent); font-size: 1.18rem; }
+.ma-home-flow .ma-next-journey-info h2 {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.ma-home-flow .ma-next-journey-info p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.ma-home-flow .ma-next-journey-info button {
+  justify-content: center;
+  inline-size: 100%;
+  min-block-size: 46px;
+  margin-block-start: .3rem;
+}
+
+.ma-home-destination-photo {
+  position: relative;
+  isolation: isolate;
+}
+
+.ma-home-destination-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #1e1428e6, transparent 78%);
+}
+
+.ma-home-flow .ma-next-journey-photo {
+  block-size: clamp(8.6rem, 25vw, 12rem);
+}
+
+.ma-home-destination-photo time {
+  position: absolute;
+  z-index: 1;
+  inset-block-end: .6rem;
+  inset-inline-start: 1rem;
+  color: #fff;
+}
+
+.ma-home-flow time {
+  font-size: .86rem;
+  font-weight: 700;
+}
+
+.ma-home-help,
+.ma-home-more > div {
+  display: grid;
+  gap: .5rem;
+}
+
+.ma-home-help { margin-block-start: .55rem; }
+
+.ma-home-help :is(button, a) {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  min-block-size: 44px;
+  padding: .4rem .55rem;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: start;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.ma-home-help .ma-home-menu {
+  min-block-size: 46px;
+  border-block-end: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--accent);
+  font-weight: 750;
+}
+
+.ma-home-menu::after {
+  content: "";
+  flex: 0 0 .48rem;
+  block-size: .48rem;
+  margin-inline-start: auto;
+  margin-inline-end: .25rem;
+  border-block-start: 2px solid currentColor;
+  border-inline-end: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
+[dir="rtl"] .ma-home-menu::after { transform: rotate(-45deg); }
+
+.ma-home-help svg { flex: 0 0 1.12rem; block-size: 1.12rem; }
+.ma-home-help :is(button, a):hover { color: var(--accent); }
+
+.ma-home-more summary {
+  min-block-size: 44px;
+  align-content: center;
+  padding: .35rem .55rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.ma-home-more > div { padding-inline-start: .85rem; }
+.ma-home-help .ma-home-chat { justify-self: start; color: var(--muted); }
+
+.ma-scroll-home > .ma-compose-wrap { position: static; }
+
+.ma-welcome .ma-hero h2 {
+  max-inline-size: 16ch;
+  margin: 0;
+  color: inherit;
+  font-size: clamp(1.55rem, 5vw, 2.2rem);
+  line-height: 1.12;
+  letter-spacing: -.035em;
+}
 
 @media (max-width: 640px) {
   .ma-next-journey .ma-travel-links button { inline-size: 100%; }

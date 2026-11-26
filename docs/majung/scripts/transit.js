@@ -424,11 +424,12 @@ function transitFollowPanel(route) {
     ${stale ? `<p class="ma-travel-source">${esc(t("출발 전에 조회한 경로예요. 운행 변경은 지도에서 확인하세요.", "These steps use the route you started. Check Maps for service changes."))}</p>` : ""}
     <div class="actions ma-transit-follow-actions">
       ${step ? button("transit-follow/next", advance, "primary") : ""}
-      ${arrivalStop ? button("transit-follow/arrive", t("도착했어요", "I arrived"), "primary") : ""}
-      ${!step ? button("scan/menu", t("메뉴판 찍고 주문하기", "Read a menu"), arrivalStop ? "light" : "primary", "camera") : ""}
+      ${!step ? button("transit-follow/arrive-menu", t("메뉴판 찍고 주문하기", "Scan a menu to order"), "primary", "camera") : ""}
+      ${arrivalStop ? button("transit-follow/arrive", t("도착 기록하고 다음 일정 보기", "Mark arrival and continue itinerary"), "light") : ""}
       ${index > 0 ? button("transit-follow/back", t("이전 단계", "Previous step"), "light") : ""}
       ${button("transit-follow/end", t("안내 끝내기", "End directions"), "light")}
     </div>
+    ${step ? button("transit-follow/arrive-menu", t("도착했어요 · 메뉴판 찍기", "I’ve arrived · scan a menu"), "light", "camera") : ""}
   </section>`;
 }
 
@@ -438,19 +439,30 @@ function transitArrivalStop() {
     currentTransitQuery(stop).to === itineraryDestination(stop) ? stop : null;
 }
 
-async function confirmTransitArrival(journey) {
+function openTransitMenu() {
+  if (transitFollow.route) transitFollow.index = transitFollowSteps(transitFollow.route).length;
+  route("scan", { mode: "menu", from: "transit", ...(ui.travelStopId ? { stop: ui.travelStopId } : { manual: 1 }) });
+}
+
+async function confirmTransitArrival(journey, openMenu = false) {
   const stop = transitArrivalStop();
-  if (!stop) return;
+  const canArrive = () => {
+    if (journey) return transitFollow.route === journey && selectedTransitRoute() === journey &&
+      (openMenu || transitFollow.index >= transitFollowSteps(journey).length);
+    const trip = currentTransitQuery();
+    return !!trip.from && trip.from === trip.to;
+  };
+  if (!stop) {
+    if (openMenu && canArrive()) openTransitMenu();
+    return;
+  }
   const attendance = transitAttendanceKey(stop);
   const hash = location.hash;
   const result = await withPlannerWriteLock(() => {
     const conflict = plannerStorageConflict();
     if (conflict) return { ok: false, message: conflict };
-    const trip = currentTransitQuery();
-    const finished = journey ? transitFollow.route === journey && selectedTransitRoute() === journey &&
-      transitFollow.index >= transitFollowSteps(journey).length : !!trip.from && trip.from === trip.to;
     if (location.hash !== hash || ui.page !== "transit" || transitArrivalStop() !== stop ||
-        transitAttendanceKey(stop) !== attendance || !finished) return { ok: false };
+        transitAttendanceKey(stop) !== attendance || !canArrive()) return { ok: false };
     const previous = stop.transitArrived;
     stop.transitArrived = { key: attendance, date: itineraryClock().date, at: Date.now() };
     if (!persist()) {
@@ -462,6 +474,11 @@ async function confirmTransitArrival(journey) {
   });
   if (!result.ok) {
     if (result.message) notify(result.message);
+    return;
+  }
+  if (openMenu) {
+    if (location.hash === hash) openTransitMenu();
+    notify(t("도착을 기록했어요.", "Arrival marked."));
     return;
   }
   clearTransitFollow();
@@ -478,6 +495,7 @@ function changeTransitFollow(action) {
   if (ui.page !== "transit") return;
   const route = action === "start" ? activeTransitRoute() : selectedTransitRoute();
   if (action === "arrive") return confirmTransitArrival(transitFollow.route);
+  if (action === "arrive-menu") return confirmTransitArrival(transitFollow.route, true);
   if (!route) return;
   const total = transitFollowSteps(route).length;
   if (!total) return;
@@ -538,6 +556,60 @@ function transitRouteOverview(route, alternatives) {
   </div>`;
 }
 
+function transitFirstStep(route) {
+  const step = transitFollowSteps(route)[0];
+  if (!step) return "";
+  const ride = step.ride;
+  const details = ride ? [rideVehicle(ride.vehicle), ride.line, ride.headsign || ride.from].filter(Boolean).join(" · ")
+    : [Number.isFinite(step.minutes) ? travelMinutes(step.minutes) : "", step.instruction].filter(Boolean).join(" · ");
+  return `<div class="ma-transit-first-step">
+    <small>${esc(t("가장 먼저 할 일", "Do this first"))}</small>
+    <strong>${esc(step.title)}</strong>
+    ${details ? `<p dir="auto">${esc(details)}</p>` : ""}
+  </div>`;
+}
+
+function transitRouteComparison(routes) {
+  if (routes.length < 2) return "";
+  const metrics = [
+    ["minutes", t("가장 빠름", "Fastest")], ["walkMinutes", t("덜 걷기", "Least walking")],
+    ["transfers", t("환승 적음", "Fewest transfers")],
+  ].map(([key, label]) => [key, label, Math.min(...routes.map((row) => row[key]).filter(Number.isFinite))]);
+  const selected = routes[transitLookup.selected];
+  const leastWalking = metrics[1][2];
+  const savings = Number.isFinite(selected.walkMinutes) && Number.isFinite(leastWalking) ? selected.walkMinutes - leastWalking : 0;
+  const stop = transitArrivalStop();
+  const scheduledAt = stop && Date.parse(stopSlot(stop) + ":00+09:00");
+  return `<details class="ma-transit-route-options" id="transit-route-options" data-transit-disclosure="alternatives"
+    ${openTransitDisclosures.has("alternatives") ? "open" : ""}>
+    <summary>${esc(t("경로 비교", "Compare routes"))}</summary>
+    <form data-transit-compare-form>
+      <fieldset class="ma-travel-choices ma-transit-options">
+        <legend>${esc(t("이용할 경로를 골라주세요", "Choose a route"))}</legend>
+        ${routes.map((row, index) => {
+          const arrival = travelTimeLabel(row.arrival);
+          const afterSchedule = scheduledAt && Date.parse(row.arrival) > scheduledAt;
+          return `<label>
+          <input type="radio" name="route" value="${index}" ${index === transitLookup.selected ? "checked" : ""}>
+          <b>${esc(index === 0 ? t("추천 경로", "Recommended") : t("대안 경로", "Alternative"))}</b>
+          <strong>${esc(travelMinutes(row.minutes))}</strong>
+          <small class="ma-transit-route-tags">${esc(metrics.filter(([key, , minimum]) => row[key] === minimum).map(([, label]) => label).join(" · "))}</small>
+          <small>${esc(row.rides.map((ride) => rideVehicle(ride.vehicle)).join(" → ") || t("도보", "Walk"))}</small>
+          <small>${esc(t("도보", "Walk") + " " + (Number.isFinite(row.walkMinutes) ? travelMinutes(row.walkMinutes) : "–") +
+            " · " + t("환승", "Transfers") + " " + (Number.isFinite(row.transfers) ? new Intl.NumberFormat(state.lang).format(row.transfers) : "–"))}</small>
+          ${arrival ? `<small>${esc(t("도착 예상", "Expected arrival") + " · " + arrival)}
+            ${afterSchedule ? esc(t(" · 일정 시작 이후", " · After your scheduled start")) : ""}</small>` : ""}
+          ${Number.isFinite(row.fareKrw) ? `<small>${esc(t("예상 교통비", "Estimated fare") + " · " + money(row.fareKrw))}</small>` : ""}
+        </label>`;
+        }).join("")}
+      </fieldset>
+      ${savings > 0 ? `<p class="ma-transit-walking-savings">${esc(t("덜 걷는 경로는 현재 경로보다 도보가 ", "The least-walking route saves ") +
+        travelMinutes(savings) + t(" 짧아요.", " of walking."))}</p>` : ""}
+      <button type="submit" class="primary">${esc(t("이 경로로 이동", "Use this route"))}</button>
+    </form>
+  </details>`;
+}
+
 function transitResults() {
   if (transitLookup.stop !== (ui.travelStopId || "")) return "";
   if (transitLookup.request)
@@ -566,25 +638,12 @@ function transitResults() {
   if (!route) return note(t("조회한 경로가 오래됐어요. 출발 전에 다시 조회하세요.", "Refresh the route before leaving.")) +
     button("transit-refresh", t("경로 다시 조회", "Refresh routes"), "chip", "route");
   const guide = transitFollowPanel(route);
-  const metrics = [
-    ["minutes", t("가장 빠름", "Fastest")], ["walkMinutes", t("덜 걷기", "Least walking")],
-    ["transfers", t("환승 적음", "Fewest transfers")],
-  ].map(([key, label]) => [key, label, Math.min(...result.routes.map((row) => row[key]).filter(Number.isFinite))]);
-  return `${transitFollow.route === route ? guide : transitRouteOverview(route, result.routes) + guide}
+  return `${transitFollow.route === route ? guide : transitRouteOverview(route, result.routes) + transitFirstStep(route) + guide}
+    ${activeTransitRoute() ? transitRouteComparison(result.routes) : ""}
     ${state.stepfree ? note(t("엘리베이터 운행 상태는 확인되지 않았어요.", "Lift status not verified")) : ""}
-    <details class="ma-transit-route-options" data-transit-disclosure="alternatives" ${openTransitDisclosures.has("alternatives") ? "open" : ""}>
-    <summary>${esc(result.routes.length > 1 ? t("경로 비교와 상세 안내", "Compare routes and view details") : t("경로 상세 안내", "Route details"))}</summary>
-    <div class="ma-travel-choices ma-transit-options" role="group" aria-label="${esc(t("대중교통 경로", "Public transit routes"))}">
-    ${result.routes.map((row, index) => `<button type="button" data-action="transit-option/${index}" aria-pressed="${index === transitLookup.selected}">
-      <b>${esc(index === 0 ? t("추천 경로", "Recommended") : t("대안 경로", "Alternative"))}</b>
-      ${result.routes.length > 1 ? `<small class="ma-transit-route-tags">${esc(metrics.filter(([key, , minimum]) => row[key] === minimum).map(([, label]) => label).join(" · "))}</small>` : ""}
-      <strong>${esc(travelMinutes(row.minutes))}</strong>
-      <small>${esc(row.rides.map((ride) => rideVehicle(ride.vehicle)).join(" → ") || t("도보", "Walk"))}</small>
-      <small>${esc(t("도보", "Walk") + " " + (Number.isFinite(row.walkMinutes) ? travelMinutes(row.walkMinutes) : "–") +
-        " · " + t("환승", "Transfers") + " " + (Number.isFinite(row.transfers) ? new Intl.NumberFormat(state.lang).format(row.transfers) : "–"))}</small>
-      ${row.arrival ? `<small>${esc(t("도착 예상", "Expected arrival") + " · " + travelTimeLabel(row.arrival))}</small>` : ""}
-      ${Number.isFinite(row.fareKrw) ? `<small>${esc(t("예상 교통비", "Estimated fare") + " · " + money(row.fareKrw))}</small>` : ""}
-    </button>`).join("")}</div>${transitRouteDetail(route)}
+    <details class="ma-transit-route-options" data-transit-disclosure="route-details" ${openTransitDisclosures.has("route-details") ? "open" : ""}>
+    <summary>${esc(t("상세 경로·중간 정차 보기", "Route details and stops"))}</summary>
+    ${transitRouteDetail(route)}
     <p class="ma-travel-source">${esc(t("경로 조회", "Route checked"))} ·
       ${esc(travelTimeLabel(new Date(transitLookup.checkedAt).toISOString()))}</p></details>`;
 }
@@ -682,9 +741,12 @@ function transitQuickControls(stop, context, options, trip) {
 }
 
 function transitLocationControl() {
-  return `<div class="actions ma-travel-links ma-transit-gps">
-    ${travelPositionButtons("transit-location", t("현재 위치를 출발지로", "Use my location as origin"))}
-  </div>${travelPositionStatus()}`;
+  return `<div class="ma-transit-location-card">
+    <div class="actions ma-travel-links ma-transit-gps">
+      ${travelPositionButtons("transit-location", t("현재 위치를 출발지로", "Use my location as origin"))}
+    </div><small>${esc(t("허용한 출발 좌표는 Google 경로 조회에 쓰여요.", "If you allow it, your origin coordinates are sent to Google for routes."))}</small>
+    ${travelPositionStatus()}
+  </div>`;
 }
 
 function transitFormFields(trip, options) {
@@ -743,20 +805,24 @@ function transportView() {
   const mapFirst = !!trip.to && !journey && !samePlace;
   const mapLink = `<div class="actions ma-travel-links">${transitDirections(trip, mapFirst)}</div>`;
   const visibleLocation = trip.useCurrentLocation ? "" : transitLocationControl();
-  return panel(planned ? t("다음 일정", "Next stop") : t("추천 경로", "Recommended routes"), `
+  const named = trip.to && placesByName.get(trip.to);
+  const destination = planned ? nameOf(stop) : named ? pair(named) : trip.to || t("갈 곳을 골라주세요", "Choose where to go");
+  return `<section class="panel ma-transit-story" aria-labelledby="ma-transit-destination">
       <div class="ma-transit-heading">
-        <small>${esc(planned ? dateLabel(stop.date) + " · " + stop.time : t("목적지", "Destination"))}</small>
-        <h3>${esc(planned ? nameOf(stop) : trip.to || t("갈 곳을 골라주세요", "Choose where to go"))}</h3>
-        ${trip.to || trip.from ? `<p>${esc(transitOriginSummary(trip, stop))}</p>` : ""}
+        <small>${esc(trip.to ? t("길 안내", "Directions to") : t("길찾기", "Directions"))}</small>
+        <h2 id="ma-transit-destination" dir="auto">${esc(destination)}</h2>
+        ${planned ? `<time datetime="${esc(stopSlot(stop))}">${esc(dateLabel(stop.date) + " · " + stop.time)}</time>` : ""}
+        ${trip.from ? `<p dir="auto">${esc(transitOriginSummary(trip, stop))}</p>` : ""}
       </div>
-      <div data-transit-results tabindex="-1" ${draft ? "hidden" : ""}>${transitResults()}
-      ${samePlace ? note(t("출발지와 목적지가 같아요.", "The origin and destination are the same.")) : ""}
-      ${samePlace && transitArrivalStop() ? button("transit-follow/arrive", t("도착했어요", "I arrived"), "primary") : ""}
-      </div>
-      ${mapFirst ? mapLink : ""}
       ${trip.to ? visibleLocation : ""}
       ${transitQuickChoices(trip, stop, stops, placesByName)}
       ${trip.to ? "" : visibleLocation}
+      <div data-transit-results tabindex="-1" ${draft ? "hidden" : ""}>${transitResults()}
+      ${samePlace ? note(t("출발지와 목적지가 같아요.", "The origin and destination are the same.")) : ""}
+      ${samePlace ? button("transit-follow/arrive-menu", t("메뉴판 찍고 주문하기", "Scan a menu to order"), "primary", "camera") : ""}
+      ${samePlace && transitArrivalStop() ? button("transit-follow/arrive", t("도착했어요", "I arrived"), "primary") : ""}
+      </div>
+      ${mapFirst ? mapLink : ""}
       <div data-transit-weather-result ${draft ? "hidden" : ""}>
       ${transitWeatherCard(activeTransitRoute(), stop)}
       </div>
@@ -766,12 +832,15 @@ function transportView() {
         <div class="ma-transit-query" ${busy ? "inert" : ""}>${form("transit", transitFormFields(trip, options), t("추천 경로 조회", "Find routes"))}</div>
       </details>
       ${mapFirst ? "" : mapLink}
+      <details class="ma-transit-place-picker" data-transit-disclosure="help" ${openTransitDisclosures.has("help") ? "open" : ""}>
+      <summary>${esc(t("교통 이용 도움말", "Travel help"))}</summary>
       <div class="actions ma-travel-links">
         ${button("travel-access", t("엘리베이터·출구 확인", "Check lifts and exits"), "chip", "sliders")}
         ${button("phrase/3", t("현장 대화 카드", "Show Korean card"), "chip")}
         <a class="chip" href="#transit">${esc(t("교통수단별 이용 안내", "Transport mode guides"))}</a>
       </div>
-      <small>${esc(t("허용한 출발 좌표는 Google 경로 조회에 쓰여요.", "If you allow it, your origin coordinates are sent to Google for routes."))}</small>`);
+      </details>
+    </section>`;
 }
 
 function searchCurrentTransitTrip(leaveNow = false) {
@@ -922,13 +991,33 @@ function travelMinutes(minutes) {
   return new Intl.NumberFormat(state.lang, { style: "unit", unit: "minute", unitDisplay: "short" }).format(minutes);
 }
 
-function nextTripTravelCard(stop) {
+function nextTripTravelCard(stop, { home = false } = {}) {
   if (!stop || !isTravelStop(stop) || hasTransitArrival(stop)) return "";
+  const place = stop.place === "museum" ? "national" : stop.place;
+  const photo = typeof photoCredits !== "undefined" && Object.hasOwn(photoCredits, place) ? place : "";
+  if (home) {
+    const label = nameOf(stop);
+    const localName = places[stop.place]?.[0]?.[0];
+    const time = `<time datetime="${esc(stopSlot(stop))}">${esc(dateLabel(stop.date))} · ${esc(stop.time)}</time>`;
+    return `<section aria-labelledby="ma-home-heading">
+      <h1 id="ma-home-heading">${esc(t("다음 일정", "Your next stop"))}</h1>
+      <div class="ma-next-journey-card">
+        ${photo ? `<div class="ma-home-destination-photo">
+          <img class="ma-next-journey-photo" src="assets/photos/${esc(photo)}.webp" alt="">
+          ${time}
+        </div>` : ""}
+        <div class="ma-next-journey-info">
+          ${photo ? "" : time}
+          <h2 dir="auto">${esc(label)}</h2>
+          ${localName && state.lang !== "ko" && localName !== label ? `<p lang="ko" dir="ltr">${esc(localName)}</p>` : ""}
+          ${button("journeystop/" + stop.id, t("길 안내 받기", "Get directions"), "primary", "route")}
+        </div>
+      </div>
+    </section>`;
+  }
   const planned = currentTransitQuery(stop).to === itineraryDestination(stop);
   const route = planned ? activeTransitRoute(stop.id) : null;
   const weather = planned ? cachedWeather(weatherTarget("arrival", stop)) : null;
-  const place = stop.place === "museum" ? "national" : stop.place;
-  const photo = typeof photoCredits !== "undefined" && Object.hasOwn(photoCredits, place) ? place : "";
   return `<section class="panel ma-next-journey">
     <h2>${esc(t("다음 일정", "Next stop"))}</h2>
     <div class="ma-next-journey-card">
@@ -1015,6 +1104,27 @@ document.addEventListener("change", (event) => {
 document.addEventListener("click", (event) => {
   const choice = event.target.closest("[data-transit-place-choice]");
   if (choice) return chooseTransitPlace(choice.dataset.transitPlaceChoice, choice.value);
+  if (event.target.closest("[data-transit-compare]")) {
+    const options = shell.querySelector("#transit-route-options");
+    if (!options) return;
+    options.open = true;
+    openTransitDisclosures.add("alternatives");
+    options.querySelector('input[name="route"]:checked')?.focus();
+  }
+});
+
+document.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (!form.matches("form[data-transit-compare-form]")) return;
+  event.preventDefault();
+  const choice = form.querySelector('input[name="route"]:checked');
+  if (!choice || !activeTransitRoute() || !chooseTransitAlternative(Number(choice.value))) return;
+  openTransitDisclosures.delete("alternatives");
+  clearTransitFollow();
+  const selected = activeTransitRoute();
+  if (selected && transitFollowSteps(selected).length) changeTransitFollow("start");
+  else render();
+  refreshTransitWeather();
 });
 
 function chooseTransitPlace(pick, value) {
@@ -1048,7 +1158,7 @@ function chooseTransitPlace(pick, value) {
   ui.transitQuery = { ...trip, stopVersion: stopVersion(stop) };
   Object.assign(transitLookup, { result: null, selected: 0, stop: stop?.id || "", stopVersion: stopVersion(stop), checkedAt: 0 });
   render();
-  shell.querySelector(pick === "to" ? ".ma-transit-map-action"
+  shell.querySelector(pick === "to" ? "#travel-position-trigger, .ma-transit-map-action"
     : '[data-transit-place-choice="to"]')?.focus({ preventScroll: true });
   refreshTransitWeather();
 }

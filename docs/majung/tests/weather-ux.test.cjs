@@ -151,9 +151,9 @@ test("the rain card offers a shorter walk only when it still reaches the visit o
       saved: Date.now(), value: { status: "ok", condition: "rain", temperature: 10 },
     });
   `);
-  assert.match(run("transitWeatherCard()"), /Weather around arrival[\s\S]*14 min → 4 min · Arrives 10 min later\.[\s\S]*weather-move\/walking/);
+  assert.match(run("transitWeatherCard()"), /Weather around arrival[\s\S]*14 min → 4 min · Arrives 10 min later\.[\s\S]*data-transit-compare[^>]*aria-controls="transit-route-options"[^>]*>\s*Compare routes in the rain/);
   stop.time = "14:35";
-  assert.doesNotMatch(run("transitWeatherCard()"), /weather-move\/walking/);
+  assert.doesNotMatch(run("transitWeatherCard()"), /data-transit-compare/);
 });
 
 test("rain alternatives show shorter walking and save only after confirmation", async () => {

@@ -8,10 +8,16 @@
   font-weight: 700;
 }
 
-:root:not(.contrast):not(.large) .ma-transit-heading h3 {
+:root:not(.contrast):not(.large) .ma-transit-heading h2 {
+  margin: 0;
   font-size: clamp(1.5rem, 4.5vw, 2.15rem);
   line-height: 1.15;
   letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+
+.ma-transit-heading time {
+  color: var(--muted);
 }
 
 :root:not(.contrast) .ma-transit-heading p {
@@ -54,53 +60,105 @@
   font-weight: 700;
 }
 
-:root:not(.contrast) .ma-transit-gps #travel-position-trigger {
+.ma-transit-location-card .ma-transit-gps {
+  margin-block: 0;
+}
+
+.ma-transit-location-card {
+  display: grid;
+  gap: .4rem;
+  margin-block: .6rem;
+}
+
+.ma-transit-location-card > small {
+  color: var(--muted);
+}
+
+.ma-transit-location-card #travel-position-trigger {
+  justify-content: center;
+  min-block-size: 48px;
+  inline-size: 100%;
+  white-space: normal;
+}
+
+:root:not(.contrast) .ma-transit-location-card #travel-position-trigger {
+  border-color: transparent;
   border-radius: 14px;
-  background: var(--story-mint);
-  color: var(--story-mint-ink);
+  background: var(--story-action);
+  color: #fff;
 }
 
-:root:not(.contrast) .ma-transit-options {
-  gap: .65rem;
-}
-
-:root:not(.contrast) .ma-transit-options button {
-  grid-template-columns: .8rem minmax(0, 1fr) auto;
-  align-items: start;
-  gap: .25rem .5rem;
-  padding: .7rem;
+.ma-transit-first-step {
+  display: grid;
+  gap: .2rem;
+  margin-block-start: .7rem;
+  padding: .8rem;
+  border: 1px solid var(--line);
   border-radius: 12px;
-  line-height: 1.4;
+  background: var(--wash);
+  overflow-wrap: anywhere;
 }
 
-:root:not(.contrast) .ma-transit-options button::before {
-  content: "";
+.ma-transit-first-step small {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.ma-transit-first-step p {
+  margin: 0;
+}
+
+.ma-transit-options {
+  min-inline-size: 0;
+  margin: .65rem 0 0;
+  padding: 0;
+  gap: .65rem;
+  border: 0;
+}
+
+.ma-transit-options legend {
+  margin-block-end: .45rem;
+  padding: 0;
+  font-weight: 700;
+}
+
+.ma-transit-options label {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .25rem .55rem;
+  padding: .75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.ma-transit-options input {
   grid-column: 1;
   grid-row: 1;
-  inline-size: .75rem;
-  block-size: .75rem;
+  inline-size: 1rem;
+  block-size: 1rem;
+  min-block-size: 0;
+  margin: 0;
   margin-block-start: .23em;
-  border: 1px solid var(--story-field);
-  border-radius: 50%;
+  appearance: auto;
+  accent-color: var(--accent);
 }
 
-:root:not(.contrast) .ma-transit-options button[aria-pressed="true"] {
-  border-color: var(--story-field);
+.ma-transit-options label:has(input:checked) {
+  border-color: var(--accent);
   background: var(--wash);
-  color: var(--ink);
 }
 
-:root:not(.contrast) .ma-transit-options button[aria-pressed="true"]::before {
-  border: 3px solid var(--accent);
-  background: var(--paper);
-}
-
-:root:not(.contrast) .ma-transit-options button > b {
+.ma-transit-options label > b {
   grid-column: 2;
   grid-row: 1;
 }
 
-:root:not(.contrast) .ma-transit-options button > strong {
+.ma-transit-options label > strong {
   grid-column: 3;
   grid-row: 1;
   justify-self: end;
@@ -110,8 +168,28 @@
   font-variant-numeric: tabular-nums;
 }
 
-:root:not(.contrast) .ma-transit-options button > small {
+.ma-transit-options label > small {
   grid-column: 2 / -1;
+}
+
+.ma-transit-route-options form {
+  display: grid;
+  gap: .65rem;
+  padding-block-end: .75rem;
+}
+
+.ma-transit-route-options form button {
+  min-block-size: 48px;
+  justify-content: center;
+  white-space: normal;
+}
+
+.ma-transit-walking-savings {
+  margin: 0;
+  color: var(--story-mint-ink);
+  padding: .55rem .65rem;
+  border-radius: 10px;
+  background: var(--story-mint);
 }
 
 :root:not(.contrast) .ma-transit-follow {
@@ -184,11 +262,17 @@
   font-weight: 700;
 }
 
-:root:not(.contrast) :is(.ma-weather-inline-option, .ma-weather-moves) [data-action="weather-move/walking"] {
+:root:not(.contrast) .ma-weather-inline-option [data-transit-compare],
+:root:not(.contrast) .ma-weather-moves [data-action="weather-move/walking"] {
   border-color: transparent;
   border-radius: 10px;
   background: var(--story-action);
   color: #fff;
+}
+
+.ma-weather-inline-option [data-transit-compare] {
+  min-block-size: 44px;
+  white-space: normal;
 }
 
 :root:not(.contrast) .ma-weather-inline > details[open] {

@@ -675,7 +675,9 @@ function tripWeatherSummary(route, stop) {
     <span>${esc(summary)}</span></p>
     ${canChooseWalking ? `<div class="ma-weather-inline-option"><p>${esc(t("도보 ", "Walking ") +
       travelMinutes(route.walkMinutes) + " → " + travelMinutes(walking.walkMinutes) + (timing ? " · " + timing : ""))}</p>
-      ${button("weather-move/walking", pair(weatherMoveLabels.walking), "chip")}</div>` : ""}`;
+      <button class="chip" type="button" data-transit-compare aria-controls="transit-route-options">
+        ${esc(t("비 오는 날 경로 비교", "Compare routes in the rain"))}
+      </button></div>` : ""}`;
 }
 
 function tripWeatherDetails(stop) {
@@ -709,6 +711,7 @@ function transitWeatherCard(route = activeTransitRoute(), stop = travelStop()) {
 
 function tripWeatherControlKey(element) {
   return element?.hasAttribute("data-trip-weather-refresh") ? "refresh"
+    : element?.hasAttribute("data-transit-compare") ? "route-comparison"
     : element?.dataset.action || element?.dataset.weatherUnit || element?.getAttribute("href");
 }
 

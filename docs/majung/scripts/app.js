@@ -44,6 +44,8 @@ const ui = {
   legacyTransitQuery: null,
   delay: 0,
   scan: "menu",
+  menuTransit: null,
+  menuFromHome: false,
   query: "",
   age: "",
   country: "",
@@ -115,6 +117,16 @@ function travelRouteParams(stop = ui.travelStopId) {
   const params = new URLSearchParams(location.hash.split("?")[1]);
   return params.get("manual") === "1" ? { manual: 1 } : {};
 }
+function menuTransitHref() {
+  if (!ui.menuTransit) return "";
+  return "#transit?" + new URLSearchParams({ compare: 1, ...ui.menuTransit });
+}
+function openMenuOrder() {
+  const params = { n: 1, order: 1, from: "menu" };
+  if (ui.menuTransit) Object.assign(params, { journey: "transit", ...ui.menuTransit });
+  else if (ui.menuFromHome) params.journey = "home";
+  route("showcard", params);
+}
 function readRoute() {
   closeDialog(false);
   if (pendingTravelPosition?.hash !== location.hash) pendingTravelPosition = null;
@@ -155,6 +167,16 @@ function readRoute() {
     ui.page === "entry" && /^\d{4}-\d{2}-\d{2}$/.test(visitDay) ? visitDay : "";
   if (ui.page === "place" && !ui.place) ui.place = "palace";
   if (ui.page === "scan") ui.scan = params.get("mode") === "receipt" ? "receipt" : "menu";
+  const menuScan = ui.page === "scan" && ui.scan === "menu";
+  ui.menuFromHome = (menuScan && params.get("from") === "home") ||
+    (ui.menuOrder && params.get("journey") === "home");
+  ui.menuTransit = null;
+  if ((menuScan && params.get("from") === "transit") ||
+      (ui.menuOrder && params.get("journey") === "transit")) {
+    const stop = getItem(state.itinerary, params.get("stop"));
+    if (stop) ui.menuTransit = { stop: stop.id };
+    else if (params.get("manual") === "1") ui.menuTransit = { manual: 1 };
+  }
   if (ui.page === "showcard") {
     ui.phrase = Math.min(
       expressions.length - 1,
@@ -563,7 +585,12 @@ function dispatch(id, onComplete) {
     return;
   }
   if (action === "scan" && ["menu", "receipt"].includes(key)) {
-    route("scan", { mode: key });
+    const params = { mode: key };
+    if (key === "menu") {
+      if (ui.menuOrder && ui.menuTransit) Object.assign(params, { from: "transit", ...ui.menuTransit });
+      else if (ui.page === "home" || ui.menuFromHome) params.from = "home";
+    }
+    route("scan", params);
     return;
   }
   if (action === "phrase") {
@@ -892,7 +919,7 @@ function submitForm(f) {
     ui.menuText = d.original;
     ui.menuTranslation = d.translation;
     ui.menuPrice = state.lastMenu.price ?? "";
-    route("showcard", { n: 1, order: 1, from: "menu" });
+    openMenuOrder();
     return;
   }
   if (kind === "depart") {

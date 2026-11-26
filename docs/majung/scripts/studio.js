@@ -16,7 +16,8 @@ function measureBarSpace() {
   const tabSpace = frame.bottom - content.bottom;
   main.style.setProperty("--top-bar-space", `${content.top - frame.top}px`);
   main.style.setProperty("--tab-bar-space", `${tabSpace}px`);
-  main.style.setProperty("--bottom-bar-space", `${tabSpace + composer.offsetHeight}px`);
+  const composerSpace = composer?.parentElement === main ? composer.offsetHeight : 0;
+  main.style.setProperty("--bottom-bar-space", `${tabSpace + composerSpace}px`);
 }
 const barObserver = new ResizeObserver(measureBarSpace);
 const turns = () => (state.conversation ??= []);
@@ -126,15 +127,9 @@ function intro() {
     "</span>" +
     phaseControl() +
     '</div><div class="ma-hero-body">' +
-    "<h1>" +
+    "<h2>" +
     esc(pair(headings[state.stage])) +
-    "</h1>" +
-    button(
-      "ma-focus-ask",
-      t("마중에게 물어보기", "Ask Majung"),
-      "ma-hero-action",
-      "chat",
-    ) +
+    "</h2>" +
     "</div></div>" +
     travelContextPanel() +
     '<div class="ma-home-context ma-journey">' +
@@ -214,7 +209,13 @@ function journeyContext() {
   );
 }
 function refreshJourneyClock() {
-  if (state.stage !== 2 || document.hidden) return;
+  if (document.hidden) return;
+  const home = shell.querySelector(".ma-home-flow");
+  if (home && (upcomingTransitStops()[0]?.id || "") !== home.dataset.nextStop) {
+    render();
+    return;
+  }
+  if (state.stage !== 2) return;
   const content = journeyContext();
   for (const bar of shell.querySelectorAll(".ma-journey")) {
     if (bar.innerHTML === content) continue;
@@ -400,7 +401,7 @@ const destinationRoutes = {
 };
 function workspaceNav(destination) {
   const entries = [
-    ["home", t("대화", "Conversation"), "chat"],
+    ["home", pair(pages.home), "home"],
     ["explore", t("탐색", "Explore"), "compass"],
     ["images", pair(pages.images), pages.images[2]],
     ["mytrip", pair(pages.mytrip), "case"],
@@ -428,28 +429,44 @@ function workspaceNav(destination) {
     "</nav>"
   );
 }
-function featureNavigation(hasNextStop) {
-  const entries = [
-    ["scan/menu", t("메뉴판 찍고 주문하기", "Read a menu"), "camera"],
-    ["scan/receipt", t("영수증 찍고 확인하기", "Read a receipt"), "scan"],
-    ["go/docent", t("전시 설명 듣기", "Exhibit guide"), "art"],
-  ];
-  if (!hasNextStop) entries.unshift(["travel-transit", t("이동 안내", "Find a route"), "route"]);
-  return '<nav class="ma-home-help" aria-labelledby="ma-home-help-title">' +
-    '<h2 id="ma-home-help-title">' + esc(t("지금 어떤 도움이 필요하세요?", "How can I help?")) + '</h2>' +
-    entries.map(([action, label, glyph]) =>
-      '<button type="button" data-action="' + action + '">' +
-        '<span class="ma-home-help-icon">' + icon(glyph) + '</span><span>' + esc(label) +
-        '</span><span class="ma-home-help-arrow" aria-hidden="true">›</span></button>').join("") +
-    '</nav>';
+function homeActions(stop, moreOpen) {
+  const next = stop ? nextTripTravelCard(stop, { home: true }) : `
+    <section aria-labelledby="ma-home-heading">
+      <h1 id="ma-home-heading">${esc(t("어디로 갈까요?", "Where are you going?"))}</h1>
+      <div class="ma-next-journey-card">
+        <div class="ma-next-journey-info">
+          <h2>${esc(t("예정된 방문 일정이 없어요", "No upcoming stops"))}</h2>
+          <p>${esc(t("가고 싶은 장소를 고르고 현재 위치에서 길을 찾으세요.", "Choose a destination and get directions from your location."))}</p>
+          ${button("travel-transit", t("목적지 고르기", "Choose a destination"), "primary", "route")}
+        </div>
+      </div>
+    </section>`;
+  return `<div class="ma-home-flow" data-next-stop="${esc(stop?.id || "")}">
+    ${next}
+    <div class="ma-home-help">
+      ${button("scan/menu", t("메뉴판 찍고 주문하기", "Scan a menu"), "ma-home-menu", "camera")}
+      <details class="ma-home-more"${moreOpen ? " open" : ""}>
+        <summary>${esc(t("여행 도구", "Travel tools"))}</summary>
+        <div>
+          ${button("scan/receipt", t("영수증 찍고 확인하기", "Read a receipt"), "", "scan")}
+          ${button("go/docent", t("전시 설명 듣기", "Exhibit guide"), "", "art")}
+          ${button("go/plan", pair(pages.plan), "", "calendar")}
+          ${stop ? `<a href="#transit?compare=1&amp;manual=1">${icon("route")}<span>${esc(t("다른 장소 길찾기", "Directions to another place"))}</span></a>` : ""}
+        </div>
+      </details>
+      ${button("ma-focus-ask", t("마중에게 물어보기", "Ask Majung"), "ma-home-chat", "chat")}
+    </div>
+  </div>`;
 }
 
 function drawWorkspace(focus, activeCommand) {
   const chat = ui.page === "home",
     hasThread = chat && turns().length;
   const tripPage = ui.page === "mytrip";
-  const showInspector = studio.inspector && !tripPage;
-  const label = t("대화", "Conversation"),
+  const menuScan = ui.page === "scan" && ui.scan === "menu";
+  const taskFlow = ui.transitCompare || menuScan || ui.menuOrder;
+  const showInspector = studio.inspector && !tripPage && !taskFlow;
+  const label = pair(pages.home),
     myTrip = pair(pages.mytrip);
   const receiptReview = ui.page === "expense" && !ui.edit && !!ui.receipt?.receipt;
   const destination = ui.menuOrder || receiptReview ? "images" : (
@@ -459,6 +476,7 @@ function drawWorkspace(focus, activeCommand) {
   );
   const parent = ui.menuOrder || receiptReview ? "scan" : destination;
   const previous = shell.querySelector(".ma-scroll");
+  const moreOpen = previous?.querySelector(".ma-home-more")?.open;
   if (previous)
     studio.scrollPositions.set(previous.dataset.route, previous.scrollTop);
   const routeKey = location.hash || "#home";
@@ -468,7 +486,8 @@ function drawWorkspace(focus, activeCommand) {
   let title = chat ? label : pair(pages[ui.page]);
   if (ui.transitCompare) title = t("이동 안내", "Travel directions");
   if (ui.page === "scan") title = ui.scan === "menu"
-    ? t("메뉴판", "Menu", menuLanguage()) : t("영수증", "Receipt");
+    ? t("메뉴판 읽기", "Read a menu", menuLanguage()) : t("영수증", "Receipt");
+  if (ui.menuOrder) title = t("주문 카드", "Order card");
   const brand =
     '<button type="button" class="ma-brand" data-action="go/home" aria-label="' +
     esc("마중 Majung · " + label) +
@@ -478,19 +497,28 @@ function drawWorkspace(focus, activeCommand) {
     "</button>";
   document.title = title + " · 마중 Majung";
   const next = chat ? upcomingTransitStops()[0] : null;
+  const menuBack = menuScan ? menuTransitHref() : "";
+  const menuParent = ui.menuFromHome ? "home" : "images";
+  const taskBack = menuScan
+    ? `<a class="ma-back" href="${esc(menuBack || "#" + menuParent)}">${icon("back")}<span>${
+      esc(menuBack ? t("길 안내로 돌아가기", "Back to directions") : pair(pages[menuParent]))
+    }</span></a>`
+    : ui.transitCompare ? button("go/home", label, "ma-back", "back") : "";
   const content = chat
-    ? nextTripTravelCard(next) + featureNavigation(Boolean(next)) + screens.home()
+    ? homeActions(next, moreOpen) + screens.home() + (hasThread ? "" : composer(false))
     : '<div class="task-body' +
       (tripPage ? " ma-trip-page" : "") +
+      (taskFlow ? " ma-task-flow" : "") +
       '"><div class="ma-task-title">' +
-      (destination === ui.page
+      (taskBack || (destination === ui.page
         ? ""
         : button(
             ui.menuOrder ? "scan/menu" : receiptReview ? "scan/receipt" : "go/" + parent,
-            receiptReview ? t("영수증", "Receipt") : parent === "home" ? label : pair(pages[parent]),
+            ui.menuOrder ? t("메뉴판으로 돌아가기", "Back to menu")
+              : receiptReview ? t("영수증", "Receipt") : parent === "home" ? label : pair(pages[parent]),
             "ma-back",
             "back",
-          )) +
+          ))) +
       "<h1>" +
       esc(title) +
       "</h1></div>" +
@@ -505,6 +533,7 @@ function drawWorkspace(focus, activeCommand) {
   shell.innerHTML =
     '<div class="ma-window' +
     (showInspector ? "" : " hide-inspector") +
+    (taskFlow ? " ma-window-task" : "") +
     '"><div class="ma-rail"><div class="ma-rail-brand">' +
     brand +
     "</div>" +
@@ -545,14 +574,14 @@ function drawWorkspace(focus, activeCommand) {
       "sliders",
       "ma-mobile-settings",
     ) +
-    (tripPage
+    (tripPage || taskFlow
       ? ""
       : glyphButton("chat/trip", myTrip, "sidebar", "ma-trip-toggle")) +
     "</div></header>" +
     '<main class="ma-main" id="content" tabindex="-1" aria-label="' +
     esc(title) +
     '"><div class="ma-scroll ' +
-    (chat && !hasThread ? "welcome-scroll" : "") +
+    (chat && !hasThread ? "welcome-scroll ma-scroll-home" : "") +
     '" data-route="' +
     esc(routeKey) +
     '" data-page="' +
@@ -560,7 +589,7 @@ function drawWorkspace(focus, activeCommand) {
     '">' +
     content +
     "</div>" +
-    composer(!chat || hasThread) +
+    (taskFlow || (chat && !hasThread) ? "" : composer(!chat || hasThread)) +
     "</main>" +
     (showInspector
       ? '<aside class="ma-inspector" id="trip-inspector" aria-label="' +
@@ -573,7 +602,7 @@ function drawWorkspace(focus, activeCommand) {
       : "") +
     "</div>";
   const input = shell.querySelector("[name=request]");
-  sizeComposer(input);
+  if (input) sizeComposer(input);
   barObserver.disconnect();
   for (const bar of shell.querySelectorAll(".ma-window, .ma-main, .ma-top, .ma-rail, .ma-compose-wrap")) {
     barObserver.observe(bar);

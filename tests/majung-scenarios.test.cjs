@@ -832,3 +832,118 @@ test('예전 공항 카드와 대화가 다른 탭에서 고친 귀국편을 덮
   assert.deepEqual([saved.departure, saved.departureTime, saved.hotel, saved.journeyChoices.seoul.departure.airport],
     ['2026-11-30', '07:20', '홍대 호텔', 'gmp']);
 });
+
+test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영해 한국어로 주문해요', async t => {
+  const context = await browser.newContext({
+    locale: 'en-US', timezoneId: 'Asia/Seoul',
+    isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 },
+    permissions: ['geolocation'], geolocation: { latitude: 37.55462, longitude: 126.97064 },
+  });
+  t.after(() => context.close());
+  await context.addInitScript(() => {
+    if (!localStorage.getItem('majung.travel.v1')) {
+      localStorage.setItem('majung.travel.v1', JSON.stringify({
+        version: 1,
+        itinerary: [{ id: 'market-trip', place: 'market', name: '', date: '2026-11-24', time: '15:00', cost: 0 }],
+      }));
+    }
+    const originalQuery = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = descriptor => descriptor.name === 'geolocation'
+      ? Promise.resolve({ state: 'prompt' }) : originalQuery(descriptor);
+    window.orderSpeech = [];
+    window.formFocus = [];
+    document.addEventListener('focusin', event => {
+      if (event.target.matches('textarea, input[type="text"], input[type="number"]'))
+        window.formFocus.push(event.target.name);
+    });
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      speak: utterance => window.orderSpeech.push([utterance.text, utterance.lang]),
+      cancel() {}, getVoices: () => [],
+    } });
+  });
+
+  const requests = [];
+  const makeRoute = (minutes, walkMinutes, arrival, vehicle) => ({
+    minutes, walkMinutes, transfers: 0, timed: true, origin: [37.55462, 126.97064],
+    destination: [37.57013, 126.99961], departure: '2026-11-24T14:20:00+09:00',
+    arrival: '2026-11-24T' + arrival + ':00+09:00',
+    rides: [{ vehicle, line: vehicle === 'BUS' ? '173' : '1', from: 'Seoul Station', fromKorean: '서울역',
+      to: 'Jongno 5-ga', toKorean: '종로5가', stopCount: 4 }],
+    steps: [{ mode: 'ride', rideIndex: 0 }, { mode: 'walk', minutes: walkMinutes }],
+  });
+  await context.route('**/*', route => {
+    const target = new URL(route.request().url());
+    if (target.origin !== new URL(url).origin) return route.abort();
+    if (target.pathname === '/api/status') return route.fulfill({ json: { menuProvider: 'openai' } });
+    if (target.pathname === '/api/transit') {
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({ json: { status: 'ok', routes: [
+        makeRoute(21, 9, '14:41', 'SUBWAY'), makeRoute(26, 4, '14:46', 'BUS'),
+      ] } });
+    }
+    if (target.pathname === '/api/weather') {
+      const at = target.searchParams.get('at') || route.request().postDataJSON().at;
+      return route.fulfill({ json: { status: 'ok', source: 'kma', at: at.slice(0, 13) + ':00',
+        temperature: 14, condition: 'rain', rainChance: 80, rainMm: 1 } });
+    }
+    if (target.pathname === '/api/menu') return route.fulfill({ json: { items: [
+      { original: '김밥', korean: '김밥', translated: 'Seaweed rice roll', price: 4000, priceBasis: 'item' },
+    ] } });
+    if (target.pathname.startsWith('/api/')) return route.fulfill({ status: 503, json: {} });
+    return route.continue();
+  });
+
+  const page = await context.newPage();
+  page.setDefaultTimeout(7000);
+  await page.clock.setFixedTime(new Date('2026-11-24T14:20:00+09:00'));
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(new URL('/#home', url).href);
+  const tap = selector => page.locator(selector).tap();
+  const homeDirections = page.locator('.ma-home-flow [data-action="journeystop/market-trip"]');
+  await homeDirections.waitFor();
+  assert.ok((await homeDirections.boundingBox()).y < 600);
+  await homeDirections.tap();
+  await tap('[data-action="transit-location"]');
+  await tap('[data-transit-compare]');
+  const comparison = page.locator('#transit-route-options');
+  const shorterWalk = comparison.locator('label').filter({ has: page.locator('input[value="1"]') });
+  assert.match(await shorterWalk.innerText(), /Least walking[\s\S]*Walk 4 min/);
+  await shorterWalk.tap();
+  await comparison.locator('button[type="submit"]').tap();
+  assert.equal(await page.locator('#transit-route-options input:checked').inputValue(), '1');
+  await tap('[data-action="transit-follow/arrive-menu"]');
+  await page.waitForURL('**/#scan?mode=menu&from=transit&stop=market-trip');
+  assert.equal(requests.at(-1).from, '37.55462,126.97064');
+  assert.equal(requests.at(-1).arrival, '');
+  assert.equal(await page.locator('.ma-task-flow textarea:visible').count(), 0);
+
+  const chooser = page.waitForEvent('filechooser');
+  await tap('[data-action="menu-camera"]');
+  await (await chooser).setFiles({
+    name: 'camera.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=', 'base64'),
+  });
+  await tap('[data-action="menu-item/0"]');
+  await page.locator('#menu-order-phrase').waitFor();
+  assert.match(await page.locator('#menu-order-phrase').innerText(), /김밥 한\s*개 주세요/);
+  await tap('[data-action="speak"]');
+  assert.deepEqual(await page.evaluate(() => window.orderSpeech), [['김밥 한 개 주세요.', 'ko-KR']]);
+  await tap('.ma-task-title [data-action="scan/menu"]');
+  await page.getByRole('link', { name: 'Back to directions' }).tap();
+  await page.waitForURL('**/#transit?compare=1&stop=market-trip');
+  await tap('.ma-task-title [data-action="go/home"]');
+  await tap('.ma-home-flow [data-action="travel-transit"]');
+  await tap('[data-transit-place-choice="to"][value="광장시장"]');
+  const pickedRoute = page.waitForResponse(response => new URL(response.url()).pathname === '/api/transit');
+  await tap('[data-transit-place-choice="from"][value="서울역"]');
+  await pickedRoute;
+  assert.equal(requests.at(-1).from, '서울역');
+
+  await tap('.ma-nav [data-action="go/images"]');
+  await tap('.ma-image-tools [data-action="scan/menu"]');
+  await tap('.ma-task-title a[href="#images"]');
+  await page.waitForURL('**/#images');
+  assert.deepEqual(await page.evaluate(() => window.formFocus), []);
+  assert.deepEqual(errors, []);
+});

@@ -458,8 +458,7 @@ function imageNavigation(current, language = state.lang) {
 }
 
 function scan() {
-  const menu = ui.scan === "menu";
-  return imageNavigation(ui.scan, menu ? menuLanguage() : state.lang) + (menu ? menuScanner() : receiptScanner());
+  return ui.scan === "menu" ? menuScanner() : imageNavigation("receipt") + receiptScanner();
 }
 function phrases() {
   return panel(
@@ -484,37 +483,30 @@ function phrases() {
   );
 }
 function showcard() {
+  if (ui.menuOrder && ui.customPhrase && state.lastMenu) return menuOrderCard();
   const p = expressions[ui.phrase] || expressions[1];
-  const language = ui.menuOrder && ui.menuTranslationLang ? ui.menuTranslationLang : state.lang;
-  const text = (ko, en) => t(ko, en, language);
-  const label = ui.menuOrder ? text("한국어 주문 문장", "Korean order phrase") : pair(p);
-  const selectedMenu = ui.menuOrder && ui.customPhrase ? state.lastMenu : null;
-  const selectedSummary = selectedMenu?.translation ? '<div class="ma-menu-selection"><span dir="auto">' +
-    esc(selectedMenu.translation) + '</span>' + (Number.isInteger(selectedMenu.price)
-      ? '<bdi>' + esc(money(selectedMenu.price)) + '</bdi>' : '') + '</div>' : '';
   return panel(
-    text("상대방에게 보여주세요", "Show this to someone"),
-    selectedSummary + '<div class="showcard' + (ui.menuOrder ? ' ma-menu-order' : '') + '"><small>' +
-      esc(label) +
-      '</small><h2 lang="ko" dir="ltr"' + (ui.menuOrder ? ' id="menu-order-phrase"' : "") + '>' +
+    t("상대방에게 보여주세요", "Show this to someone"),
+    '<div class="showcard"><small>' +
+      esc(pair(p)) +
+      '</small><h2 lang="ko" dir="ltr">' +
       esc(ui.customPhrase || p[2]) +
       '</h2><p dir="auto" lang="' + esc(ui.menuTranslationLang || state.lang) + '">' +
       esc(ui.customPhrase ? ui.menuTranslation : t(p[2], p[3])) +
       "</p>" +
       (!ui.customPhrase ? "<p>" + esc(p[4]) + "</p>" : "") +
       '</div><div class="actions">' +
-      button("speak", text("한국어 듣기", "Play Korean"), "primary", "sound") +
-      (ui.menuOrder ? button("scan/menu", text("메뉴판으로 돌아가기", "Back to menu"), "light") : "") +
+      button("speak", t("한국어 듣기", "Play Korean"), "primary", "sound") +
       (ui.customPhrase
         ? button(
             "scan/receipt",
-            text("영수증 읽기", "Read a receipt"),
+            t("영수증 읽기", "Read a receipt"),
             "chip",
             "scan",
           )
         : "") +
-      (ui.menuOrder ? "" : linkPage("phrases", "chip")) +
-      "</div>" + (ui.menuOrder && ui.customPhrase ? orderQuantityField(text) + orderCardActions(text) : ""),
+      linkPage("phrases", "chip") +
+      "</div>",
   );
 }
 function tcard() {

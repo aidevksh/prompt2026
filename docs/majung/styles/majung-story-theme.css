@@ -214,6 +214,25 @@
   background: var(--paper);
 }
 
+.ma-task-flow {
+  inline-size: min(100%, 40rem);
+}
+
+.ma-window-task .ma-task-flow .ma-task-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .35rem;
+}
+
+.ma-task-flow .ma-back {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  min-block-size: 44px;
+  text-decoration: none;
+}
+
 @media (max-width: 899px) {
   :root:not(.contrast) .ma-rail {
     border-radius: 0;
