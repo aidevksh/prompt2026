@@ -661,7 +661,7 @@ function requestedTime(q) {
     return asClock(hour * 60 + Number(clock[2]));
   }
   const kr = q.match(
-    /(오전|오후)?\s*(\d{1,2})\s*시(?:\s*(?:(\d{1,2})\s*분|(반)))?/,
+    /(오전|오후|밤)?\s*(\d{1,2})\s*시(?:\s*(?:(\d{1,2})\s*분|(반)))?/,
   );
   const en = q.match(/\b(\d{1,2})\s*(am|pm)\b/i);
   if (!kr && !en) return "";
@@ -670,7 +670,10 @@ function requestedTime(q) {
     minute = kr?.[4] ? 30 : Number(kr?.[3] || 0);
   if (hour > 23 || minute > 59 || (period && (hour < 1 || hour > 12)))
     return "";
-  if (period) hour = (hour % 12) + (["오후", "pm"].includes(period) ? 12 : 0);
+  if (period) {
+    const pm = ["오후", "pm"].includes(period) || (period === "밤" && hour !== 12);
+    hour = (hour % 12) + (pm ? 12 : 0);
+  }
   return asClock(hour * 60 + minute);
 }
 function savedRouteReply(

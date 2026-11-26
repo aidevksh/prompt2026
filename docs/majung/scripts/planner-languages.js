@@ -226,9 +226,9 @@ function plannerLanguageJourney(s, { requireReturnFlight = false } = {}) {
   const district = areaMatch?.[0].exec(s);
   const atHotel = district && /^\s*(?:の|的)?\s*(?:ホテル|宿泊先|[酒饭飯]店|旅[馆館]|民宿)/.test(s.slice(district.index + district[0].length));
   // "最後の予定から" / "从最后一个行程" names the last saved stop, not the hotel.
-  const lastStop = /最後の(?:予定|訪問(?:先|地)?|場所|行き先|スポット)|最后(?:一个|一個)?(?:行程|景点|景點|地点|地點|一站)|最後(?:一個)?(?:行程|景點|地點|一站)|\blast (?:stop|visit|place)\b/i.test(s);
-  const endpoint = lastStop ? "마지막 일정" : atHotel ? area + " 숙소" : area || "숙소";
-  const placeAt = s.search(/ホテル|宿|[酒]店|住[处處]|民宿|旅[馆館]|hotel|accommodation|ソウル駅|首[尔爾]站|明洞|ミョンドン|弘大|ホンデ|釜山駅|釜山站|海[雲云]台|西[帰归歸]浦/i);
+  const lastStopAt = s.search(/最後の(?:予定|訪問(?:先|地)?|場所|行き先|スポット)|最后(?:一个|一個)?(?:行程|景点|景點|地点|地點|一站)|最後(?:一個)?(?:行程|景點|地點|一站)|\blast (?:stop|visit|place)\b/i);
+  const endpoint = lastStopAt >= 0 ? "마지막 일정" : atHotel ? area + " 숙소" : area || "숙소";
+  const placeAt = lastStopAt >= 0 ? lastStopAt : s.search(/ホテル|宿|[酒]店|住[处處]|民宿|旅[馆館]|hotel|accommodation|ソウル駅|首[尔爾]站|明洞|ミョンドン|弘大|ホンデ|釜山駅|釜山站|海[雲云]台|西[帰归歸]浦/i);
   const mode = /タクシー|出租|打[车車]|的士|taxi/i.test(s) ? " 택시로" :
     /電車|鉄道|AREX|[铁鐵]路|[机機][场場]快[线線]|地[铁鐵]|\btrain\b|\brail\b/i.test(s) ? " 철도로" : "";
   const leaving = /帰国|出国|空港[にへ](?:行く|向かう)|[回归歸]国|[回歸]國|出境|登[机機]|搭[机機]|flight home|\bto (?:the )?airport\b|\bleave for (?:the )?airport\b/i.test(s);
@@ -373,12 +373,11 @@ function plannerLanguageInstall() {
     wrapped.plannerLanguage = true;
     globalThis[name] = wrapped;
   }
-  // The hands-free handler only receives access questions and airport calculator facts in its own wording;
-  // everything else keeps the original words.
+  // Keep the original traveler wording for all other requests.
   const reply = globalThis.handsFreeReply;
   if (typeof reply === "function" && !reply.plannerLanguage) {
     const wrapped = function (q, ...rest) {
-      return reply.call(this, (typeof q === "string" && (plannerLanguageAccess(q) || plannerLanguageAirportRule(q))) || q, ...rest);
+      return reply.call(this, (typeof q === "string" && plannerLanguageAccess(q)) || q, ...rest);
     };
     wrapped.plannerLanguage = true;
     globalThis.handsFreeReply = wrapped;

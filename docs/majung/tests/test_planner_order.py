@@ -353,6 +353,7 @@ class PlannerOrderApi(unittest.TestCase):
             body = ask(query, lang)
             self.assertEqual((body["action"], body["values"], body["message"]),
                              ("form/depart", {"target": "", "minutes": ""}, serve.ASK_TARGET[lang]), query)
+
         # A statement with the target and travel time, no question word, gets the same computed sentence.
         for lang, query, reply in [
             ("zh", "我想明天00:20到机场，从酒店到机场要50分钟。",
@@ -428,6 +429,21 @@ class PlannerOrderApi(unittest.TestCase):
                 body = json.load(response)
             self.assertEqual((body["action"], body["values"], body["message"]),
                              ("form/depart", {"target": "", "minutes": ""}, serve.ASK_TARGET[lang]), query)
+
+        # One turn later, adding only the new travel time must not restore the old target.
+        later = earlier + [{"role": "user", "text": "My plane leaves at 2 am tomorrow."}]
+        query = "It takes 40 minutes. When should I leave the hotel for the airport?"
+        request = Request(self.base + "/api/intent", data=json.dumps({
+            "query": query, "lang": "en", "history": later, "context": {}, "catalog": [depart]}).encode(),
+            headers={"Content-Type": "application/json", "Origin": self.base})
+        with urlopen(request, timeout=20) as response:
+            body = json.load(response)
+        self.assertEqual(body["values"], {"target": "", "minutes": 40, "buffer": 30})
+        self.assertEqual(body["message"], serve.ASK_ARRIVAL["en"])
+        later.append({"role": "user", "text": query})
+        own = serve.current_flight_texts({"query": "Same flight. I want to be at the airport by 11pm.", "history": later})
+        self.assertEqual(serve.stated_depart_values(own), {"minutes": 40})
+        self.assertEqual(serve.stated_target(own), "23:00")
 
     def test_chat_reply_keeps_the_korean_question_in_its_own_paragraph(self):
         FakeOllama.reply = "Please ask staff on site about wheelchair access. 휠체어로 들어갈 수 있는 입구가 있나요?"

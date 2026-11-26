@@ -591,12 +591,24 @@ ARRIVAL_CUE = re.compile(r"\bby\b|까지|までに|之前|以前|[点點時]\s*�
 
 
 AIRPORT_WORDS = re.compile(r"airport|공항|空港|机场|機場|\b(?:ICN|GMP|PUS|CJU)\b", re.I)
+TIME_CLAUSES = re.compile(r"[,，、;；。!?！？]|(?<![aApP])\.\s+|\band\b|그리고", re.I)
+
+
+def current_flight_texts(data):
+    """Keep corrections newest first and stop at the most recently stated flight."""
+    query, *past = traveler_texts(data)
+    recent = []
+    for text in [query, *reversed(past)]:
+        recent.append(text)
+        if any(FLIGHT_WORDS.search(clause) and clock_minutes(clause) for clause in TIME_CLAUSES.split(text)):
+            break
+    return recent
 
 
 def stated_target(texts, *, require_airport=False):
     """Read the desired arrival separately from a flight, including late evening before a morning flight."""
     for text in texts:
-        clauses = re.split(r"[,，、;；。!?！？]|(?<![aApP])\.\s+|\band\b|그리고", text, flags=re.I)
+        clauses = TIME_CLAUSES.split(text)
         candidates = [time for clause in clauses
                       if not FLIGHT_WORDS.search(clause) and ARRIVAL_CUE.search(clause)
                       and (not require_airport or AIRPORT_WORDS.search(clause))
@@ -627,7 +639,7 @@ def departure_time_reply(message, data):
     context = data.get("context") if isinstance(data.get("context"), dict) else {}
     trip = context.get("trip") if isinstance(context.get("trip"), dict) else {}
     saved = [str(value) for key, value in trip.items() if re.search(r"depart|flight", str(key), re.I)]
-    own = traveler_texts(data)
+    own = current_flight_texts(data)
     given = [t for text in own + saved for t in clock_minutes(text)]
     if not given:
         return ASK_FLIGHT.get(data.get("lang"), ASK_FLIGHT["en"])
@@ -1092,15 +1104,12 @@ class App(SimpleHTTPRequestHandler):
             keys = {field["key"] for field in schema.get("fields", [])}
             defaults = {field["key"]: field.get("value") for field in schema.get("fields", [])
                         if field.get("value") not in (None, "")}
-            own = traveler_texts(data)
+            own = current_flight_texts(data)
             query = str(data.get("query") or "")
-            # A question that states its own flight time starts over: numbers from an earlier question
-            # (another day's target or travel time) must not fill this one. Follow-ups keep the history.
-            if FLIGHT_WORDS.search(query) and clock_minutes(query):
-                own = [query]
+            form_texts = own if action in ("go/depart", "form/depart") else traveler_texts(data)
             values = {k: v for k, v in (result.get("values") or {}).items()
                       if k in keys and isinstance(v, (int, float, str))
-                      and not copied_default(v, defaults.get(k), own) and not flight_time_as_target(k, v, own)}
+                      and not copied_default(v, defaults.get(k), form_texts) and not flight_time_as_target(k, v, own)}
             message, composed = str(result.get("message", ""))[:1200], None
             depart = actions.get("form/depart", {})
             lang = data.get("lang")
