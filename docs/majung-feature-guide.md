@@ -72,7 +72,14 @@ python docs/majung/serve.py
 2. `MAJUNG_GOOGLE_ROUTES_KEY`에 기존 Demo Key나 Routes API 키를 Render의 비밀 입력란에 넣습니다. Render가 `MAJUNG_PREVIEW_PASSWORD`를 생성하고, 배포 후 서비스의 **Environment**에서 확인할 수 있습니다. 브라우저 로그인에는 사용자 이름 `majung`과 이 비밀번호를 사용합니다. [Render 환경 변수](https://render.com/docs/configure-environment-variables)
 3. 배포가 **Live**가 되면 서비스에 표시된 `onrender.com` HTTPS 주소를 휴대폰으로 엽니다. `/#transit?compare=1`에서 목적지와 출발지를 확인하고 **날씨 자세히**를 펼쳐 예보를 확인합니다. Render는 `/healthz`에서 서버 상태를 확인합니다. [Render 웹 서비스](https://render.com/docs/web-services) · [Render 상태 점검](https://render.com/docs/health-checks)
 
-기본 설정은 교통·날씨용입니다. 고정 주소에서 사진 분석도 테스트하려면 서비스의 **Environment**에 `MAJUNG_ENABLE_PHOTOS=1`과 `MAJUNG_OPENAI_API_KEY`를 지정하고 **Manual Deploy**로 배포합니다. 로그인 후 `/#images`에서 메뉴판·영수증·도슨트를 엽니다. 사진 분석은 서버 쪽 GPT API를 사용합니다. 무료 인스턴스는 유입이 없으면 쉬고 첫 접속에서 다시 시작할 수 있습니다. [Render 무료 플랜](https://render.com/docs/free) · [수동 배포](https://render.com/docs/deploys)
+무료 인스턴스는 유입이 없으면 쉬고 첫 접속에서 다시 시작할 수 있습니다. [Render 무료 플랜](https://render.com/docs/free)
+
+### main 배포 시 실제 사진 분석 설정
+
+1. 사진 분석을 켤 Render 서비스가 GitHub `main` 브랜치에 연결돼 있는지 확인합니다. 기존 `majung-mobility-preview`는 `codex/majung-feature`에 연결되어 있고 자동 배포가 꺼져 있습니다.
+2. 대상 서비스의 **Environment**에 `MAJUNG_ENABLE_PHOTOS=1`과 비밀 변수 `MAJUNG_OPENAI_API_KEY`를 함께 저장합니다. `MAJUNG_IMAGE_PROVIDER`는 비워 두거나 `openai`를 지정합니다. 사진 분석이 활성화된 서버는 OpenAI 키가 있어야 시작합니다. [Render 환경 변수](https://render.com/docs/configure-environment-variables)
+3. **Manual Deploy**에서 배포하고 `/healthz`가 200인지 확인합니다. 미리보기 계정으로 로그인한 뒤 `/api/status`의 사진 공급자들이 `openai`인지 확인합니다. [Render 수동 배포](https://render.com/docs/deploys#manual-deploys)
+4. 휴대폰에서 배포 HTTPS 주소의 `/#images`를 엽니다. **메뉴판 촬영 → 항목 선택 → 한국어 주문 음성**까지 확인하고, 영수증과 전시 설명판 사진도 각각 분석해 봅니다.
 
 ### 임시 주소로 다른 네트워크의 휴대폰에서 테스트
 
