@@ -481,7 +481,7 @@ test("a chosen mixed transit route advances manually after the route lookup ages
     dispatch("transit-follow/start");
     assert.match(transitFollowPanel(preferred), /Route chosen[\s\S]*Step-by-step directions[\s\S]*I’ve arrived/);
     dispatch("transit-follow/steps");
-    assert.match(transitFollowPanel(preferred), /1 \/ 7[\s\S]*Walk to the first stop/);
+    assert.match(transitFollowPanel(preferred), /1 \/ 7[\s\S]*Walk to Seoul Station Bus Transfer Center[\s\S]*I’m at the stop/);
     dispatch("transit-follow/next");
     assert.match(transitFollowPanel(preferred), /Board here[\s\S]*lang="ko"[\s\S]*서울역버스환승센터[\s\S]*Seoul Station Bus Transfer Center[\s\S]*I boarded/);
     transitLookup.checkedAt = Date.now() - 301000;

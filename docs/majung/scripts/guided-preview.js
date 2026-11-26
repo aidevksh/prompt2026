@@ -10,10 +10,11 @@ if (new URLSearchParams(location.search).get("demo") === "guided-travel") {
     { key: "tteokbokki", name: "떡볶이", translated: "Spicy rice cakes", price: 5000, phrase: "떡볶이 일 인분 주세요." },
   ];
   const sampleTime = (time) => `${sampleDate}T${time}:00+09:00`;
-  const sampleRoute = (minutes, walkMinutes, arrival, ride) => ({
+  const sampleRoute = (minutes, walkMinutes, arrival, ride, approach) => ({
     minutes, walkMinutes, transfers: 0, timed: true, origin, destination,
     departure: sampleTime("14:20"), arrival: sampleTime(arrival), rides: [ride],
-    steps: [{ mode: "ride", rideIndex: 0 }, { mode: "walk", minutes: walkMinutes }],
+    steps: [{ mode: "walk", ...approach }, { mode: "ride", rideIndex: 0 },
+      { mode: "walk", minutes: walkMinutes - approach.minutes }],
   });
   let orderAudio;
 
@@ -28,11 +29,17 @@ if (new URLSearchParams(location.search).get("demo") === "guided-travel") {
         sampleRoute(21, 9, "14:41", {
           vehicle: "SUBWAY", line: "1", from: "Seoul Station", fromKorean: "서울역",
           to: "Jongno 5-ga", toKorean: "종로5가역", stopCount: 4,
-        }),
+        }, { minutes: 3, instructions: [
+          t("광장을 건너 서울역 건물 쪽으로 가세요.", "Cross the plaza toward the Seoul Station building."),
+          t("‘지하철 1호선’ 표지판을 따라 타는 곳으로 가세요.", "Follow the signs for Subway Line 1 (지하철 1호선)."),
+        ] }),
         sampleRoute(26, 4, "14:46", {
           vehicle: "BUS", from: "Seoul Station Bus Center", fromKorean: "서울역 버스환승센터",
           to: "Gwangjang Market", toKorean: "광장시장 정류장",
-        }),
+        }, { minutes: 1, instructions: [
+          t("서울역 광장에서 ‘버스 환승센터’ 표지판을 따라가세요.", "Follow the bus transfer center signs from Seoul Station Plaza."),
+          t("환승센터에서 버스를 타는 정류장을 찾으세요.", "Find the boarding stop inside the transfer center."),
+        ] }),
       ] };
     },
     forecast(target) {

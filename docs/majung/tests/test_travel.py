@@ -357,13 +357,17 @@ class TransitTests(unittest.TestCase):
         })
 
     def test_walking_steps_appear_in_order_and_only_use_provider_instructions(self):
-        walks = [{"travelMode": "WALK", "staticDuration": "35s", "navigationInstruction": {"instructions": "Turn right"}},
-                 {"travelMode": "WALK", "staticDuration": "32s"}]
+        walks = [
+            {"travelMode": "WALK", "staticDuration": "35s", "navigationInstruction": {"instructions": " Turn right "}},
+            {"travelMode": "WALK", "staticDuration": "10s", "navigationInstruction": {"instructions": "  "}},
+            {"travelMode": "WALK", "staticDuration": "32s", "navigationInstruction": {"instructions": "Enter the station"}},
+        ]
         steps = [*walks, {"travelMode": "TRANSIT"},
                  {"travelMode": "WALK", "staticDuration": "60s", "navigationInstruction": {"instructions": "Walk to Exit 2"}},
                  {"travelMode": "TRANSIT"}, {"travelMode": "WALK", "navigationInstruction": "invalid"}]
         self.assertEqual(travel.traveler_steps(steps, 2), [
-            {"mode": "walk", "minutes": 2}, {"mode": "ride", "rideIndex": 0},
+            {"mode": "walk", "minutes": 2, "instructions": ["Turn right", "Enter the station"]},
+            {"mode": "ride", "rideIndex": 0},
             {"mode": "walk", "minutes": 1, "instruction": "Walk to Exit 2"},
             {"mode": "ride", "rideIndex": 1}, {"mode": "walk", "minutes": None},
         ])

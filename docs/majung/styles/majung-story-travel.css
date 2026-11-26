@@ -29,6 +29,38 @@
   font-size: 1.15em;
 }
 
+.ma-transit-route-glance:has(.ma-transit-walk-preview) > .ma-transit-route-vehicle {
+  font-size: inherit;
+}
+
+.ma-transit-walk-preview {
+  display: grid;
+  justify-items: start;
+  gap: .25rem;
+  padding-block-end: .55rem;
+  margin-block-end: .3rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.ma-transit-walk-preview > strong {
+  font-size: 1.15em;
+}
+
+.ma-transit-walk-map {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  white-space: normal;
+  text-align: start;
+}
+
+.ma-transit-walk-directions {
+  display: grid;
+  gap: .35rem;
+  margin-block: .4rem .7rem;
+  padding-inline-start: 1.6em;
+  overflow-wrap: anywhere;
+}
+
 .ma-transit-route-timing {
   color: var(--muted);
   font-variant-numeric: tabular-nums;

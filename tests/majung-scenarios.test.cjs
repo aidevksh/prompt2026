@@ -885,14 +885,22 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   });
 
   const requests = [];
-  const makeRoute = (minutes, walkMinutes, arrival, vehicle) => ({
-    minutes, walkMinutes, transfers: 0, timed: true, origin: [37.55462, 126.97064],
-    destination: [37.57013, 126.99961], departure: '2026-11-24T14:20:00+09:00',
-    arrival: '2026-11-24T' + arrival + ':00+09:00',
-    rides: [{ vehicle, line: vehicle === 'BUS' ? '173' : '1', from: 'Seoul Station', fromKorean: '서울역',
-      to: 'Jongno 5-ga', toKorean: '종로5가', stopCount: 4 }],
-    steps: [{ mode: 'ride', rideIndex: 0 }, { mode: 'walk', minutes: walkMinutes }],
-  });
+  const makeRoute = (minutes, walkMinutes, arrival, vehicle) => {
+    const isBus = vehicle === 'BUS';
+    const walkToBoard = isBus ? 1 : 3;
+    return {
+      minutes, walkMinutes, transfers: 0, timed: true, origin: [37.55462, 126.97064],
+      destination: [37.57013, 126.99961], departure: '2026-11-24T14:20:00+09:00',
+      arrival: '2026-11-24T' + arrival + ':00+09:00',
+      rides: [{ vehicle, line: isBus ? '173' : '1', from: isBus ? 'Seoul Station Bus Center' : 'Seoul Station',
+        fromKorean: isBus ? '서울역 버스환승센터' : '서울역', fromLocation: [37.5556, 126.9724],
+        to: 'Jongno 5-ga', toKorean: '종로5가', stopCount: 4 }],
+      steps: [
+        { mode: 'walk', minutes: walkToBoard, ...(!isBus ? { instructions: ['Cross the station plaza.', 'Follow the signs for Line 1.'] } : {}) },
+        { mode: 'ride', rideIndex: 0 }, { mode: 'walk', minutes: walkMinutes - walkToBoard },
+      ],
+    };
+  };
   let rainExpected = true;
   await context.route('**/*', route => {
     const target = new URL(route.request().url());
@@ -947,7 +955,7 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   const compareButton = await rainCompare.boundingBox();
   assert.ok(compareButton.y >= rainNote.y + rainNote.height + 8);
   const routeSummary = page.locator('.ma-transit-route-glance');
-  assert.match(await routeSummary.innerText(), /Subway · Line 1[\s\S]*Board at Seoul Station · Get off at Jongno 5-ga/);
+  assert.match(await routeSummary.innerText(), /First: walk to Seoul Station · 3 min[\s\S]*Cross the station plaza\.[\s\S]*Subway · Line 1[\s\S]*Board at Seoul Station · Get off at Jongno 5-ga/);
   assert.match(await routeSummary.innerText(), /Estimated travel time 21 min · Walk 9 min/);
   await rainCompare.tap();
   const comparison = page.locator('#transit-route-options');
@@ -975,6 +983,16 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   assert.equal(await comparison.isVisible(), false);
   assert.equal(await page.getByRole('button', { name: 'I boarded', exact: true }).isVisible(), false);
   await stepGuide.tap();
+  await page.getByRole('heading', { name: 'Walk to Seoul Station Bus Center', exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'I boarded', exact: true }).isVisible(), false);
+  const walkMap = page.getByRole('link', { name: /Open walking directions/ });
+  await walkMap.waitFor();
+  const walkingRoute = new URL(await walkMap.getAttribute('href'));
+  assert.equal(walkingRoute.searchParams.get('travelmode'), 'walking');
+  assert.equal(walkingRoute.searchParams.get('destination'), '37.5556,126.9724');
+  const finishedFirstWalk = page.getByRole('button', { name: 'I’m at the stop', exact: true });
+  await expectPrimary(finishedFirstWalk);
+  await finishedFirstWalk.tap();
   for (const name of ['I boarded', 'I got off', 'Finished walking']) {
     const stepButton = page.getByRole('button', { name, exact: true });
     await expectPrimary(stepButton);
@@ -1031,6 +1049,11 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   const dryStart = page.locator('[data-action="transit-follow/start"]:visible');
   await expectPrimary(dryStart);
   assert.equal(await rainCompare.isVisible(), false);
+  await dryStart.tap();
+  await page.locator('[data-action="transit-follow/steps"]').tap();
+  const subwayWalk = page.locator('.ma-transit-follow');
+  await subwayWalk.getByRole('heading', { name: 'Walk to Seoul Station', exact: true }).waitFor();
+  assert.deepEqual(await subwayWalk.locator('ol li').allInnerTexts(), ['Cross the station plaza.', 'Follow the signs for Line 1.']);
   assert.deepEqual(await page.evaluate(() => window.formFocus), []);
 
   await openAssistant(page);
@@ -1086,7 +1109,7 @@ test('공유 시연 링크를 열면 일정 입력 없이 우천 경로와 한�
       await tap('[data-action="transit-location"]');
       const routeSummary = page.locator('.ma-transit-route-glance');
       await routeSummary.waitFor();
-      assert.match(await routeSummary.innerText(), /Subway · Line 1[\s\S]*Board at Seoul Station · Get off at Jongno 5-ga/);
+      assert.match(await routeSummary.innerText(), /First: walk to Seoul Station · 3 min[\s\S]*Cross the plaza toward the Seoul Station building\.[\s\S]*Subway · Line 1[\s\S]*Board at Seoul Station · Get off at Jongno 5-ga/);
       assert.match(await routeSummary.innerText(), /Estimated travel time 21 min · Walk 9 min/);
       await tap('[data-transit-compare]');
       const routeOptions = page.locator('#transit-route-options');
@@ -1094,7 +1117,22 @@ test('공유 시연 링크를 열면 일정 입력 없이 우천 경로와 한�
       assert.match(await shorterWalk.innerText(), /Least walking[\s\S]*Walk 4 min/);
       await shorterWalk.tap();
       await routeOptions.locator('button[type="submit"]').tap();
-      assert.match(await page.locator('.ma-transit-confirmed').innerText(), /Board at Seoul Station Bus Center[\s\S]*Estimated travel time 26 min · Walk 4 min/);
+      const confirmed = page.locator('.ma-transit-confirmed');
+      assert.match(await confirmed.innerText(), /First: walk to Seoul Station Bus Center · 1 min[\s\S]*Board at Seoul Station Bus Center[\s\S]*Estimated travel time 26 min · Walk 4 min/);
+      await confirmed.locator('[data-action="transit-follow/steps"]').tap();
+      const firstWalk = page.locator('.ma-transit-follow');
+      await firstWalk.getByRole('heading', { name: 'Walk to Seoul Station Bus Center', exact: true }).waitFor();
+      assert.deepEqual(await firstWalk.locator('ol li').allInnerTexts(), [
+        'Follow the bus transfer center signs from Seoul Station Plaza.',
+        'Find the boarding stop inside the transfer center.',
+      ]);
+      assert.equal(await firstWalk.getByRole('link', { name: /Open walking directions/ }).count(), 0);
+      assert.equal(await firstWalk.getByRole('button', { name: 'I boarded', exact: true }).isVisible(), false);
+      for (const name of ['I’m at the stop', 'I boarded', 'I got off', 'Finished walking']) {
+        const step = page.getByRole('button', { name, exact: true });
+        assert.equal(await page.locator('main .primary:visible').count(), 1);
+        await step.tap();
+      }
       await tap('[data-action="transit-follow/arrive"]');
       await home.locator('[data-action="scan/menu"]').tap();
       await tap('[data-action="menu-preview-photo"]');

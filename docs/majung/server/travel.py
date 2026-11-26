@@ -330,11 +330,19 @@ def traveler_steps(steps, ride_count):
             walks = list(group)
             durations = [seconds(step.get("staticDuration")) for step in walks]
             minutes = math.ceil(sum(durations) / 60) if all(value is not None for value in durations) else None
-            # Instructions for an isolated walking step may name the entrance or stop.
-            navigation = walks[0].get("navigationInstruction") if len(walks) == 1 else None
-            instruction = navigation.get("instructions") if isinstance(navigation, dict) else None
-            ordered.append({"mode": "walk", "minutes": minutes,
-                            **({"instruction": instruction.strip()[:240]} if isinstance(instruction, str) and instruction.strip() else {})})
+            segment = {"mode": "walk", "minutes": minutes}
+            instructions = []
+            for step in walks:
+                navigation = step.get("navigationInstruction")
+                instruction = navigation.get("instructions") if isinstance(navigation, dict) else None
+                if isinstance(instruction, str) and instruction.strip():
+                    instructions.append(instruction.strip()[:240])
+            if instructions:
+                if len(walks) == 1:
+                    segment["instruction"] = instructions[0]
+                else:
+                    segment["instructions"] = instructions
+            ordered.append(segment)
     return ordered
 
 
