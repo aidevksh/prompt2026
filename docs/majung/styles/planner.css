@@ -83,14 +83,9 @@
 .planner-removed .planner-tag { border-style: dashed }
 .planner-removed span, .planner-removed time { color: var(--muted) }
 .planner-removed del { text-decoration-thickness: 1px }
-.planner-primary {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  margin: .6rem -.25rem 0;
-  padding: .4rem .25rem;
-  background: var(--paper);
-}
+/* The action follows the last row. Pinned to the screen edge it covered rows
+   (the 18:00 booking) on short large-text phones. */
+.planner-primary { margin-top: .6rem }
 .planner-primary .planner-save { width: 100%; min-height: 48px; font-weight: 700 }
 .planner-primary [role=status] { margin-bottom: 0 }
 .planner-sources > p { font-size: .85rem }

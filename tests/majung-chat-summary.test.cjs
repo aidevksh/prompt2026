@@ -148,3 +148,47 @@ test('영어·일본어·중국어도 같은 짧은 일정표와 번역된 펼�
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), locale);
   }
 });
+
+test('큰 글씨 360px에서도 적용 버튼이 18:00 고정 예약 행을 가리지 않아요', async t => {
+  const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
+  t.after(() => browser.close());
+  for (const [lang, width, height, large] of [['ja', 360, 740, true], ['ko', 375, 812, false]]) {
+    const page = await phone(t, browser, { locale: lang, width, height, entry: '?demo=itinerary#settings' });
+    if (large) await page.locator('[data-action="toggle/large"]').tap();
+    if (lang !== 'ko') await page.locator('#language-choice').selectOption(lang);
+    await page.goto(app + '?demo=itinerary#planner?scope=today&report=rain&replan=1&city=seoul');
+    await settled(page);
+    const covered = () => page.evaluate(() => {
+      const floor = Math.min(document.querySelector('.ma-scroll').getBoundingClientRect().bottom,
+        document.querySelector('.ma-compose-wrap').getBoundingClientRect().top);
+      // Rows scrolled under the top bar are out of view, not covered by the button.
+      const ceiling = Math.max(0, ...[...document.querySelectorAll('.ma-top, .ma-scroll')]
+        .map(el => el.classList.contains('ma-scroll') ? el.getBoundingClientRect().top : el.getBoundingClientRect().bottom));
+      const rows = [...document.querySelectorAll('#planner-result .planner-day li')];
+      const save = document.querySelector('#planner-result .planner-save').getBoundingClientRect();
+      return {
+        follows: save.top >= rows.at(-1).getBoundingClientRect().bottom,
+        // Every row on screen answers a tap on its own time, not the button's.
+        hidden: rows.filter(row => {
+          const time = row.querySelector('time').getBoundingClientRect();
+          const y = time.top + time.height / 2;
+          return y > ceiling && y < floor && !row.contains(document.elementFromPoint(time.left + 4, y));
+        }).map(row => row.innerText.replace(/\s+/g, ' ')),
+      };
+    });
+    const first = await covered();
+    assert.ok(first.follows, lang);
+    assert.deepEqual(first.hidden, [], lang);
+    const save = page.locator('#planner-result .planner-save');
+    await save.scrollIntoViewIfNeeded();
+    const booking = page.locator('#planner-result .planner-day li').last();
+    assert.match(await booking.innerText(), /18:00/);
+    assert.deepEqual((await covered()).hidden, [], lang);
+    assert.ok(await booking.evaluate(row => {
+      const r = row.querySelector('time').getBoundingClientRect();
+      return row.contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2));
+    }), lang + ' booking row in view with the button');
+    await save.tap();
+    await page.locator('#planner-result [role=status] a[href="#plan"]').waitFor();
+  }
+});
