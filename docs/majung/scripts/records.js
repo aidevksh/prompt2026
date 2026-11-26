@@ -867,7 +867,7 @@ function settings() {
   );
 }
 const screens = {
-  home: () => (turns().length ? threadView() : intro()),
+  assistant: () => (turns().length ? threadView() : intro()),
   plan,
   explore: () => discover(false),
   saved: () => discover(true),

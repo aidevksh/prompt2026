@@ -413,8 +413,14 @@ function dispatch(id, onComplete) {
     return;
   }
   if (action === "assistant") {
-    route("home");
+    route("assistant");
     return;
+  }
+  if (action === "home-arrival-dismiss" && ui.page === "home") {
+    return dismissHomeMenu(key).then((result) => {
+      if (result.ok && ui.page === "home") render(true);
+      else if (result.message) notify(result.message);
+    });
   }
   if (action === "all") {
     openTools();
@@ -437,7 +443,7 @@ function dispatch(id, onComplete) {
   if (action === "stage") {
     state.contextManualStage = true;
     state.stage = Number(key);
-    success("home", pair(stageNames[state.stage]));
+    success(ui.page === "assistant" ? "assistant" : "home", pair(stageNames[state.stage]));
     return;
   }
   if (action === "freeonly") {

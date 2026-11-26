@@ -924,7 +924,7 @@ function postChatReply(reply) {
   if (reply) turn("assistant", reply.kind, reply);
   persist();
   studio.follow = true;
-  if (ui.page === "home") render();
+  if (ui.page === "assistant") render();
   document.getElementById("chat-status").innerHTML = replyParagraphs(
     reply?.text || t("마중의 답장이 도착했어요.", "Majung replied.")
   );
@@ -998,7 +998,7 @@ async function respondToProposal(q, pending) {
   turn("user", "text", { text: q });
   studio.draft = "";
   studio.follow = true;
-  if (ui.page !== "home") historyToHome();
+  if (ui.page !== "assistant") enterAssistant();
   let reply;
   const actionable = ["form", "decision", "builder", "rescue"].includes(
     pending?.kind,
@@ -1125,13 +1125,13 @@ function answerItinerary(q, pending) {
   turn("user", "text", { text: q });
   studio.draft = "";
   studio.follow = true;
-  if (ui.page !== "home") historyToHome();
+  if (ui.page !== "assistant") enterAssistant();
   postChatReply(reply);
   return { ok: true };
 }
 
 async function sendTravelRequest(q, starter, proposal) {
-  if (plannerJourney.blockStaleWrite(pair(pages.home))) return;
+  if (plannerJourney.blockStaleWrite(pair(pages.assistant))) return;
   if (!starter) {
     const arrival = plannerArrivalVisit(q);
     const params = arrival?.params || plannerChatRequest(q);
@@ -1177,7 +1177,7 @@ async function sendTravelRequest(q, starter, proposal) {
       studio.draft = "";
       studio.follow = true;
       if (reply) {
-        if (ui.page !== "home") historyToHome();
+        if (ui.page !== "assistant") enterAssistant();
         postChatReply(reply);
       } else {
         turn("assistant", "planner-link", { params });
@@ -1237,8 +1237,8 @@ async function sendTravelRequest(q, starter, proposal) {
   studio.follow = true;
   turn("user", "text", { text: q });
   persist();
-  if (ui.page !== "home") {
-    historyToHome();
+  if (ui.page !== "assistant") {
+    enterAssistant();
   } else render();
   let reply;
   try {
@@ -1318,14 +1318,14 @@ async function sendTravelRequest(q, starter, proposal) {
   } finally {
     studio.busy = false;
   }
-  if (plannerJourney.blockStaleWrite(pair(pages.home))) {
+  if (plannerJourney.blockStaleWrite(pair(pages.assistant))) {
     render();
     return;
   }
   applyConversationReply(q, reply);
 }
-function historyToHome() {
-  history.pushState(null, "", "#home");
+function enterAssistant() {
+  history.pushState(null, "", "#assistant");
   readRoute();
 }
 function runReply(row) {

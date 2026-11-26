@@ -59,6 +59,7 @@ const stageNames = [
 ];
 const pages = {
   home: ["여행 홈", "Travel home", "home"],
+  assistant: ["마중에게 물어보기", "Ask Majung", "chat"],
   mytrip: ["내 여행", "My trip", "case"],
   plan: ["내 일정", "Itinerary", "calendar"],
   explore: ["장소 탐색", "Explore", "compass"],

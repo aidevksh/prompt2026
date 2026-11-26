@@ -817,13 +817,13 @@ test("confirming actual arrival advances the guide without changing the saved vi
       await new Promise((resolve) => setTimeout(resolve, 0));
       assert.equal(ui.travelStopId, "next");
       dispatch("transit-follow/start");
-      assert.match(transitFollowPanel(selectedTransitRoute()), /data-action="transit-follow\/arrive-menu"[^]*도착했어요 · 메뉴판 찍기/);
+      assert.doesNotMatch(transitFollowPanel(selectedTransitRoute()), /data-action="transit-follow\/arrive/);
       await dispatch("transit-follow/arrive");
       assert.equal(next.transitArrived, undefined);
       dispatch("transit-follow/next");
       const completed = transitFollowPanel(selectedTransitRoute());
-      assert.match(completed, /data-action="transit-follow\/arrive"/);
-      assert.match(completed, /data-action="transit-follow\/arrive-menu"[^]*메뉴판 찍고 주문하기/);
+      assert.match(completed, /data-action="transit-follow\/arrive"[^]*도착했어요/);
+      assert.doesNotMatch(completed, /메뉴판/);
       assert.equal(next.transitArrived, undefined);
       await dispatch("transit-follow/arrive");
       readRoute();
@@ -869,7 +869,7 @@ test("opening embedded trip weather preserves a manually entered route", async (
   `);
 });
 
-test("an unscheduled completed route can open the menu scanner with one tap", async () => {
+test("manual arrival opens the menu only for a known food destination", async () => {
   const { run } = loadApp();
   await run(String.raw`
     (async () => {
@@ -881,10 +881,10 @@ test("an unscheduled completed route can open the menu scanner with one tap", as
       }] }) });
       await submitTransit({ from: "서울역", to: "광장시장", when: "now" });
       dispatch("transit-follow/start");
-      assert.match(transitFollowPanel(selectedTransitRoute()), /data-action="transit-follow\/arrive-menu"[^]*도착했어요 · 메뉴판 찍기/);
+      assert.match(transitFollowPanel(selectedTransitRoute()), /data-action="transit-follow\/arrive-menu"[^]*도착했어요/);
       dispatch("transit-follow/next");
       const completed = transitFollowPanel(selectedTransitRoute());
-      assert.match(completed, /data-action="transit-follow\/arrive-menu"[^]*메뉴판 찍고 주문하기/);
+      assert.match(completed, /data-action="transit-follow\/arrive-menu"[^]*도착했어요/);
       assert.doesNotMatch(completed, /data-action="transit-follow\/arrive"/);
       await dispatch("transit-follow/arrive-menu");
       readRoute();
@@ -895,6 +895,58 @@ test("an unscheduled completed route can open the menu scanner with one tap", as
       route("transit", { compare: 1, manual: 1 });
       readRoute();
       assert.match(transitFollowPanel(selectedTransitRoute()), /이동 단계를 마쳤어요/);
+
+      await submitTransit({ from: "서울역", to: "국립중앙박물관", when: "now" });
+      dispatch("transit-follow/start");
+      dispatch("transit-follow/next");
+      const museum = transitFollowPanel(selectedTransitRoute());
+      assert.match(museum, /data-action="transit-follow\/arrive"[^]*도착했어요/);
+      assert.doesNotMatch(museum, /메뉴판|transit-follow\/arrive-menu/);
+      await dispatch("transit-follow/arrive-menu");
+      assert.equal(ui.page, "transit");
+      await dispatch("transit-follow/arrive");
+      readRoute();
+      assert.equal(ui.page, "home");
+    })()
+  `);
+});
+
+test("home offers an order only after the latest confirmed food arrival and lets the traveler skip it", async () => {
+  const { run, context } = loadApp();
+  context.navigator = {};
+  await run(String.raw`
+    (async () => {
+      const now = 1_800_000_000_000;
+      Date.now = () => now;
+      const market = { id: "food", place: "market", date: "2026-12-10", time: "09:35" };
+      const museum = { id: "museum", name: "박물관", date: market.date, time: "10:30" };
+      const stamp = (stop, at) => ({ key: transitAttendanceKey(stop), date: stop.date, at });
+      const sample = { id: "sample", place: "rest", date: market.date, time: "09:29", sampleItinerary: true };
+      sample.transitArrived = stamp(sample, now);
+      state.itinerary = [sample, market, museum];
+      assert.equal(homeJourneyContext().kind, "next");
+      assert.equal(homeJourneyContext().stop, market);
+
+      market.transitArrived = stamp(market, now - 45 * 60_000);
+      assert.equal(homeJourneyContext().stop, museum);
+      market.transitArrived = stamp(market, now - 60_000);
+      assert.equal(homeJourneyContext().kind, "menu");
+      assert.equal(homeJourneyContext().stop, market);
+      assert.equal(isFoodTransitDestination({ name: "서울식당" }), true);
+      assert.equal(isFoodTransitDestination({ name: "Lotte Department Store" }), false);
+
+      museum.transitArrived = stamp(museum, now);
+      assert.equal(homeJourneyContext().kind, "choose");
+      delete museum.transitArrived;
+
+      assert.deepEqual(await dismissHomeMenu("museum"), { ok: false });
+      persist();
+      assert.deepEqual(await dismissHomeMenu("food"), { ok: true });
+      assert.equal(homeJourneyContext().stop, museum);
+      assert.equal(homeJourneyContext().kind, "next");
+      state = restore();
+      assert.equal(homeJourneyContext().kind, "next");
+      assert.equal(state.itinerary.find(row => row.id === "food").transitArrived.menuDismissed, true);
     })()
   `);
 });

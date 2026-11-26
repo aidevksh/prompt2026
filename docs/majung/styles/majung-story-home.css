@@ -103,72 +103,43 @@
   font-weight: 700;
 }
 
-.ma-home-help,
-.ma-home-more > div {
-  display: grid;
-  gap: .5rem;
-}
-
-.ma-home-help { margin-block-start: .55rem; }
-
-.ma-home-help :is(button, a) {
-  display: flex;
-  align-items: center;
-  gap: .6rem;
+.ma-home-next {
   min-block-size: 44px;
-  padding: .4rem .55rem;
-  border: 0;
+  margin-block-start: .5rem;
+  padding-inline: .4rem;
   background: transparent;
-  color: var(--ink);
-  text-align: start;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-.ma-home-help .ma-home-menu {
-  min-block-size: 46px;
-  border-block-end: 1px solid var(--line);
-  border-radius: 0;
-  color: var(--accent);
-  font-weight: 750;
-}
-
-.ma-home-menu::after {
-  content: "";
-  flex: 0 0 .48rem;
-  block-size: .48rem;
-  margin-inline-start: auto;
-  margin-inline-end: .25rem;
-  border-block-start: 2px solid currentColor;
-  border-inline-end: 2px solid currentColor;
-  transform: rotate(45deg);
-}
-
-[dir="rtl"] .ma-home-menu::after { transform: rotate(-45deg); }
-
-.ma-home-help svg { flex: 0 0 1.12rem; block-size: 1.12rem; }
-.ma-home-help :is(button, a):hover { color: var(--accent); }
-
-.ma-home-more summary {
-  min-block-size: 44px;
-  align-content: center;
-  padding: .35rem .55rem;
   color: var(--muted);
-  cursor: pointer;
 }
 
-.ma-home-more > div { padding-inline-start: .85rem; }
-.ma-home-help .ma-home-chat { justify-self: start; color: var(--muted); }
+.ma-window.ma-window-focused {
+  grid-template: "top" auto "main" minmax(0, 1fr) / minmax(0, 1fr);
+}
 
-.ma-scroll-home > .ma-compose-wrap { position: static; }
+.ma-window-focused .ma-top {
+  box-sizing: border-box;
+  justify-self: center;
+  inline-size: min(100%, 40rem);
+  margin-inline: 0;
+  padding-inline: max(var(--content-gutter), env(safe-area-inset-left), env(safe-area-inset-right));
+}
 
-.ma-welcome .ma-hero h2 {
-  max-inline-size: 16ch;
-  margin: 0;
-  color: inherit;
-  font-size: clamp(1.55rem, 5vw, 2.2rem);
-  line-height: 1.12;
-  letter-spacing: -.035em;
+.ma-window-focused .ma-mobile-brand { display: inline-flex; }
+
+.ma-window-focused .ma-assistant-open {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-block-size: 44px;
+  padding: .25rem .5rem;
+  border-radius: .7rem;
+  background: transparent;
+  color: var(--accent);
+  text-align: start;
+}
+
+.ma-assistant-open svg {
+  flex: 0 0 1rem;
+  block-size: 1rem;
 }
 
 @media (max-width: 640px) {

@@ -6,13 +6,19 @@ const { chromium } = require('playwright');
 
 const app = process.env.MAJUNG_URL || pathToFileURL(path.resolve(__dirname, '../docs/majung/index.html')).href;
 
+async function openAssistant(page) {
+  await page.goto(app + '#home');
+  await page.locator('.ma-assistant-open').tap();
+  await page.waitForURL(url => url.hash === '#assistant');
+}
+
 test('공항에 언제 가야 하는지 물으면 항공권을 확인하고, 도착 목표를 주면 계산해요', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
   async function ask(question, locale) {
     const page = await browser.newPage({ locale, viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
     t.after(() => page.close());
-    await page.goto(app + '#home');
+    await openAssistant(page);
     await page.locator('#askForm textarea').fill(question);
     await page.locator('#askForm [type=submit]').tap();
     return page;
@@ -49,7 +55,7 @@ test('영어로 말한 공항 이동 시간과 계산기 여유를 구분하고 
   t.after(() => browser.close());
   const page = await browser.newPage({ locale: 'en-US', viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
   async function calculate(question) {
-    await page.goto(app + '#home');
+    await openAssistant(page);
     await page.locator('#askForm textarea').fill(question);
     await page.locator('#askForm [type=submit]').tap();
     const answer = page.locator('.ma-answer').last();
@@ -107,13 +113,13 @@ test('내일 자정 뒤 공항에 도착하고 싶다고 하면 전날 숙소 �
       await trip.locator('[type=submit]').tap();
       await page.waitForFunction(() => state.trip.departureTime === '19:50');
     }
-    await page.goto(app + '#home');
+    await openAssistant(page);
     const before = await page.evaluate(() => state.trip);
     await page.locator('#askForm textarea').fill(question);
     await page.locator('#askForm [type=submit]').tap();
     const reply = page.locator('.ma-answer').last();
     await reply.getByText(departure, { exact: false }).waitFor();
-    assert.equal(new URL(page.url()).hash, '#home');
+    assert.equal(new URL(page.url()).hash, '#assistant');
     assert.deepEqual(await page.evaluate(() => state.trip), before);
     await reply.getByRole('button').tap();
     await page.waitForURL(url => url.hash.startsWith('#depart?'));
@@ -149,7 +155,7 @@ test('공항 도착 목표가 두 개면 하나를 고른 뒤에 출발 시각�
     for (const [name, value] of Object.entries({ departure: '2026-12-07', departureTime: '19:50', hotel: 'Seoul Station Hotel' }))
       await trip.locator('[name=' + name + ']').fill(value);
     await trip.locator('[type=submit]').tap();
-    await page.goto(app + '#home');
+    await openAssistant(page);
     const ask = async question => {
       await page.locator('#askForm textarea').fill(question);
       await page.locator('#askForm [type=submit]').tap();
@@ -159,7 +165,7 @@ test('공항 도착 목표가 두 개면 하나를 고른 뒤에 출발 시각�
     };
     await ask('My flight leaves tomorrow at 4:15 am from Gimpo Airport. What time should I leave my hotel for the airport?');
     await page.locator('#planner-journey').getByText(/2026-11-26.*04:15/).waitFor();
-    await page.goto(app + '#home');
+    await openAssistant(page);
     const saved = () => page.evaluate(() => [state.trip, state.itinerary, state.expenses, state.departTarget]);
     const before = await saved();
     for (const [question, choice, expected] of [[separate, '00:50', '23:30'], [adjacent, '00:20', '23:00']]) {
@@ -175,7 +181,7 @@ test('공항 도착 목표가 두 개면 하나를 고른 뒤에 출발 시각�
       assert.deepEqual(await form.evaluate(el => Object.fromEntries(new FormData(el))),
         { target: choice, minutes: '50', buffer: '30' });
       assert.deepEqual(await saved(), before);
-      await page.goto(app + '#home');
+      await openAssistant(page);
     }
     const confirmed = await ask(train);
     assert.match(await confirmed.innerText(), /23:00/);
@@ -195,14 +201,14 @@ test('공항철도 매표소 영업을 물으면 현장에서 확인할 질문�
   ];
   for (const [locale, question, status] of examples) {
     const page = await browser.newPage({ locale, viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
-    await page.goto(app + '#home');
+    await openAssistant(page);
     await page.locator('#askForm textarea').fill(question);
     await page.locator('#askForm [type=submit]').tap();
     const answer = page.locator('.ma-answer').last();
     await answer.getByText('매표소가 지금 열려 있나요?', { exact: false }).waitFor();
     assert.ok((await answer.innerText()).includes(status));
     assert.doesNotMatch(await answer.innerText(), /\d{1,2}:\d{2}/);
-    assert.equal(new URL(page.url()).hash, '#home');
+    assert.equal(new URL(page.url()).hash, '#assistant');
     await page.close();
   }
 });
@@ -221,6 +227,7 @@ test('귀국 단계에서는 저장한 귀국일을 보고 출발 시각 계산�
   await page.locator('.ma-phase').first().tap();
   await page.locator('[data-action="stage/3"]').tap();
   await page.waitForURL(url => url.hash === '#home');
+  await page.locator('.ma-assistant-open').tap();
   const summary = page.locator('.ma-home-context.ma-journey');
   assert.match(await summary.innerText(), /Dec 16/);
   assert.doesNotMatch(await summary.innerText(), /06:45|08:30/);
@@ -258,7 +265,7 @@ test('방향이 모호한 공항 질문은 날짜와 입국·귀국을 직접 �
       await page.clock.setFixedTime(new Date('2026-11-25T13:00:00+09:00'));
       await page.goto(app + '#settings');
       await page.locator('[data-action="toggle/large"]').tap();
-      await page.goto(app + '#home');
+      await openAssistant(page);
       const trip = await page.evaluate(() => state.trip);
       await page.locator('#askForm textarea').fill(question);
       await page.locator('#askForm [type=submit]').tap();
@@ -357,7 +364,7 @@ test('큰 글씨로 저장한 일정에서 입국과 귀국을 바로 열어요'
       await page.clock.setFixedTime(new Date('2026-11-25T00:30:00+09:00'));
       await page.goto(app + '#settings');
       await page.locator('[data-action="toggle/large"]').tap();
-      await page.goto(app + '#home');
+      await openAssistant(page);
       await page.locator('.planner-home a[href*="scope=trip"]').tap();
       const results = page.locator('#planner-result');
       await results.waitFor();
@@ -396,7 +403,7 @@ test('비 변경안은 제보한 도시의 그날 오후만 바꾸고, 자정 �
   const save = page.locator('.planner-save');
   const settled = () => page.waitForFunction(() => plannerSession?.pending === false);
   async function ask(text) {
-    await page.goto(app + '#home');
+    await openAssistant(page);
     await page.locator('#askForm textarea').fill(text);
     await page.locator('#askForm [type=submit]').tap();
     await settled();
@@ -454,7 +461,7 @@ test('비 변경안은 제보한 도시의 그날 오후만 바꾸고, 자정 �
   await page.reload();
   assert.deepEqual(await saved(), changed);
   assert.equal(await save.count(), 0);
-  await page.goto(app + '#home');
+  await openAssistant(page);
   await page.locator('.ma-assistant-msg a[href*="report=rain"]').last().tap();
   await settled();
   assert.equal(await save.count(), 0);
@@ -469,7 +476,7 @@ test('일반 프로필에서 지난 날짜의 낮 시연을 눌러도 내 일정
   await page.route('**/api/**', route => route.fulfill({ status: 503, body: '{}' }));
   await page.route('https://api.open-meteo.com/**', route => route.fulfill({ status: 503, body: '{}' }));
   await page.clock.setFixedTime(new Date('2026-11-29T18:30:00+09:00'));
-  await page.goto(app + '#home');
+  await openAssistant(page);
   const saved = () => page.evaluate(() => state.itinerary);
   const original = await saved();
   await page.locator('#askForm textarea').fill('오늘 뭐 할까?');

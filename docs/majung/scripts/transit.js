@@ -22,6 +22,49 @@ function upcomingTransitStops() {
   const clock = transitClock();
   return ordered().filter((stop) => isTravelStop(stop) && stopSlot(stop) >= clock && !hasTransitArrival(stop));
 }
+
+function isFoodTransitDestination(stop, destination = itineraryDestination(stop)) {
+  if (stop?.place) return stop.place === "market" || stop.place === "rest";
+  const name = destination.trim();
+  const known = ["market", "rest"].some((place) => places[place][0].some((label) =>
+    label.toLowerCase() === name.toLowerCase())) || name === "광장시장";
+  return known || (!!stop && /(?:식당|레스토랑|카페|먹거리\s*골목)$|\b(?:restaurant|caf[eé]|food hall|food market)\b/iu.test(name));
+}
+
+function homeJourneyContext() {
+  const date = itineraryClock().date;
+  const now = Date.now();
+  // Use only the most recent confirmed arrival, including at a non-food stop.
+  const latest = state.itinerary.reduce((previous, stop) => {
+    const arrival = stop.transitArrived;
+    return isTravelStop(stop) && hasTransitArrival(stop) && arrival.date === date &&
+      Number.isFinite(arrival.at) && arrival.at <= now &&
+      (!previous || arrival.at >= previous.transitArrived.at) ? stop : previous;
+  }, null);
+  if (latest && !latest.transitArrived.menuDismissed &&
+      now - latest.transitArrived.at < 45 * 60_000 && isFoodTransitDestination(latest)) {
+    return { kind: "menu", stop: latest, key: "menu:" + latest.id + ":" + latest.transitArrived.at };
+  }
+  const next = upcomingTransitStops()[0];
+  return next ? { kind: "next", stop: next, key: "next:" + next.id } : { kind: "choose", stop: null, key: "choose" };
+}
+
+async function dismissHomeMenu(stopId) {
+  const { kind, stop } = homeJourneyContext();
+  if (kind !== "menu" || stop.id !== stopId) return { ok: false };
+  const arrival = stop.transitArrived;
+  return withPlannerWriteLock(() => {
+    const conflict = plannerStorageConflict();
+    if (conflict) return { ok: false, message: conflict };
+    const current = homeJourneyContext();
+    if (current.kind !== "menu" || current.stop !== stop || stop.transitArrived !== arrival) return { ok: false };
+    stop.transitArrived = { ...arrival, menuDismissed: true };
+    if (persist()) return { ok: true };
+    stop.transitArrived = arrival;
+    return { ok: false };
+  });
+}
+
 const previousTransitStop = (stop) => ordered().findLast((item) =>
   isTravelStop(item) && item.date === stop.date && stopSlot(item) < stopSlot(stop));
 const stopVersion = (stop) => stop ? JSON.stringify([stop.date, stop.time, itineraryDestination(stop), plannedOrigin(stop)]) : "";
@@ -409,7 +452,9 @@ function transitFollowPanel(route) {
   </div>`;
   const index = transitFollow.index;
   const step = steps[index];
-  const arrivalStop = !step && transitArrivalStop();
+  const arrivalAction = (!step || transitDestinationOffersMenu()) && transitArrivalAction();
+  const arrivalControl = arrivalAction ? button(arrivalAction,
+    t("도착했어요", "I’ve arrived"), step ? "light" : "primary") : "";
   const stale = !activeTransitRoute();
   const title = step?.title || t("이동 단계를 마쳤어요", "Journey steps complete");
   const advance = step?.mode === "board" ? t("탔어요", "I boarded") : step?.mode === "alight"
@@ -424,19 +469,32 @@ function transitFollowPanel(route) {
     ${stale ? `<p class="ma-travel-source">${esc(t("출발 전에 조회한 경로예요. 운행 변경은 지도에서 확인하세요.", "These steps use the route you started. Check Maps for service changes."))}</p>` : ""}
     <div class="actions ma-transit-follow-actions">
       ${step ? button("transit-follow/next", advance, "primary") : ""}
-      ${!step ? button("transit-follow/arrive-menu", t("메뉴판 찍고 주문하기", "Scan a menu to order"), "primary", "camera") : ""}
-      ${arrivalStop ? button("transit-follow/arrive", t("도착 기록하고 다음 일정 보기", "Mark arrival and continue itinerary"), "light") : ""}
+      ${step ? "" : arrivalControl}
       ${index > 0 ? button("transit-follow/back", t("이전 단계", "Previous step"), "light") : ""}
       ${button("transit-follow/end", t("안내 끝내기", "End directions"), "light")}
     </div>
-    ${step ? button("transit-follow/arrive-menu", t("도착했어요 · 메뉴판 찍기", "I’ve arrived · scan a menu"), "light", "camera") : ""}
+    ${step ? arrivalControl : ""}
   </section>`;
+}
+
+function transitAtPlannedDestination(stop = travelStop()) {
+  return !!stop && currentTransitQuery(stop).to === itineraryDestination(stop);
+}
+
+function transitDestinationOffersMenu() {
+  const stop = travelStop();
+  return isFoodTransitDestination(transitAtPlannedDestination(stop) ? stop : null, currentTransitQuery().to);
+}
+
+function transitArrivalAction() {
+  const stop = travelStop();
+  if (transitAtPlannedDestination(stop)) return hasTransitArrival(stop) ? "" : "transit-follow/arrive";
+  return transitDestinationOffersMenu() ? "transit-follow/arrive-menu" : "transit-follow/arrive";
 }
 
 function transitArrivalStop() {
   const stop = travelStop();
-  return stop && isTravelStop(stop) && !hasTransitArrival(stop) &&
-    currentTransitQuery(stop).to === itineraryDestination(stop) ? stop : null;
+  return stop && isTravelStop(stop) && !hasTransitArrival(stop) && transitAtPlannedDestination(stop) ? stop : null;
 }
 
 function openTransitMenu() {
@@ -444,16 +502,19 @@ function openTransitMenu() {
   route("scan", { mode: "menu", from: "transit", ...(ui.travelStopId ? { stop: ui.travelStopId } : { manual: 1 }) });
 }
 
-async function confirmTransitArrival(journey, openMenu = false) {
+async function confirmTransitArrival(journey) {
   const stop = transitArrivalStop();
+  const offersMenu = transitDestinationOffersMenu();
   const canArrive = () => {
     if (journey) return transitFollow.route === journey && selectedTransitRoute() === journey &&
-      (openMenu || transitFollow.index >= transitFollowSteps(journey).length);
+      (offersMenu || transitFollow.index >= transitFollowSteps(journey).length);
     const trip = currentTransitQuery();
     return !!trip.from && trip.from === trip.to;
   };
   if (!stop) {
-    if (openMenu && canArrive()) openTransitMenu();
+    if (!canArrive()) return;
+    if (offersMenu && !transitAtPlannedDestination()) openTransitMenu();
+    else route("home");
     return;
   }
   const attendance = transitAttendanceKey(stop);
@@ -476,8 +537,11 @@ async function confirmTransitArrival(journey, openMenu = false) {
     if (result.message) notify(result.message);
     return;
   }
-  if (openMenu) {
-    if (location.hash === hash) openTransitMenu();
+  if (offersMenu) {
+    if (location.hash === hash) {
+      if (journey) transitFollow.index = transitFollowSteps(journey).length;
+      route("home");
+    }
     notify(t("도착을 기록했어요.", "Arrival marked."));
     return;
   }
@@ -494,8 +558,8 @@ async function confirmTransitArrival(journey, openMenu = false) {
 function changeTransitFollow(action) {
   if (ui.page !== "transit") return;
   const route = action === "start" ? activeTransitRoute() : selectedTransitRoute();
-  if (action === "arrive") return confirmTransitArrival(transitFollow.route);
-  if (action === "arrive-menu") return confirmTransitArrival(transitFollow.route, true);
+  if (action === "arrive" || (action === "arrive-menu" && transitDestinationOffersMenu()))
+    return confirmTransitArrival(transitFollow.route);
   if (!route) return;
   const total = transitFollowSteps(route).length;
   if (!total) return;
@@ -802,6 +866,7 @@ function transportView() {
     `<option value="${esc(label[0])}">${esc(transitPlaceLabel(label))}</option>`).join("");
   const planned = stop && trip.to === itineraryDestination(stop);
   const samePlace = !!trip.from && trip.from === trip.to;
+  const arrivalAction = samePlace && transitArrivalAction();
   const mapFirst = !!trip.to && !journey && !samePlace;
   const mapLink = `<div class="actions ma-travel-links">${transitDirections(trip, mapFirst)}</div>`;
   const visibleLocation = trip.useCurrentLocation ? "" : transitLocationControl();
@@ -819,8 +884,7 @@ function transportView() {
       ${trip.to ? "" : visibleLocation}
       <div data-transit-results tabindex="-1" ${draft ? "hidden" : ""}>${transitResults()}
       ${samePlace ? note(t("출발지와 목적지가 같아요.", "The origin and destination are the same.")) : ""}
-      ${samePlace ? button("transit-follow/arrive-menu", t("메뉴판 찍고 주문하기", "Scan a menu to order"), "primary", "camera") : ""}
-      ${samePlace && transitArrivalStop() ? button("transit-follow/arrive", t("도착했어요", "I arrived"), "primary") : ""}
+      ${arrivalAction ? button(arrivalAction, t("도착했어요", "I’ve arrived"), "primary") : ""}
       </div>
       ${mapFirst ? mapLink : ""}
       <div data-transit-weather-result ${draft ? "hidden" : ""}>

@@ -166,7 +166,7 @@ function refreshDefaultWeather() {
     return defaultForecast;
   }).finally(() => {
     defaultWeatherPending = null;
-    if (ui.page === "home" || (ui.page === "weather" && !ui.routeWeather)) render();
+    if (ui.page === "assistant" || (ui.page === "weather" && !ui.routeWeather)) render();
   });
   if (ui.page === "weather" && !ui.routeWeather) render();
   return defaultWeatherPending;

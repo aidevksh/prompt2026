@@ -99,7 +99,7 @@ function plannerArrivalVisit(q) {
 function plannerChatRequest(q) {
   const named = plannerNamedCity(q);
   const last = turns().at(-1);
-  if (ui.page === "home" && last?.kind === "planner-city") {
+  if (ui.page === "assistant" && last?.kind === "planner-city") {
     const location = q.trim().replace(/[.!?。？！]+$/, "").trim()
       .replace(/^(?:지금\s*|(?:(?:i['’]m|i am)\s+)?in\s+|今(?:は|、)?\s*|我(?:现在|現在)?在\s*)/i, "")
       .replace(/(?:이야|야|예요|이에요|입니다|에\s*있어(?:요)?|にいます|です)$/, "").trim();
@@ -564,12 +564,12 @@ pages.planner = ["추천 코스 미리보기", "Itinerary preview", "route"];
 screens.planner = () => '<div class="planner">' + (plannerSession.journey ? plannerJourneyPanel() : '') +
   '<section class="planner-controls">' + plannerControlPanel(plannerSession) + '</section><section id="planner-result" tabindex="-1" aria-live="polite">' +
   plannerResult(plannerSession) + '</section>' + (!plannerSession.journey ? plannerJourneyPanel() : '') + '</div>';
-const plannerHomeScreen = screens.home;
-screens.home = () => {
+const assistantScreen = screens.assistant;
+screens.assistant = () => {
   const beforeArrival = state.stage === 0;
   const dates = beforeArrival ? (state.trip.sampleDates ? t("예시 날짜", "Sample dates") + " · " : "") + tripDates() : "";
   return '<div class="planner-home">' + (beforeArrival ? plannerEntry("trip", dates) : "") +
-    plannerEntry("today") + '</div>' + plannerHomeScreen();
+    plannerEntry("today") + '</div>' + assistantScreen();
 };
 
 document.addEventListener("click", async (e) => {

@@ -57,7 +57,15 @@ async function openApp(t, { locale = 'ko-KR', mobile = false, entry = '/', mobil
   return page;
 }
 
+async function openAssistant(page, mobile = true) {
+  const assistant = page.locator('.ma-assistant-open');
+  if (mobile) await assistant.tap();
+  else await assistant.click();
+  await page.waitForURL(target => target.hash === '#assistant');
+}
+
 async function ask(page, text, mobile = false) {
+  if (['', '#home'].includes(new URL(page.url()).hash)) await openAssistant(page, mobile);
   const form = page.locator('#askForm');
   await form.locator('textarea').fill(text);
   const send = form.locator('[type=submit]');
@@ -306,6 +314,7 @@ for (const [lang, apply, view, forest, art, museum] of [
   test(lang + ' rain preview replaces the forest walk and keeps the evening booking after reload', async t => {
     const page = await openApp(t, { locale: lang, mobile: true, mobileViewport: { width: 360, height: 640 },
       entry: '/?demo=itinerary#home' });
+    await openAssistant(page);
     await page.locator('.ma-mobile-settings').tap();
     await page.locator('#language-choice').selectOption(lang);
     await page.locator('html[lang="' + lang + '"]').waitFor();
@@ -548,6 +557,7 @@ test('preview and cancel before applying an indoor alternative to the chosen row
 
 test('a saved trip keeps its return date and separate inbound and outbound airports', async t => {
   const page = await openApp(t, { mobile: true, mobileViewport: { width: 360, height: 640 } });
+  await openAssistant(page);
   const myTrip = page.locator('.ma-nav [data-action="go/mytrip"]');
   await myTrip.tap();
   await page.locator('.ma-trip-cover [data-action="go/trip"]').tap();
@@ -641,6 +651,7 @@ test('두 날짜와 두 공항을 말하면 고른 날의 이동에만 반영해
 
 test('홈에서 말한 내일 00:35 귀국편을 오늘 공항 이동 안내에 써요', async t => {
   const page = await openApp(t, { locale: 'ja-JP', mobile: true, mobileViewport: { width: 375, height: 667 } });
+  await openAssistant(page);
   await page.locator('[data-action="go/trip"]:visible').first().tap();
   const trip = page.locator('[data-form=trip]');
   await trip.locator('[name=arrival]').fill('2026-11-23');
@@ -675,6 +686,7 @@ for (const [locale, flight, target, previousDay] of [
   test(locale + ' keeps the return flight and the airport arrival target separate', async t => {
     const page = await openApp(t, { locale, mobile: true, mobileViewport: { width: 375, height: 667 } });
     await page.clock.setFixedTime(new Date('2026-11-25T13:30:00+09:00'));
+    await openAssistant(page);
     await page.locator('[data-action="go/trip"]:visible').first().tap();
     const tripForm = page.locator('[data-form=trip]');
     await tripForm.locator('[name=arrival]').fill('2026-11-25');
@@ -745,6 +757,7 @@ test('후보로 말한 항공편 시각은 비워 두고 이미 정해 둔 같�
   ]) {
     await t.test(locale, async t => {
       const page = await openApp(t, { locale, mobile: true, mobileViewport: { width: 375, height: 667 } });
+      await openAssistant(page);
       await page.locator('[data-action="go/trip"]:visible').first().tap();
       const form = page.locator('[data-form=trip]');
       const original = { arrival: '2026-11-24', departure: '2026-12-02', departureTime: '19:50', hotel: 'Seoul Station Hotel' };
@@ -793,6 +806,7 @@ test('내일 새벽 두 시 비행기면 숙소에서 출발하고 귀국일 아
 test('예전 공항 카드와 대화가 다른 탭에서 고친 귀국편을 덮어쓰지 않아요', async t => {
   const page = await openApp(t, { mobile: true, mobileViewport: { width: 375, height: 667 } });
   async function editTrip(tab, departure, clock, hotel) {
+    if (['', '#home'].includes(new URL(tab.url()).hash)) await openAssistant(tab);
     await tab.locator('.ma-nav [data-action="go/mytrip"]').tap();
     await tab.locator('.ma-trip-cover [data-action="go/trip"]').tap();
     const form = tab.locator('[data-form=trip]');
@@ -900,9 +914,12 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(new URL('/#home', url).href);
   const tap = selector => page.locator(selector).tap();
-  const homeDirections = page.locator('.ma-home-flow [data-action="journeystop/market-trip"]');
+  const home = page.locator('.ma-home-flow');
+  const homeDirections = home.locator('[data-action="journeystop/market-trip"]');
   await homeDirections.waitFor();
   assert.ok((await homeDirections.boundingBox()).y < 600);
+  assert.equal(await home.locator('.primary').count(), 1);
+  assert.equal(await page.locator('[data-action="scan/menu"]:visible, #askForm:visible, .ma-nav:visible, .ma-mobile-tools:visible').count(), 0);
   await homeDirections.tap();
   await tap('[data-action="transit-location"]');
   await tap('[data-transit-compare]');
@@ -912,8 +929,15 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   await shorterWalk.tap();
   await comparison.locator('button[type="submit"]').tap();
   assert.equal(await page.locator('#transit-route-options input:checked').inputValue(), '1');
-  await tap('[data-action="transit-follow/arrive-menu"]');
-  await page.waitForURL('**/#scan?mode=menu&from=transit&stop=market-trip');
+  await tap('[data-action="transit-follow/arrive"]');
+  await page.waitForURL('**/#home');
+  const homeMenu = home.locator('[data-action="scan/menu"]');
+  await homeMenu.waitFor();
+  assert.equal(await home.locator('.primary').count(), 1);
+  assert.equal(await homeDirections.count(), 0);
+  assert.match(await home.innerText(), /Gwangjang Market/);
+  await homeMenu.tap();
+  await page.waitForURL('**/#scan?mode=menu&from=home');
   assert.equal(requests.at(-1).from, '37.55462,126.97064');
   assert.equal(requests.at(-1).arrival, '');
   assert.equal(await page.locator('.ma-task-flow textarea:visible').count(), 0);
@@ -930,20 +954,25 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   await tap('[data-action="speak"]');
   assert.deepEqual(await page.evaluate(() => window.orderSpeech), [['김밥 한 개 주세요.', 'ko-KR']]);
   await tap('.ma-task-title [data-action="scan/menu"]');
-  await page.getByRole('link', { name: 'Back to directions' }).tap();
-  await page.waitForURL('**/#transit?compare=1&stop=market-trip');
-  await tap('.ma-task-title [data-action="go/home"]');
-  await tap('.ma-home-flow [data-action="travel-transit"]');
+  await tap('.ma-task-title a[href="#home"]');
+  await page.waitForURL('**/#home');
+  await tap('.ma-home-flow [data-action^="home-arrival-dismiss/"]');
+  await page.reload();
+  const chooseDestination = home.locator('[data-action="travel-transit"]');
+  await chooseDestination.waitFor();
+  assert.equal(await homeMenu.count(), 0);
+  await chooseDestination.tap();
   await tap('[data-transit-place-choice="to"][value="광장시장"]');
   const pickedRoute = page.waitForResponse(response => new URL(response.url()).pathname === '/api/transit');
   await tap('[data-transit-place-choice="from"][value="서울역"]');
   await pickedRoute;
   assert.equal(requests.at(-1).from, '서울역');
+  assert.deepEqual(await page.evaluate(() => window.formFocus), []);
 
+  await openAssistant(page);
   await tap('.ma-nav [data-action="go/images"]');
   await tap('.ma-image-tools [data-action="scan/menu"]');
   await tap('.ma-task-title a[href="#images"]');
   await page.waitForURL('**/#images');
-  assert.deepEqual(await page.evaluate(() => window.formFocus), []);
   assert.deepEqual(errors, []);
 });
