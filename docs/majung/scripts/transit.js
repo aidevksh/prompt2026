@@ -634,9 +634,8 @@ function transitFirstStep(route) {
   const details = ride ? [rideVehicle(ride.vehicle), ride.line, ride.headsign || ride.from].filter(Boolean).join(" · ")
     : [Number.isFinite(step.minutes) ? travelMinutes(step.minutes) : "", step.instruction].filter(Boolean).join(" · ");
   return `<div class="ma-transit-first-step">
-    <small>${esc(t("가장 먼저 할 일", "Do this first"))}</small>
-    <strong>${esc(step.title)}</strong>
-    ${details ? `<p dir="auto">${esc(details)}</p>` : ""}
+    <small>${esc(t("첫 이동", "First step"))}</small>
+    <strong dir="auto">${esc(details || step.title)}</strong>
   </div>`;
 }
 

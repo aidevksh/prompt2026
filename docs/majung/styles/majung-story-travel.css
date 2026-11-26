@@ -35,7 +35,7 @@
 }
 
 .ma-transit-story:has([data-transit-compare]):not(:has(.ma-transit-follow))
-  :is(#transit-route-options:not([open]), .ma-transit-follow-entry):not(:focus-within) {
+  :is(#transit-route-options:not([open]), .ma-transit-first-step, .ma-transit-follow-entry):not(:focus-within) {
   display: none;
 }
 
@@ -100,10 +100,6 @@
 .ma-transit-first-step small {
   color: var(--accent);
   font-weight: 700;
-}
-
-.ma-transit-first-step p {
-  margin: 0;
 }
 
 .ma-transit-options {
@@ -224,12 +220,20 @@
   background: var(--wash);
 }
 
-:root:not(.contrast) .ma-weather-inline-label {
+.ma-weather-inline-option {
   display: grid;
-  gap: .2rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .5rem;
+  margin-block-start: 0;
 }
 
-:root:not(.contrast) .ma-weather-inline-label strong,
+.ma-weather-inline-option .ma-weather-inline-label {
+  display: block;
+  margin: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 :root:not(.contrast) .ma-weather-inline summary,
 :root:not(.contrast) .ma-weather-arrival-advice h3 {
   color: var(--accent);
@@ -237,8 +241,6 @@
 }
 
 :root:not(.contrast) .ma-weather-inline-option {
-  gap: .3rem;
-  margin-block-start: 0;
   padding: .55rem .65rem;
   border-radius: 11px;
   background: var(--story-mint);
@@ -255,8 +257,17 @@
 }
 
 .ma-weather-inline-option [data-transit-compare] {
-  min-block-size: 44px;
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-inline-size: 0;
+  inline-size: 100%;
+  min-block-size: 48px;
+  margin: 0;
+  line-height: 1.35;
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 :root:not(.contrast) .ma-weather-inline > details[open] {
@@ -282,9 +293,7 @@
   color: var(--story-mint-ink);
 }
 
-@media (max-width: 540px) {
-  :root:not(.contrast) :is(.ma-transit-follow-entry, .ma-transit-follow-actions) > button.primary {
-    inline-size: 100%;
-    justify-content: center;
-  }
+:is(.ma-transit-follow-entry, .ma-transit-follow-actions) > button.primary {
+  inline-size: 100%;
+  justify-content: center;
 }

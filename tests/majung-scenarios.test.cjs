@@ -922,7 +922,13 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   assert.equal(await page.locator('[data-action="scan/menu"]:visible, #askForm:visible, .ma-nav:visible, .ma-mobile-tools:visible').count(), 0);
   await homeDirections.tap();
   await tap('[data-action="transit-location"]');
-  await tap('[data-transit-compare]');
+  const rainCompare = page.locator('[data-transit-compare]');
+  await rainCompare.waitFor();
+  const rainNote = await page.locator('.ma-weather-inline-label').boundingBox();
+  const compareButton = await rainCompare.boundingBox();
+  assert.ok(compareButton.y >= rainNote.y + rainNote.height + 8);
+  assert.equal(await page.locator('.ma-transit-first-step').isVisible(), false);
+  await rainCompare.tap();
   const comparison = page.locator('#transit-route-options');
   assert.equal(await page.locator('.ma-transit-recommendation:visible, .ma-transit-settings:visible, [data-transit-weather-result]:visible').count(), 0);
   const shorterWalk = comparison.locator('label').filter({ has: page.locator('input[value="1"]') });
@@ -930,6 +936,11 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   await shorterWalk.tap();
   await comparison.locator('button[type="submit"]').tap();
   assert.equal(await page.locator('#transit-route-options input:checked').inputValue(), '1');
+  for (const name of ['I boarded', 'I got off', 'Finished walking']) {
+    const stepButton = page.getByRole('button', { name, exact: true });
+    assert.equal(await stepButton.isVisible(), true);
+    await stepButton.tap();
+  }
   await tap('[data-action="transit-follow/arrive"]');
   await page.waitForURL('**/#home');
   const homeMenu = home.locator('[data-action="scan/menu"]');
