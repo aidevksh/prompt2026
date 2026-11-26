@@ -31,7 +31,7 @@
   font-weight: 500;
 }
 .planner { display: grid; gap: .75rem; min-width: 0; color: var(--ink); overflow-wrap: anywhere }
-.planner-controls, #planner-result, .planner-journey {
+.planner-controls, #planner-result, .planner-journey, .planner-journey-fold {
   min-width: 0;
   background: var(--paper);
   border: 1px solid var(--line);
@@ -61,12 +61,40 @@
 .planner button:disabled { opacity: .6 }
 .planner h2, .planner h3, .planner p { margin: .35rem 0 }
 .planner p, .planner-sources, .planner-day small { color: var(--muted); line-height: 1.45 }
-.planner .planner-range { font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums }
+.planner .planner-range { font-size: 1.05rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums }
 .planner .planner-source { font-size: .85rem }
-.planner-day { margin-top: .8rem; border-top: 1px solid var(--line); padding-top: .55rem }
+.planner .planner-source:empty { display: none }
+.planner-day { margin-top: .6rem; border-top: 1px solid var(--line); padding-top: .45rem }
+.planner-day h3 { font-size: .95rem }
 .planner-day ol { list-style: none; margin: 0; padding: 0 }
-.planner-day li { display: grid; grid-template-columns: auto 1fr; gap: .75rem; align-items: baseline; padding: .45rem 0 }
+.planner-day li { display: grid; grid-template-columns: 6.4em 1fr; gap: .6rem; align-items: baseline; padding: .4rem 0 }
+.planner-when { display: grid; justify-items: start; gap: .15rem }
 .planner-day time { font-size: .83rem; font-variant-numeric: tabular-nums; color: var(--muted) }
+/* Each change has a word on it; the outline only repeats what the word says. */
+.planner-tag {
+  padding: .05rem .4rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: .75rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.planner-removed .planner-tag { border-style: dashed }
+.planner-removed span, .planner-removed time { color: var(--muted) }
+.planner-removed del { text-decoration-thickness: 1px }
+.planner-primary {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: .6rem -.25rem 0;
+  padding: .4rem .25rem;
+  background: var(--paper);
+}
+.planner-primary .planner-save { width: 100%; min-height: 48px; font-weight: 700 }
+.planner-primary [role=status] { margin-bottom: 0 }
+.planner-sources > p { font-size: .85rem }
+.planner-journey-fold > .planner-journey { padding: 0; border: 0; background: none }
 .planner .planner-change { color: var(--ink); background: var(--wash); border-radius: 10px; padding: .5rem .65rem }
 .planner-companion-change:not(:empty) {
   display: block;

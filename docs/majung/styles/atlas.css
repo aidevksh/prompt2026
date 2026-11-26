@@ -18,6 +18,12 @@ body {
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+/* keep-all suits Korean words; Japanese and Chinese titles break between characters
+   and never start a line with a long-vowel mark. */
+:is(:lang(ja), :lang(zh)) .ma-task-title h1 {
+  word-break: normal;
+  line-break: strict;
+}
 .brand {
   font-family: Arial, sans-serif;
   font-weight: 800;

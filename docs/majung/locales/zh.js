@@ -314,6 +314,7 @@ localePacks["zh"] = {
   "I’d like to leave a travel review": "我想写旅行评价",
   "I’ll follow the device language.": "将使用设备设置的语言。",
   "Illustrative place": "示意地点",
+  "Images": "图片",
   "In my language": "用我的语言记录",
   "Incheon Airport · Check flight and terminal": "仁川机场 · 确认航班号和航站楼",
   "Incheon International Airport": "仁川国际机场",
@@ -679,6 +680,8 @@ localePacks["zh"] = {
   "Travel ": "路程 ",
   "Travel assistant": "旅行助手",
   "Travel budget": "旅行预算",
+  "Travel directions": "出行指引",
+  "Travel feature shortcuts": "旅行工具快捷入口",
   "Travel home": "旅行首页",
   "Travel stage": "旅行阶段",
   "Travel stage ": "旅行阶段 ",
@@ -689,6 +692,7 @@ localePacks["zh"] = {
   "Trip budget": "总预算",
   "Trip details": "旅行准备",
   "Trip details changed. Please ask again.": "旅行信息已变更，请重新请求。",
+  "Trip directions": "出行指引",
   "Trip map": "旅行地图",
   "Trip name": "旅行名称",
   "Trip recap": "旅行总结",
@@ -1043,5 +1047,12 @@ localePacks["zh"] = {
   "Thunderstorms": "雷暴",
   "Choose a destination": "选择目的地",
   "When to travel": "出行时间",
-  "View forecast": "查看天气预报"
+  "View forecast": "查看天气预报",
+  // Compact itinerary summary
+  "Reasons & sources": "原因与来源",
+  "Rain reported by you · indoors first": "旅行者报告下雨 · 室内优先",
+  "Unchanged": "不变",
+  "Removed": "移除",
+  "Moved earlier": "提前",
+  "Moved later": "推后"
 };
