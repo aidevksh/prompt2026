@@ -669,7 +669,7 @@ function tripWeatherSummary(route, stop) {
   return `<div class="ma-weather-inline-option">
     <p class="ma-weather-inline-label" role="status">${esc(t("도착 무렵 비 예상", "Rain expected near arrival"))}</p>
     ${canChooseWalking ? `<button class="primary" type="button" data-transit-compare aria-controls="transit-route-options">
-        ${esc(t("비 오는 날 경로 비교", "Compare routes in the rain"))}
+        ${esc(t("덜 걷는 경로 비교", "Compare routes with less walking"))}
       </button>` : ""}
   </div>`;
 }

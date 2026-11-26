@@ -160,7 +160,7 @@ test("the rain card offers a shorter walk only when it still reaches the visit o
     });
   `);
   const brief = run("transitWeatherSummaryCard()");
-  assert.match(brief, /Rain expected near arrival[\s\S]*data-transit-compare[^>]*aria-controls="transit-route-options"[^>]*>\s*Compare routes in the rain/);
+  assert.match(brief, /Rain expected near arrival[\s\S]*data-transit-compare[^>]*aria-controls="transit-route-options"[^>]*>\s*Compare routes with less walking/);
   assert.doesNotMatch(brief, /Museum|10°C|Walking|Arrives 10 min later/);
   stop.time = "14:35";
   assert.match(run("transitWeatherSummaryCard()"), /Rain expected near arrival/);

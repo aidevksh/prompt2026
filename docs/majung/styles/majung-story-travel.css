@@ -15,15 +15,21 @@
   color: var(--muted);
 }
 
-:root:not(.contrast) .ma-transit-overview .ma-travel-highlight {
-  align-items: center;
-  gap: .55rem;
-  padding: .85rem;
+.ma-transit-route-glance {
+  display: grid;
+  gap: .25rem;
+  padding: .8rem;
+  border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--paper);
+  overflow-wrap: anywhere;
 }
 
-:root:not(.contrast) .ma-transit-overview .ma-travel-highlight > span {
+.ma-transit-route-glance > strong {
+  font-size: 1.15em;
+}
+
+.ma-transit-route-timing {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -35,12 +41,11 @@
   display: none;
 }
 
-.ma-transit-story:has([data-trip-weather-summary] [data-transit-compare])
-  :is(.ma-transit-first-step, .ma-transit-follow-entry) {
+.ma-transit-story:has([data-trip-weather-summary] [data-transit-compare]) .ma-transit-follow-entry {
   display: none;
 }
 
-:root:not(.contrast) :is(.ma-transit-overview, .ma-travel-route-detail) .ma-travel-clock {
+:root:not(.contrast) .ma-travel-route-detail .ma-travel-clock {
   color: var(--accent);
 }
 
@@ -81,22 +86,6 @@
   border-radius: 14px;
   background: var(--story-action);
   color: #fff;
-}
-
-.ma-transit-first-step {
-  display: grid;
-  gap: .2rem;
-  margin-block-start: .7rem;
-  padding: .8rem;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--wash);
-  overflow-wrap: anywhere;
-}
-
-.ma-transit-first-step small {
-  color: var(--accent);
-  font-weight: 700;
 }
 
 .ma-transit-options {
