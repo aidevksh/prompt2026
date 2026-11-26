@@ -816,10 +816,14 @@ test("confirming actual arrival advances the guide without changing the saved vi
       await new Promise((resolve) => setTimeout(resolve, 0));
       assert.equal(ui.travelStopId, "next");
       dispatch("transit-follow/start");
+      assert.doesNotMatch(transitFollowPanel(selectedTransitRoute()), /data-action="scan\/menu"/);
       await dispatch("transit-follow/arrive");
       assert.equal(next.transitArrived, undefined);
       dispatch("transit-follow/next");
-      assert.match(transportView(), /data-action="transit-follow\/arrive"/);
+      const completed = transitFollowPanel(selectedTransitRoute());
+      assert.match(completed, /data-action="transit-follow\/arrive"/);
+      assert.match(completed, /data-action="scan\/menu"[^]*메뉴판 찍고 주문하기/);
+      assert.equal(next.transitArrived, undefined);
       await dispatch("transit-follow/arrive");
       readRoute();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -864,7 +868,33 @@ test("opening embedded trip weather preserves a manually entered route", async (
   `);
 });
 
-test("current location routes the same itinerary destination for departure now", async () => {
+test("an unscheduled completed route can open the menu scanner with one tap", async () => {
+  const { run } = loadApp();
+  await run(String.raw`
+    (async () => {
+      state.itinerary = [];
+      route("transit", { compare: 1, manual: 1 });
+      readRoute();
+      fetch = async () => ({ ok: true, json: async () => ({ status: "ok", routes: [{
+        minutes: 10, walkMinutes: 10, rides: [], steps: [{ mode: "walk", minutes: 10 }],
+      }] }) });
+      await submitTransit({ from: "서울역", to: "광장시장", when: "now" });
+      dispatch("transit-follow/start");
+      assert.doesNotMatch(transitFollowPanel(selectedTransitRoute()), /data-action="scan\/menu"/);
+      dispatch("transit-follow/next");
+      const completed = transitFollowPanel(selectedTransitRoute());
+      assert.match(completed, /data-action="scan\/menu"[^]*메뉴판 찍고 주문하기/);
+      assert.doesNotMatch(completed, /data-action="transit-follow\/arrive"/);
+      dispatch("scan/menu");
+      readRoute();
+      assert.equal(ui.page, "scan");
+      assert.equal(ui.scan, "menu");
+      assert.equal(state.itinerary.length, 0);
+    })()
+  `);
+});
+
+test("current location leaves now for the same itinerary without validating optional schedule inputs", async () => {
   const { run, context } = loadApp();
   context.navigator = { geolocation: { getCurrentPosition: (success) =>
     success({ coords: { latitude: 37.551234, longitude: 126.972345, accuracy: 30 } }) } };
@@ -876,9 +906,9 @@ test("current location routes the same itinerary destination for departure now",
       ui.page = "transit";
       ui.transitCompare = true;
       ui.travelStopId = stop.id;
-      const values = { from: "이전 출발지", to: stop.name, date: stop.date, time: stop.time, buffer: "15" };
+      const values = { from: "이전 출발지", to: stop.name, when: "arrive", date: "", time: "", buffer: "-10" };
       const field = { get value() { return values.from; }, set value(value) { values.from = value; }, dispatchEvent() {} };
-      shell.querySelector = () => ({ values, querySelector: () => field, reportValidity: () => true });
+      shell.querySelector = () => ({ values, querySelector: () => field, reportValidity: () => assert.fail("GPS should not validate an optional arrival schedule") });
       let request;
       fetch = async (_url, options) => {
         request = JSON.parse(options.body);
@@ -890,10 +920,19 @@ test("current location routes the same itinerary destination for departure now",
       assert.equal(request.from, "37.55123,126.97235");
       assert.equal(request.to, stop.name);
       assert.equal(request.arrival, "");
+      assert.equal(request.buffer, 15);
       assert.equal(ui.travelStopId, stop.id);
       assert.equal(currentTransitQuery().time, "11:00");
+      assert.equal(stop.time, "11:00");
       assert.match(transitResults(), /10분[^\n]*늦게 도착/);
       assert.doesNotMatch(JSON.stringify(state), /37\.55123/);
+
+      await submitTransit({ ...currentTransitQuery(), when: "arrive" });
+      assert.equal(request.arrival, "2026-12-10T11:00");
+      dispatch("transit-refresh");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(request.arrival, "2026-12-10T11:00");
+      assert.equal(ui.travelStopId, stop.id);
     })()
   `);
 });

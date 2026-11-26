@@ -409,6 +409,7 @@ function transitFollowPanel(route) {
   </div>`;
   const index = transitFollow.index;
   const step = steps[index];
+  const arrivalStop = !step && transitArrivalStop();
   const stale = !activeTransitRoute();
   const title = step?.title || t("이동 단계를 마쳤어요", "Journey steps complete");
   const advance = step?.mode === "board" ? t("탔어요", "I boarded") : step?.mode === "alight"
@@ -423,7 +424,8 @@ function transitFollowPanel(route) {
     ${stale ? `<p class="ma-travel-source">${esc(t("출발 전에 조회한 경로예요. 운행 변경은 지도에서 확인하세요.", "These steps use the route you started. Check Maps for service changes."))}</p>` : ""}
     <div class="actions ma-transit-follow-actions">
       ${step ? button("transit-follow/next", advance, "primary") : ""}
-      ${!step && transitArrivalStop() ? button("transit-follow/arrive", t("도착했어요", "I arrived"), "primary") : ""}
+      ${arrivalStop ? button("transit-follow/arrive", t("도착했어요", "I arrived"), "primary") : ""}
+      ${!step ? button("scan/menu", t("메뉴판 찍고 주문하기", "Read a menu"), arrivalStop ? "light" : "primary", "camera") : ""}
       ${index > 0 ? button("transit-follow/back", t("이전 단계", "Previous step"), "light") : ""}
       ${button("transit-follow/end", t("안내 끝내기", "End directions"), "light")}
     </div>
@@ -776,8 +778,8 @@ function searchCurrentTransitTrip(leaveNow = false) {
   if (ui.page !== "transit" || !ui.transitCompare || transitFormDraft() || transitLookup.request) return;
   const trip = currentTransitQuery();
   if (!trip.from || !trip.to || trip.from === trip.to) return;
-  if (trip.useCurrentLocation && !leaveNow) return locateTransitOrigin();
   const when = leaveNow || (trip.date && trip.time && trip.date + "T" + trip.time <= transitClock()) ? "now" : trip.when;
+  if (trip.useCurrentLocation && !leaveNow) return locateTransitOrigin(when);
   return submitTransit({ ...trip, when });
 }
 
@@ -879,7 +881,7 @@ function reportTransitError(name, message, focus = true) {
   }
 }
 
-function locateTransitOrigin() {
+function locateTransitOrigin(when = "now") {
   if (!ui.transitCompare) return;
   const formSelector = 'form[data-form="transit"]';
   const previousOrigin = shell.querySelector(formSelector)?.querySelector('[name="from"]')?.value;
@@ -895,10 +897,15 @@ function locateTransitOrigin() {
       field.dataset.locatedOrigin = field.value;
       field.dataset.locatedAt = String(gpsAcquiredAt);
     }
-    field.dispatchEvent(new Event("input", { bubbles: true }));
     const fields = Object.fromEntries(new FormData(formElement));
-    if (fields.to.trim() && formElement.reportValidity()) submitTransit({ ...fields, useCurrentLocation: true, gpsAcquiredAt });
-    else setTravelPositionFeedback(t("현재 위치를 출발지로 입력했어요. 목적지를 골라주세요.",
+    if (fields.to.trim()) {
+      return submitTransit({
+        ...currentTransitQuery(), from: field.value, to: fields.to, when,
+        useCurrentLocation: true, gpsAcquiredAt,
+      });
+    }
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    setTravelPositionFeedback(t("현재 위치를 출발지로 입력했어요. 목적지를 골라주세요.",
       "Your location is set as the origin. Choose a destination."));
   });
 }
