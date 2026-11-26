@@ -1,0 +1,222 @@
+:root:not(.contrast) .ma-transit-heading {
+  gap: .3rem;
+  margin-block: .6rem 1rem;
+}
+
+:root:not(.contrast) .ma-transit-heading small {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+:root:not(.contrast):not(.large) .ma-transit-heading h3 {
+  font-size: clamp(1.5rem, 4.5vw, 2.15rem);
+  line-height: 1.15;
+  letter-spacing: -.025em;
+}
+
+:root:not(.contrast) .ma-transit-heading p {
+  justify-self: start;
+  padding: .3rem .65rem;
+  border-radius: 999px;
+  color: var(--story-mint-ink);
+  background: var(--story-mint);
+  line-height: 1.35;
+}
+
+:root:not(.contrast) .ma-transit-overview .ma-travel-highlight {
+  align-items: center;
+  gap: .55rem;
+  padding: .85rem;
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+:root:not(.contrast) .ma-transit-overview .ma-travel-highlight > span {
+  padding-inline-start: .65rem;
+  border-inline-start: 1px solid var(--line);
+  color: var(--ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+:root:not(.contrast) :is(.ma-transit-overview, .ma-travel-route-detail) .ma-travel-clock {
+  color: var(--accent);
+}
+
+:root:not(.contrast) :is(.ma-transit-place-picker, .ma-transit-route-options, .ma-travel-route-detail) {
+  border-color: var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+:root:not(.contrast) :is(.ma-transit-place-picker, .ma-transit-route-options) > summary {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+:root:not(.contrast) .ma-transit-gps #travel-position-trigger {
+  border-radius: 14px;
+  background: var(--story-mint);
+  color: var(--story-mint-ink);
+}
+
+:root:not(.contrast) .ma-transit-options {
+  gap: .65rem;
+}
+
+:root:not(.contrast) .ma-transit-options button {
+  grid-template-columns: .8rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .25rem .5rem;
+  padding: .7rem;
+  border-radius: 12px;
+  line-height: 1.4;
+}
+
+:root:not(.contrast) .ma-transit-options button::before {
+  content: "";
+  grid-column: 1;
+  grid-row: 1;
+  inline-size: .75rem;
+  block-size: .75rem;
+  margin-block-start: .23em;
+  border: 1px solid var(--story-field);
+  border-radius: 50%;
+}
+
+:root:not(.contrast) .ma-transit-options button[aria-pressed="true"] {
+  border-color: var(--story-field);
+  background: var(--wash);
+  color: var(--ink);
+}
+
+:root:not(.contrast) .ma-transit-options button[aria-pressed="true"]::before {
+  border: 3px solid var(--accent);
+  background: var(--paper);
+}
+
+:root:not(.contrast) .ma-transit-options button > b {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+:root:not(.contrast) .ma-transit-options button > strong {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  max-inline-size: 10ch;
+  color: var(--accent);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+:root:not(.contrast) .ma-transit-options button > small {
+  grid-column: 2 / -1;
+}
+
+:root:not(.contrast) .ma-transit-follow {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--wash);
+}
+
+:root:not(.contrast) .ma-transit-follow-progress {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+:root:not(.contrast) .ma-travel-route-detail .ma-travel-rides {
+  gap: .75rem;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+:root:not(.contrast) .ma-travel-route-detail .ma-travel-rides > li {
+  position: relative;
+  padding-inline-start: 1.3rem;
+}
+
+:root:not(.contrast) .ma-travel-route-detail .ma-travel-rides > li::before {
+  content: "";
+  position: absolute;
+  inset-block-start: .43em;
+  inset-inline-start: .08rem;
+  inline-size: .7rem;
+  block-size: .7rem;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+:root:not(.contrast) .ma-travel-route-detail .ma-travel-rides > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-block: calc(.43em + .7rem) -.95rem;
+  inset-inline-start: calc(.43rem - 1px);
+  border-inline-start: 1px solid var(--story-field);
+}
+
+:root:not(.contrast) .ma-weather-inline {
+  padding: .8rem;
+  border-radius: 14px;
+  background: var(--wash);
+}
+
+:root:not(.contrast) .ma-weather-inline-label {
+  display: grid;
+  gap: .2rem;
+}
+
+:root:not(.contrast) .ma-weather-inline-label strong,
+:root:not(.contrast) .ma-weather-inline summary,
+:root:not(.contrast) .ma-weather-arrival-advice h3 {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+:root:not(.contrast) .ma-weather-inline-option {
+  gap: .5rem;
+  margin-block-start: .65rem;
+  padding: .55rem .65rem;
+  border-radius: 11px;
+  background: var(--story-mint);
+  color: var(--story-mint-ink);
+  font-weight: 700;
+}
+
+:root:not(.contrast) :is(.ma-weather-inline-option, .ma-weather-moves) [data-action="weather-move/walking"] {
+  border-color: transparent;
+  border-radius: 10px;
+  background: var(--story-action);
+  color: #fff;
+}
+
+:root:not(.contrast) .ma-weather-inline > details[open] {
+  margin-block-start: .55rem;
+  border-block-start: 1px solid var(--line);
+}
+
+:root:not(.contrast) .ma-weather-arrival-advice {
+  padding: .7rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--wash);
+}
+
+:root:not(.contrast) .ma-weather-moves li {
+  border-color: var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+:root:not(.contrast) .ma-weather-moves li:has(button[data-action="weather-move/walking"]) {
+  background: var(--story-mint);
+  color: var(--story-mint-ink);
+}
+
+@media (max-width: 540px) {
+  :root:not(.contrast) :is(.ma-transit-follow-entry, .ma-transit-follow-actions) > button.primary {
+    inline-size: 100%;
+    justify-content: center;
+  }
+}

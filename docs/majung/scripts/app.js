@@ -22,7 +22,7 @@ function applyTheme() {
         : "light"
       : state.themeMode;
   document.documentElement.dataset.theme = theme;
-  browserThemeColor.content = theme === "dark" ? "#252a2b" : "#eeefeb";
+  browserThemeColor.content = theme === "dark" ? "#20192b" : "#f8f7fc";
 }
 applyTheme();
 systemTheme.addEventListener("change", () => {

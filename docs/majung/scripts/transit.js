@@ -920,14 +920,26 @@ function nextTripTravelCard(stop) {
   const planned = currentTransitQuery(stop).to === itineraryDestination(stop);
   const route = planned ? activeTransitRoute(stop.id) : null;
   const weather = planned ? cachedWeather(weatherTarget("arrival", stop)) : null;
-  return panel(t("다음 일정", "Next stop"), `
-    <p>${esc(dateLabel(stop.date))} · ${esc(stop.time)} · ${esc(nameOf(stop))}</p>
+  const place = stop.place === "museum" ? "national" : stop.place;
+  const photo = typeof photoCredits !== "undefined" && Object.hasOwn(photoCredits, place) ? place : "";
+  return `<section class="panel ma-next-journey">
+    <h2>${esc(t("다음 일정", "Next stop"))}</h2>
+    <div class="ma-next-journey-card">
+    ${photo ? `<img class="ma-next-journey-photo" src="assets/photos/${esc(photo)}.webp" alt="">` : ""}
+    <div class="ma-next-journey-info">
+    <div class="ma-next-journey-name">
+      <p>${esc(dateLabel(stop.date))} · ${esc(stop.time)}</p>
+      <h3 dir="auto">${esc(nameOf(stop))}</h3>
+    </div>
     ${route?.departure ? `<div class="ma-travel-highlight"><div><small>${esc(t("출발 권장", "Suggested departure"))}</small>
       <strong class="ma-travel-clock">${esc(travelTimeLabel(route.departure))}</strong></div><span>${esc(travelMinutes(route.minutes))}</span></div>` : ""}
     ${weather?.status === "ok" ? `<p>${esc(t("도착 시간대", "Around arrival") + " · " + weatherSummary(weather))}</p>` : ""}
     <div class="actions ma-travel-links">
       ${button("journeystop/" + stop.id, t("이동 안내", "Trip directions"), "primary", "route")}
-    </div>`);
+    </div>
+    </div>
+    </div>
+    </section>`;
 }
 
 document.addEventListener("input", (event) => {

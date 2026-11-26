@@ -429,13 +429,19 @@ function workspaceNav(destination) {
   );
 }
 function featureNavigation(hasNextStop) {
-  const entries = [["go/images", t("이미지", "Images"), "camera"]];
-  if (!hasNextStop) entries.push(["travel-transit", t("이동 안내", "Travel directions"), "route"]);
-  return `<nav class="ma-feature-nav${hasNextStop ? "" : " ma-feature-pair"}" aria-label="${esc(t("여행 도구 바로가기", "Travel feature shortcuts"))}">
-    ${entries.map(([action, label, glyph]) =>
-      `<button type="button" data-action="${action}">
-        ${icon(glyph)}<span>${esc(label)}</span></button>`).join("")}
-  </nav>`;
+  const entries = [
+    ["scan/menu", t("메뉴판 찍고 주문하기", "Read a menu"), "camera"],
+    ["scan/receipt", t("영수증 찍고 확인하기", "Read a receipt"), "scan"],
+    ["go/docent", t("전시 설명 듣기", "Exhibit guide"), "art"],
+  ];
+  if (!hasNextStop) entries.unshift(["travel-transit", t("이동 안내", "Find a route"), "route"]);
+  return '<nav class="ma-home-help" aria-labelledby="ma-home-help-title">' +
+    '<h2 id="ma-home-help-title">' + esc(t("지금 어떤 도움이 필요하세요?", "How can I help?")) + '</h2>' +
+    entries.map(([action, label, glyph]) =>
+      '<button type="button" data-action="' + action + '">' +
+        '<span class="ma-home-help-icon">' + icon(glyph) + '</span><span>' + esc(label) +
+        '</span><span class="ma-home-help-arrow" aria-hidden="true">›</span></button>').join("") +
+    '</nav>';
 }
 
 function drawWorkspace(focus, activeCommand) {
@@ -473,7 +479,7 @@ function drawWorkspace(focus, activeCommand) {
   document.title = title + " · 마중 Majung";
   const next = chat ? upcomingTransitStops()[0] : null;
   const content = chat
-    ? featureNavigation(Boolean(next)) + nextTripTravelCard(next) + screens.home()
+    ? nextTripTravelCard(next) + featureNavigation(Boolean(next)) + screens.home()
     : '<div class="task-body' +
       (tripPage ? " ma-trip-page" : "") +
       '"><div class="ma-task-title">' +

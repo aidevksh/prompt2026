@@ -488,9 +488,13 @@ function showcard() {
   const language = ui.menuOrder && ui.menuTranslationLang ? ui.menuTranslationLang : state.lang;
   const text = (ko, en) => t(ko, en, language);
   const label = ui.menuOrder ? text("한국어 주문 문장", "Korean order phrase") : pair(p);
+  const selectedMenu = ui.menuOrder && ui.customPhrase ? state.lastMenu : null;
+  const selectedSummary = selectedMenu?.translation ? '<div class="ma-menu-selection"><span dir="auto">' +
+    esc(selectedMenu.translation) + '</span>' + (Number.isInteger(selectedMenu.price)
+      ? '<bdi>' + esc(money(selectedMenu.price)) + '</bdi>' : '') + '</div>' : '';
   return panel(
     text("상대방에게 보여주세요", "Show this to someone"),
-    '<div class="showcard' + (ui.menuOrder ? ' ma-menu-order' : '') + '"><small>' +
+    selectedSummary + '<div class="showcard' + (ui.menuOrder ? ' ma-menu-order' : '') + '"><small>' +
       esc(label) +
       '</small><h2 lang="ko" dir="ltr"' + (ui.menuOrder ? ' id="menu-order-phrase"' : "") + '>' +
       esc(ui.customPhrase || p[2]) +

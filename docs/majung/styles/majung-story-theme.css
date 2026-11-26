@@ -1,0 +1,242 @@
+:root {
+  font-family: "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+}
+
+/* Keep the shared component tokens in sync with the route and camera screens. */
+:root:not(.contrast) {
+  --ink: #251c37;
+  --muted: #5a536a;
+  --bg: #f8f7fc;
+  --paper: #fff;
+  --line: #e3dce9;
+  --accent: #392460;
+  --wash: #ebe2fb;
+  --story-action: #392460;
+  --story-field: #82748f;
+  --story-mint: #e8f2eb;
+  --story-mint-ink: #26523b;
+  --story-shade: #39246024;
+  --story-overlay: #251c3775;
+  --teal: var(--accent);
+  --navy: var(--story-action);
+  --lime: var(--story-mint);
+  --rail: var(--bg);
+  --blue-button: var(--story-action);
+  --glass: var(--paper);
+  --glass-solid: var(--paper);
+  --glass-rim: var(--line);
+  --glass-field: var(--story-field);
+  --glass-shadow: none;
+  --glass-float: 0 12px 34px var(--story-shade);
+  --glass-tint: var(--wash);
+  --glass-wallpaper: var(--bg);
+  --liquid-label-shadow: none;
+  --liquid-icon-shadow: none;
+}
+
+:root[data-theme="dark"]:not(.contrast) {
+  --ink: #f3edf9;
+  --muted: #c8bed4;
+  --bg: #20192b;
+  --paper: #2a2237;
+  --line: #473b56;
+  --accent: #d9c2fc;
+  --wash: #3d2d54;
+  --story-action: #65458f;
+  --story-field: #9181a5;
+  --story-mint: #233c34;
+  --story-mint-ink: #c9eed8;
+  --story-shade: #10091970;
+  --story-overlay: #130d1c9e;
+  --lime: #bbdfc9;
+}
+
+:root:not(.contrast) :is(.ma-top, .ma-rail, .ma-inspector, .ma-composer, .ma-hero-action, .modal) {
+  border-color: var(--line);
+  background: var(--paper);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root:not(.contrast) :is(.ma-rail, .ma-inspector) {
+  border-radius: 18px;
+}
+
+:root:not(.contrast) :is(.ma-top, .ma-composer) {
+  border-radius: 16px;
+}
+
+:root:not(.contrast) :is(.ma-search, .ma-trip-toggle, .ma-mobile-tools, .ma-mobile-settings, .ma-plus) {
+  border-color: var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: none;
+  color: var(--accent);
+}
+
+:root:not(.contrast) :is(.ma-nav-item, .ma-rail-link) {
+  border-radius: 12px;
+}
+
+:root:not(.contrast) :is(.ma-nav-item[aria-current], .ma-trip-toggle[aria-expanded="true"], .choices button.active) {
+  border-color: var(--line);
+  background: var(--wash);
+  box-shadow: none;
+  color: var(--accent);
+}
+
+:root:not(.contrast) .ma-composer:focus-within {
+  border-color: var(--story-field);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+:root:not(.contrast) :focus-visible {
+  outline-color: var(--accent);
+}
+
+:root:not(.contrast) .skip {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+:root:not(.contrast) :is(.ma-orb, .ma-orb.ma-hanok-badge) {
+  border-color: transparent;
+  background: var(--story-action);
+  box-shadow: none;
+  color: #fff;
+}
+
+:root:not(.contrast) .ma-hanok-tiles { stroke: #c4a9ee; }
+:root:not(.contrast) .ma-hanok-doors { fill: #e8f2eb; }
+
+:root:not(.contrast) :is(.ma-main .primary, .modal .primary, .ma-send, .ma-featured-tool, .finder button) {
+  border-radius: 12px;
+  background: var(--story-action);
+  box-shadow: none;
+  color: #fff;
+}
+
+:root:not(.contrast) :is(.ma-hero, .discovery-banner) {
+  border-radius: 20px;
+  box-shadow: none;
+}
+
+:root:not(.contrast) :is(.ma-hero, .discovery-banner)::before {
+  background: linear-gradient(0deg, #251c37f0, #251c3780 55%, #251c3726);
+}
+
+:root:not(.contrast) :is(.ma-hero, .discovery-banner)::after {
+  box-shadow: none;
+}
+
+:root:not(.contrast) .ma-hero :focus-visible {
+  outline-color: #fff;
+}
+
+:root:not(.contrast) :is(.ma-hero-meta > span, .ma-hero .ma-phase) {
+  border-color: #ffffff65;
+  background: #251c37e6;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root:not(.contrast) .ma-hero-action {
+  border-radius: 12px;
+  color: var(--accent);
+}
+
+:root:not(.large) .ma-task-title h1 {
+  font-size: clamp(1.5rem, 4vw, 2.15rem);
+}
+
+:root:not(.contrast) :is(
+  .ma-home-context, .ma-prompts, .ma-trip-summary, .ma-trip-agenda, .ma-trip-finances,
+  .ma-answer .ma-agenda, .ma-response-card, .ma-result, .task-body .panel, .place-detail,
+  .ma-context-prompt, .ma-context-phrase, .ma-command-field, .ma-control-groups section
+) {
+  border-color: var(--line);
+  background: var(--paper);
+  box-shadow: none;
+}
+
+:root:not(.contrast) :is(.ma-trip-summary, .ma-user-msg, .cover-icon, .ma-context-phrase > i, .ma-command-icon) {
+  border-color: var(--line);
+  background: var(--wash);
+  box-shadow: none;
+  color: var(--accent);
+}
+
+:root:not(.contrast) .ma-user-msg {
+  color: var(--ink);
+}
+
+:root:not(.contrast) :is(.ma-agenda i, .meter i) {
+  background: var(--accent);
+}
+
+:root:not(.contrast) .availability {
+  color: var(--story-mint-ink);
+}
+
+:root:not(.contrast) .planner-entry {
+  border-color: var(--line);
+  background: var(--wash);
+}
+
+:root:not(.contrast) .planner-entry + .planner-entry {
+  background: var(--paper);
+}
+
+:root:not(.contrast) :is(.ma-main, .modal) :is(input, select, textarea):not(.ma-composer textarea, .finder input, .ma-command-field input) {
+  border-color: var(--story-field);
+}
+
+:root:not(.contrast) .modal {
+  --command-accent: var(--accent);
+  --command-wash: var(--wash);
+  --command-paper: var(--paper);
+  border-radius: 18px;
+  box-shadow: var(--glass-float);
+}
+
+:root:not(.contrast) .modal::backdrop {
+  background: var(--story-overlay);
+}
+
+:root:not(.contrast) :is(.ma-command-option[aria-selected="true"], .filter.selected) {
+  border-color: var(--story-field);
+}
+
+:root:not(.contrast) .ma-command-option[aria-selected="true"] .ma-command-icon {
+  background: var(--paper);
+}
+
+@media (max-width: 899px) {
+  :root:not(.contrast) .ma-rail {
+    border-radius: 0;
+    background: transparent;
+  }
+
+  :root:not(.contrast) .ma-nav {
+    border-color: var(--line);
+    background: var(--paper);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (max-width: 640px) {
+  :root:not(.contrast) .modal:is([data-kind="attachments"], [data-kind="tools"]) {
+    border-radius: 18px 18px 0 0;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root:not(.contrast) {
+    --line: var(--story-field);
+  }
+}
