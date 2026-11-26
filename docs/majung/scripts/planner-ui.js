@@ -151,9 +151,17 @@ function plannerRequest(q) {
       /(?:계획|일정|코스).*(?:다시\s*(?:짜|세워)|새로\s*(?:짜|세워))|(?:replan|redo|rebuild) (?:my |our |the )?(?:plan|day|itinerary)/i.test(words))
     return { scope: "today", replan: "1" };
 
-  const period = words.match(/(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일\s*부터\s*(\d{1,2})\s*일(?:간|동안)?/);
-  if (!period || !/(일정|계획|코스)/.test(words) || !/(짜|세워|만들|추천)/.test(words)) return null;
-  const month = Number(period[1]), day = Number(period[2]), count = Number(period[3]);
+  const period = words.match(/(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일\s*부터\s*(?:\d{1,2}\s*박\s*)?(?:(\d{1,2})\s*일|(하루|이틀|사흘|나흘|닷새|엿새|이레))(?:\s*(?:간|동안))?/);
+  if (!period) return null;
+  const asks = /(일정|계획|코스)/.test(words) && /(짜|세워|만들|추천)/.test(words);
+  // "27일부터 사흘 서울 여행" ends on the trip itself, so the itinerary is the answer.
+  const trip = /여행(?:\s*(?:일정|코스|계획))?\s*(?:이야|이에요|예요|입니다|이요|요|해|해요|가|가요|갈래|갈\s*거야|갈\s*거예요|가려고(?:\s*해(?:요)?)?)?$/
+    .test(words.slice(period.index + period[0].length));
+  if (!asks && !trip) return null;
+  const month = Number(period[1]), day = Number(period[2]);
+  // A written count keeps its value, so "0일" is rejected below instead of falling through.
+  const count = period[3] !== undefined ? Number(period[3]) :
+    { 하루: 1, 이틀: 2, 사흘: 3, 나흘: 4, 닷새: 5, 엿새: 6, 이레: 7 }[period[4]];
   if (day < 1 || day > 31 || count < 1 || (period[1] && (month < 1 || month > 12))) return null;
   const today = itineraryClock().date;
   const start = plannerNextDate(today, month, day);
