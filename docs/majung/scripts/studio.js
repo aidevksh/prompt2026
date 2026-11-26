@@ -585,7 +585,10 @@ function drawWorkspace(focus, activeCommand) {
     '" data-page="' +
     esc(ui.page) +
     '">' +
-    content +
+    (globalThis.majungGuidedPreview ? `<aside class="ma-guided-preview" aria-label="${esc(t("체험 안내", "Demo information"))}">
+      <span>${esc(t("광장시장 체험 · 예시 위치·날씨·메뉴", "Demo · Sample location, weather & menu"))}</span>
+      ${button("guided-preview-reset", t("처음부터", "Restart"), "ma-guided-preview-reset")}
+    </aside>` : "") + content +
     "</div>" +
     (focused ? "" : composer(!chat || hasThread)) +
     "</main>" +

@@ -1,5 +1,6 @@
 "use strict";
-const storageKey = itineraryDemo ? "majung.itinerary-demo.v1" : "majung.travel.v1";
+const storageKey = globalThis.majungGuidedPreview ? "majung.guided-preview.v1"
+  : itineraryDemo ? "majung.itinerary-demo.v1" : "majung.travel.v1";
 let lastStoredState = null;
 function restore() {
   try {
@@ -8,7 +9,9 @@ function restore() {
     if (data?.version === 1 && Array.isArray(data.itinerary) && pages.home)
       return { ...structuredClone(initial), ...data };
   } catch {}
-  return itineraryDemo ? itinerarySample() : structuredClone(initial);
+  const defaults = itineraryDemo ? itinerarySample() : structuredClone(initial);
+  if (globalThis.majungGuidedPreview) defaults.itinerary = globalThis.majungGuidedPreview.itinerary();
+  return defaults;
 }
 let state = restore();
 if (!Object.hasOwn(themeModes, state.themeMode)) state.themeMode = "system";
@@ -130,6 +133,7 @@ function openMenuOrder() {
   route("showcard", params);
 }
 function readRoute() {
+  globalThis.majungGuidedPreview?.stopOrder();
   closeDialog(false);
   if (pendingTravelPosition?.hash !== location.hash) pendingTravelPosition = null;
   if (travelPositionFeedback?.hash !== location.hash) travelPositionFeedback = null;
@@ -306,8 +310,33 @@ function success(key, msg) {
   else render();
   notify(msg || t("저장했어요.", "Saved."));
 }
+function speakKorean(phrase) {
+  if (!window.speechSynthesis) {
+    notify(t("이 기기는 음성 재생을 지원하지 않아요.", "Audio playback unavailable on this device."));
+    return;
+  }
+  const utterance = new SpeechSynthesisUtterance(phrase);
+  utterance.lang = "ko-KR";
+  utterance.rate = 0.88;
+  const koreanVoice = speechSynthesis.getVoices().find((voice) => /^ko(?:-|_|$)/i.test(voice.lang));
+  if (koreanVoice) utterance.voice = koreanVoice;
+  utterance.onerror = () => notify(t("한국어 음성을 확인하세요.", "Check Korean voice availability."));
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utterance);
+}
 function dispatch(id, onComplete) {
   const [action, key, sub] = id.split("/");
+  if (action === "guided-preview-reset" && globalThis.majungGuidedPreview) {
+    try { localStorage.removeItem(storageKey); } catch {}
+    history.replaceState(null, "", "#home");
+    location.reload();
+    return;
+  }
+  if (action === "menu-preview-photo" && globalThis.majungGuidedPreview && ui.page === "scan" && ui.scan === "menu") {
+    menuScan.result = globalThis.majungGuidedPreview.menu(menuLanguage());
+    redrawMenu(true);
+    return;
+  }
   if (["menu-cancel", "receipt-cancel", "docent-cancel"].includes(action)) {
     cancelPhotoAnalysis(action.split("-")[0]);
     return;
@@ -644,29 +673,8 @@ function dispatch(id, onComplete) {
   }
   if (action === "speak") {
     if (ui.menuOrder && ui.customPhrase && !updateOrderQuantity(true)) return;
-    if (!window.speechSynthesis) {
-      notify(
-        t(
-          "이 기기는 음성 재생을 지원하지 않아요.",
-          "Audio playback unavailable on this device.",
-        ),
-      );
-      return;
-    }
     const phrase = ui.customPhrase ? koreanOrderSpeech(ui.customPhrase) : expressions[ui.phrase][2];
-    const u = new SpeechSynthesisUtterance(phrase);
-    u.lang = "ko-KR";
-    u.rate = 0.88;
-    const koreanVoice = speechSynthesis.getVoices().find((voice) =>
-      /^ko(?:-|_|$)/i.test(voice.lang),
-    );
-    if (koreanVoice) u.voice = koreanVoice;
-    u.onerror = () =>
-      notify(
-        t("한국어 음성을 확인하세요.", "Check Korean voice availability."),
-      );
-    speechSynthesis.cancel();
-    speechSynthesis.speak(u);
+    if (!ui.menuOrder || !globalThis.majungGuidedPreview?.playOrder(phrase, speakKorean)) speakKorean(phrase);
     return;
   }
   if (action === "tick") {

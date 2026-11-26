@@ -41,7 +41,7 @@ FILES.update(f"/styles/{name}.css" for name in (
     "majung-story-theme", "majung-story-home", "majung-story-travel", "majung-story-images",
 ))
 FILES.update(f"/scripts/{name}.js" for name in (
-    "app", "assistant", "catalog", "command", "community", "conditions",
+    "app", "assistant", "catalog", "command", "community", "conditions", "guided-preview",
     "context", "decisions", "dialogue", "discovery", "handsfree", "i18n",
     "menu", "records", "routes", "studio", "transit", "views", "vision", "voice", "itinerary",
     "planner-engine", "planner-data", "planner-model", "planner-ui", "planner-save",

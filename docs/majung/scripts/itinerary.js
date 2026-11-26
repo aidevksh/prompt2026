@@ -1,7 +1,8 @@
 "use strict";
 
 const itineraryDemo = new URLSearchParams(location.search).get("demo") === "itinerary";
-const itineraryClock = () => itineraryDemo ? { date: "2026-11-28", time: "13:30" } : koreaClock();
+const itineraryClock = () => globalThis.majungGuidedPreview?.clock() ??
+  (itineraryDemo ? { date: "2026-11-28", time: "13:30" } : koreaClock());
 
 // Sample activities and time budgets for the prototype.
 Object.assign(places, {

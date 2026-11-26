@@ -12,6 +12,14 @@ function clearMenuPhoto() {
 function menuScanner() {
   const language = menuLanguage();
   const text = (ko, en) => t(ko, en, language);
+  if (globalThis.majungGuidedPreview) {
+    const hasDishes = !!menuScan.result?.items.length;
+    const content = hasDishes ? menuFeedback() : `<h1 id="menu-stage-title" tabindex="-1">${esc(text("메뉴판 읽기", "Read a menu"))}</h1>
+      <div class="ma-menu-camera-frame" aria-hidden="true">${icon("camera")}</div>
+      ${button("menu-preview-photo", text("예시 메뉴판 읽기", "Read the sample menu"), "primary ma-menu-camera", "camera")}`;
+    return `<section class="ma-menu-flow" data-menu-stage="${hasDishes ? "dishes" : "photo"}" lang="${esc(language)}" dir="auto"
+      aria-labelledby="${hasDishes ? "menu-result-title" : "menu-stage-title"}">${content}</section>`;
+  }
   const provider = menuProvider || imageProvider;
   const hasDishes = !!menuScan.result?.items.length;
   if (menuScan.pending) {
@@ -181,6 +189,8 @@ function koreanQuantity(quantity) {
 
 function menuOrderPhrase(menu) {
   const quantity = Number.isInteger(menu.quantity) && menu.quantity >= 1 && menu.quantity <= 99 ? menu.quantity : 1;
+  const previewPhrase = globalThis.majungGuidedPreview?.orderPhrase(menu, quantity);
+  if (previewPhrase) return previewPhrase;
   if (menu.priceBasis === "person") return `${menu.original} ${koreanQuantity(quantity)} 사람 먹을 만큼 주세요.`;
   return `${menu.original} ${koreanQuantity(quantity)} 개 주세요.`;
 }
@@ -346,6 +356,7 @@ function updateOrderQuantity(report = false) {
   const input = document.getElementById("order-quantity");
   if (!input || !state.lastMenu || !(report ? input.reportValidity() : input.validity.valid)) return false;
   if (state.lastMenu.quantity !== input.valueAsNumber) {
+    globalThis.majungGuidedPreview?.stopOrder();
     if (window.speechSynthesis?.speaking) window.speechSynthesis.cancel();
     state.lastMenu.quantity = input.valueAsNumber;
     persist();

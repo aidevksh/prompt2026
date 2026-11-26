@@ -1030,3 +1030,71 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   await page.waitForURL('**/#images');
   assert.deepEqual(errors, []);
 });
+
+test('공유 시연 링크를 열면 일정 입력 없이 우천 경로와 한국어 주문을 체험해요', async t => {
+  const savedTravel = JSON.stringify({ version: 1, itinerary: [], trip: { name: 'My separate trip' } });
+  for (const width of [320, 390]) {
+    await t.test(`${width}px`, async t => {
+      const page = await browser.newPage({
+        locale: 'en-US', timezoneId: 'Asia/Seoul', isMobile: true, hasTouch: true,
+        viewport: { width, height: 844 },
+      });
+      t.after(() => page.close());
+      page.setDefaultTimeout(7000);
+      const externalCalls = [];
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.route('**/*', request => {
+        const target = new URL(request.request().url());
+        if (target.origin !== new URL(url).origin) return request.abort();
+        if (/^\/api\/(transit|weather|menu)$/.test(target.pathname)) externalCalls.push(target.pathname);
+        return request.continue();
+      });
+      await page.addInitScript(stored => {
+        localStorage.setItem('majung.travel.v1', stored);
+        window.previewInputs = [];
+        document.addEventListener('focusin', event => {
+          if (event.target.matches('textarea, input[type="text"], input[type="number"]'))
+            window.previewInputs.push(event.target.name);
+        });
+        navigator.geolocation.getCurrentPosition = () => window.previewInputs.push('GPS');
+        window.previewSpeech = [];
+        Object.defineProperty(window, 'speechSynthesis', { value: {
+          speak: utterance => window.previewSpeech.push([utterance.text, utterance.lang]),
+          cancel() {}, getVoices: () => [],
+        } });
+        HTMLMediaElement.prototype.play = function () {
+          window.previewSpeech.push(this.currentSrc || this.src);
+          return Promise.resolve();
+        };
+      }, savedTravel);
+      await page.goto(new URL('/?demo=guided-travel#home', url).href);
+      const tap = selector => page.locator(selector).tap();
+      const home = page.locator('.ma-home-flow');
+      await home.getByText('Gwangjang Market', { exact: true }).waitFor();
+      await tap('[data-action="journeystop/market-trip"]');
+      await tap('[data-action="transit-location"]');
+      await tap('[data-transit-compare]');
+      const routeOptions = page.locator('#transit-route-options');
+      const shorterWalk = routeOptions.locator('label:has(input[value="1"])');
+      assert.match(await shorterWalk.innerText(), /Least walking[\s\S]*Walk 4 min/);
+      await shorterWalk.tap();
+      await routeOptions.locator('button[type="submit"]').tap();
+      assert.match(await page.locator('.ma-transit-confirmed').innerText(), /26 min/);
+      await tap('[data-action="transit-follow/arrive"]');
+      await home.locator('[data-action="scan/menu"]').tap();
+      await tap('[data-action="menu-preview-photo"]');
+      await tap('[data-action="menu-item/1"]');
+      assert.match(await page.locator('#menu-order-phrase').innerText(), /김밥 한\s*줄 주세요/);
+      await tap('[data-action="speak"]');
+      await page.waitForFunction(() => window.previewSpeech.length > 0);
+      const playback = await page.evaluate(() => window.previewSpeech[0]);
+      if (Array.isArray(playback)) assert.deepEqual(playback, ['김밥 한 줄 주세요.', 'ko-KR']);
+      else assert.match(playback, /\/gimbap\.wav$/);
+      assert.deepEqual(await page.evaluate(() => window.previewInputs), []);
+      assert.equal(await page.evaluate(() => localStorage.getItem('majung.travel.v1')), savedTravel);
+      assert.deepEqual(externalCalls, []);
+      assert.deepEqual(errors, []);
+    });
+  }
+});

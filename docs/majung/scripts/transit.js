@@ -115,6 +115,7 @@ function cancelTravelPosition() {
 }
 
 function requestTravelPosition(maxAccuracy, fallback, apply, onUnavailable) {
+  if (globalThis.majungGuidedPreview) return apply(globalThis.majungGuidedPreview.origin);
   const unavailable = (message) => {
     setTravelPositionFeedback(message + " " + fallback);
     onUnavailable?.();
@@ -204,6 +205,7 @@ function transitMapUrl(query, travelmode = "transit") {
 }
 
 function transitDirections(query, prominent) {
+  if (globalThis.majungGuidedPreview) return "";
   const url = transitMapUrl(query);
   const label = prominent ? t("Google 지도에서 길찾기", "Directions in Google Maps")
     : t("Google 지도에서 열기", "Open in Google Maps");
@@ -237,7 +239,7 @@ function resetItineraryPosition() {
 }
 
 function startItineraryTransit() {
-  if (!ui.transitCompare || transitFormDraft()) return;
+  if (globalThis.majungGuidedPreview || !ui.transitCompare || transitFormDraft()) return;
   const stop = travelStop();
   if (!stop || !isTravelStop(stop) || hasTransitArrival(stop)) return;
   const version = stopVersion(stop);
@@ -606,7 +608,9 @@ function transitRouteDetail(route) {
     <p>${Number.isFinite(route.fareKrw) ? esc(t("예상 교통비", "Estimated fare") + " · " + money(route.fareKrw)) : esc(t("제공된 요금 정보 없음", "No fare provided"))}</p>
     ${operators.length ? `<p dir="auto">${esc(t("운영사", "Operators") + " · " + operators.join(" · "))}</p>` : ""}
     ${warnings.map((warning) => note(warning)).join("")}
-    <p class="ma-travel-source ma-google-attribution" translate="no">Google Maps</p>
+    ${globalThis.majungGuidedPreview
+      ? `<p class="ma-travel-source">${esc(t("예시 경로", "Sample routes"))}</p>`
+      : '<p class="ma-travel-source ma-google-attribution" translate="no">Google Maps</p>'}
   </section>`;
 }
 
@@ -823,10 +827,12 @@ function transitQuickControls(stop, context, options, trip, showGps) {
 }
 
 function transitLocationControl(primary = false) {
+  const preview = globalThis.majungGuidedPreview;
+  const label = preview ? t("예시 위치 사용", "Use demo location") : t("현재 위치를 출발지로", "Use my location as origin");
   return `<div class="ma-transit-location-card">
     <div class="actions ma-travel-links ma-transit-gps">
-      ${travelPositionButtons("transit-location", t("현재 위치를 출발지로", "Use my location as origin"), primary ? "primary" : "chip")}
-    </div><small>${esc(t("허용한 출발 좌표는 Google 경로 조회에 쓰여요.", "If you allow it, your origin coordinates are sent to Google for routes."))}</small>
+      ${travelPositionButtons("transit-location", label, primary ? "primary" : "chip")}
+    </div>${preview ? "" : `<small>${esc(t("허용한 출발 좌표는 Google 경로 조회에 쓰여요.", "If you allow it, your origin coordinates are sent to Google for routes."))}</small>`}
     ${travelPositionStatus()}
   </div>`;
 }
@@ -857,6 +863,7 @@ function transitFormFields(trip, options) {
 }
 
 function transitOriginSummary(trip, stop) {
+  if (trip.useCurrentLocation && globalThis.majungGuidedPreview) return t("예시 출발 · 서울역", "Demo origin · Seoul Station");
   if (trip.useCurrentLocation) return trip.when === "arrive" ? t("현재 위치를 출발지로 사용합니다.", "Current location set")
     : t("현재 위치 출발", "From your location");
   if (!trip.from) return t("출발지를 아직 고르지 않았어요.", "Origin not selected.");
@@ -986,7 +993,7 @@ async function submitTransit(values) {
   const query = { from, to, date, time, buffer, when, stop, stopVersion: stopVersion(travelStop()), useCurrentLocation, gpsAcquiredAt };
   ui.transitQuery = query;
   Object.assign(transitLookup, { stop, stopVersion: query.stopVersion, result: null, selected: 0, checkedAt: 0 });
-  if (location.protocol === "file:") {
+  if (location.protocol === "file:" && !globalThis.majungGuidedPreview) {
     transitLookup.result = { status: "unconfigured" };
     render();
     return;
@@ -997,12 +1004,15 @@ async function submitTransit(values) {
   const effectiveBuffer = stop && remaining > 0 ? Math.min(buffer, Math.max(0, Math.ceil(remaining) - 1)) : buffer;
   const deadline = setTimeout(() => request.abort(), 15000);
   try {
-    const response = await fetch("/api/transit", {
-      method: "POST", headers: { "Content-Type": "application/json" }, signal: request.signal,
-      body: JSON.stringify({ from, to, arrival: stop && remaining < 1 ? "" : arrival, buffer: effectiveBuffer, lang: state.lang }),
-    });
-    if (!response.ok) throw new Error("route lookup failed");
-    const result = await response.json();
+    let result = globalThis.majungGuidedPreview?.routes(from, to);
+    if (!result) {
+      const response = await fetch("/api/transit", {
+        method: "POST", headers: { "Content-Type": "application/json" }, signal: request.signal,
+        body: JSON.stringify({ from, to, arrival: stop && remaining < 1 ? "" : arrival, buffer: effectiveBuffer, lang: state.lang }),
+      });
+      if (!response.ok) throw new Error("route lookup failed");
+      result = await response.json();
+    }
     if (!["ok", "outside_window", "unconfigured", "no_route", "unavailable"].includes(result?.status) ||
         (result.status === "ok" && (!Array.isArray(result.routes) || !result.routes.length ||
           !result.routes.every((route) => Number.isFinite(route?.minutes) && Array.isArray(route.rides) &&

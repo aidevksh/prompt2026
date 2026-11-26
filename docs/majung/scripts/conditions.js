@@ -372,7 +372,7 @@ function forecastBody(target = chatWeatherTarget(), saved = null) {
     <p>${esc(weatherSummary({ ...sample, temperature: null }))}</p>
     ${hourlyForecastBody(sample.hours)}
     ${sample.stale ? note(t("마지막으로 받은 예보를 표시하고 있어요.", "Showing the last available forecast.")) : ""}
-    <p class="ma-travel-source">${external("provider", source[1], source[0])}
+    <p class="ma-travel-source">${sample.source === "sample" ? esc(t("예시 예보", "Sample forecast")) : external("provider", source[1], source[0])}
       ${checked ? ` · ${esc(t("마지막 갱신", "Last updated"))} ${esc(checked)} · ${esc(koreaWeatherTime())}` : ""}</p></section>`;
 }
 
@@ -407,6 +407,7 @@ async function requestServerForecast(target) {
 }
 
 async function requestForecast(target) {
+  if (globalThis.majungGuidedPreview) return globalThis.majungGuidedPreview.forecast(target);
   const forecast = location.protocol === "file:" ? null : await requestServerForecast(target).catch(() => null);
   return forecast && forecast.status !== "unavailable" ? forecast : weatherInBrowser(target);
 }
@@ -516,6 +517,7 @@ function weatherLaterDeparture(original) {
 }
 
 async function lookUpLaterWeatherRoute() {
+  if (globalThis.majungGuidedPreview) return;
   const original = activeTransitRoute();
   const query = currentTransitQuery();
   const departure = original && weatherLaterDeparture(original);
@@ -633,7 +635,7 @@ function arrivalRainAdvice(target, period = ui.weatherPeriod) {
     <ol class="ma-weather-moves">
       ${row("scheduled", scheduled, "", `<small>${esc(t("선택한 경로", "Selected route"))}</small>`)}
       ${row("walking", walking, t("도보 시간이 더 짧다고 확인된 경로가 없어요.", "No alternative with confirmed shorter walking."))}
-      ${row("later", later?.route, later && !later.pending ? t("늦은 출발 경로를 아직 확인하지 못했어요.", "A later departure could not be confirmed.") :
+      ${globalThis.majungGuidedPreview ? "" : row("later", later?.route, later && !later.pending ? t("늦은 출발 경로를 아직 확인하지 못했어요.", "A later departure could not be confirmed.") :
         t("다음 경로와 도착 예보를 조회할 수 있어요.", "Check the next route and its arrival forecast."),
         laterForecast?.status === "ok" ? `<small>${esc(weatherSummary(laterForecast))}</small>` : laterAction)}
     </ol>

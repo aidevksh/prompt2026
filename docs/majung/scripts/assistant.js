@@ -352,7 +352,7 @@ function matchLocal(query) {
       return { offer: find("go/" + key), values };
   return { offer: null, values };
 }
-if (location.protocol !== "file:")
+if (location.protocol !== "file:" && !globalThis.majungGuidedPreview)
   fetch("/api/status")
     .then((r) => (r.ok ? r.json() : {}))
     .then((d) => {
