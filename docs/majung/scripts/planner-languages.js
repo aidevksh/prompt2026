@@ -43,18 +43,30 @@ function plannerLanguageLength(count) {
 }
 
 // "27日から3日間", "27日から29日まで", "2泊3日" / "27号开始玩三天", "27号到29号".
+// A bare trip phrase with a start and a length ("27日から3日間のソウル旅行", "从27号开始首尔三天行程",
+// "Seoul trip for three days from the 27th") is a request too; one that changes or cancels is not.
 function plannerLanguageTrip(s) {
+  const result = plannerLanguageTripPeriod(s);
+  return result && /ソウル|首[尔爾]|\bseoul\b/i.test(s) ? result.replace("여행 일정", "서울 여행 일정") : result;
+}
+
+function plannerLanguageTripPeriod(s) {
   const ja = /[ぁ-んァ-ン]/.test(s);
-  const asksJa = /(旅行|日程|予定|プラン|スケジュール|コース|旅程|計画)/.test(s) &&
-    /(作|立て|組|考え|練|お願い|ほしい|欲しい|提案|おすすめ)/.test(s);
+  // Changing a plan or mentioning a booking inside the trip needs a request verb to count as a new plan.
+  const edit = /変え|変更|キャンセル|取り消|削除|消して|予約|ディナー|フライト|便|改|取消|删除|刪除|预约|預約|预订|預訂|航班|晚饭|晚飯|晚餐|\b(?:cancel|change|delete|remove|move|dinner|lunch|reservation|booking|booked|flight)\b/i.test(s);
+  const tripJa = /(旅行|日程|予定|プラン|スケジュール|コース|旅程|計画|観光)/.test(s);
+  const asksJa = tripJa && /(作|立て|組|考え|練|お願い|ほしい|欲しい|提案|おすすめ)/.test(s);
   const asksZh = /(行程|日程|计划|計劃|攻略|路线|路線|安排)/.test(s) &&
     /(做|排|安排|规划|規劃|定|制定|帮|幫|推荐|推薦|设计|設計|给|給)/.test(s);
+  const tripZh = !edit && /(行程|旅行|旅游|旅遊|游玩|遊玩|自由行|玩)/.test(s);
   const asksEn = /\b(?:itinerary|plan|schedule|trip)\b/i.test(s) &&
     /\b(?:plan|make|build|create|draft|put together|suggest)\b/i.test(s);
+  const tripEn = !edit && /\b(?:itinerary|trip|tour|vacation|holiday)\b/i.test(s);
 
-  if (ja && asksJa) {
+  if (ja && (asksJa || (tripJa && !edit))) {
     const start = s.match(/(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*日\s*(?:から|〜|~|より)/);
     if (!start) {
+      if (!asksJa) return null;
       const length = s.match(/(\d{1,2})\s*泊\s*(\d{1,2})\s*日/)?.[2] || s.match(/(\d{1,2})\s*日間/)?.[1];
       return plannerLanguageLength(length);
     }
@@ -69,9 +81,13 @@ function plannerLanguageTrip(s) {
     return null;
   }
 
-  if (!ja && asksZh) {
+  if (!ja && (asksZh || tripZh)) {
     const start = s.match(/(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*(?:日|号|號)/);
+    // Without a request verb the date must read as a start: "从27号", "27号开始/起", "27号到29号".
+    if (start && !asksZh && !/[从從]\s*$/.test(s.slice(0, start.index)) &&
+        !/^\s*(?:开始|開始|起|到|至|-|~)/.test(s.slice(start.index + start[0].length))) return null;
     if (!start) {
+      if (!asksZh) return null;
       const nights = s.match(/(\d{1,2})\s*晚/);
       return plannerLanguageLength(s.match(/(\d{1,2})\s*(?:天|日游|日遊)/)?.[1] || (nights && Number(nights[1]) + 1));
     }
@@ -87,7 +103,7 @@ function plannerLanguageTrip(s) {
     return null;
   }
 
-  if (asksEn) {
+  if (asksEn || tripEn) {
     const months = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
     const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
     const t = s.replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/gi, (w) => words[w.toLowerCase()]);
@@ -106,6 +122,8 @@ function plannerLanguageTrip(s) {
       found(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]{3,9})\b/i, (x) => month(x[2]) && { month: month(x[2]), day: x[1] }) ||
       found(/\b(?:from|starting(?: on| from)?|beginning(?: on)?|arriving(?: on)?|on)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*(?:days?|nights?))|\bthe\s+(\d{1,2})(?:st|nd|rd|th)\b/i,
         (x) => ({ month: 0, day: x[1] || x[2] }));
+    // Without a request verb, "on the 28th … my 3-day trip" is a booking inside the trip, not its start.
+    if (!asksEn && (!start || !/^(?:from|starting|beginning|[a-z]{3,9}\.?\s+\d|\d)/i.test(t.slice(start.index)))) return null;
     if (!start) {
       const nights = t.match(/\b(\d{1,2})[\s-]*nights?\b/i);
       return plannerLanguageLength(t.match(/\b(\d{1,2})[\s-]*days?\b/i)?.[1] || (nights && Number(nights[1]) + 1));
