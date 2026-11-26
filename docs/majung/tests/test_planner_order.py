@@ -155,6 +155,8 @@ class DepartureTimeWithoutFlight(unittest.TestCase):
                               ("1시간 반", 90), ("1時間半", 90), ("1 hour 20 minutes", 80), ("45分かかります", 45)]:
             self.assertEqual(serve.stated_depart_values([text]).get("minutes"), minutes, text)
         self.assertEqual(serve.stated_target(["去机场要一个半小时，我想下午3点前到机场。我几点从酒店出发？"]), "15:00")
+        # A flight and the arrival target in one Japanese sentence joined by 、 (t1b9's case): 22:30, not the flight.
+        self.assertEqual(serve.stated_target(["明日の00:35の便で、22:30に空港に着きたいです。空港まで50分です。何時に出ればいいですか？"]), "22:30")
 
     def test_clock_minutes_reads_every_written_form(self):
         for text, minutes in [("6pm", [1080]), ("7 a.m.", [420]), ("晚上7点", [1140]), ("下午4点半", [990]), ("18時", [1080]),
@@ -351,6 +353,7 @@ class PlannerOrderApi(unittest.TestCase):
             body = ask(query, lang)
             self.assertEqual((body["action"], body["values"], body["message"]),
                              ("form/depart", {"target": "", "minutes": ""}, serve.ASK_TARGET[lang]), query)
+
         # A statement with the target and travel time, no question word, gets the same computed sentence.
         for lang, query, reply in [
             ("zh", "我想明天00:20到机场，从酒店到机场要50分钟。",
@@ -370,6 +373,11 @@ class PlannerOrderApi(unittest.TestCase):
         FakeOllama.reply = {"action": "form/depart", "values": {}, "message": "명동까지는 지하철로 갈 수 있어요."}
         body = ask("경복궁 관람은 60분 걸린대. 오후 3시까지 명동에 가야 해.", "ko")
         self.assertEqual(body["message"], "명동까지는 지하철로 갈 수 있어요.")
+        FakeOllama.reply = {"action": None, "values": {}, "message": "空港に何時までに着きたいか教えてください。"}
+        body = ask("明日の00:35の便で、22:30に空港に着きたいです。空港まで50分です。何時に出ればいいですか？", "ja")
+        self.assertEqual((body["values"], body["message"]),
+                         ({"target": "22:30", "minutes": 50, "buffer": 30}, serve.depart_sentence("ja", "22:30", 50, 30, True)))
+        self.assertIn("21:10", body["message"])
         # A travel time written in Chinese numerals reaches the same computed answer.
         FakeOllama.reply = {"action": None, "values": {}, "message": "请在下午1点半出发。"}
         body = ask("我的航班是晚上6点，去机场要一个半小时，我想下午3点前到机场。我几点从酒店出发？", "zh")
@@ -401,6 +409,41 @@ class PlannerOrderApi(unittest.TestCase):
         self.assertIsNone(serve.stated_target(["I can arrive at the airport by 2am or 3am."]))
         inbound = "I want to be at my hotel by 3pm. The ride from the airport takes 50 minutes."
         self.assertIsNone(serve.stated_target([inbound], require_airport=True))
+
+    def test_a_new_flight_question_does_not_reuse_numbers_from_an_earlier_one(self):
+        depart = {"id": "form/depart", "label": "Departure", "fields": [
+            {"key": "target", "type": "time", "value": "08:30"}, {"key": "minutes", "type": "number", "value": "75"},
+            {"key": "buffer", "type": "number", "value": "30"}]}
+        earlier = [{"role": "user", "text": "我明天凌晨2点的飞机，想在前一天晚上11点到机场，从酒店到机场要50分钟。我几点从酒店出发？"},
+                   {"role": "assistant", "text": "请在21:40从酒店出发。"}]
+        # The model filled in the earlier 23:00 and 50 minutes; this question gives only the flight time.
+        FakeOllama.reply = {"action": "form/depart", "values": {"target": "23:00", "minutes": 50},
+                            "message": "21:40にホテルを出発してください。"}
+        for lang, query in [("ja", "明日の深夜2時の便です。ホテルを何時に出ればいいですか？"),
+                            ("zh", "我明天凌晨两点的飞机。需要几点从酒店出发去机场？"),
+                            ("en", "My plane leaves at 2 am tomorrow. When should I leave the hotel?")]:
+            request = Request(self.base + "/api/intent", data=json.dumps({
+                "query": query, "lang": lang, "history": earlier, "context": {}, "catalog": [depart]}).encode(),
+                headers={"Content-Type": "application/json", "Origin": self.base})
+            with urlopen(request, timeout=20) as response:
+                body = json.load(response)
+            self.assertEqual((body["action"], body["values"], body["message"]),
+                             ("form/depart", {"target": "", "minutes": ""}, serve.ASK_TARGET[lang]), query)
+
+        # One turn later, adding only the new travel time must not restore the old target.
+        later = earlier + [{"role": "user", "text": "My plane leaves at 2 am tomorrow."}]
+        query = "It takes 40 minutes. When should I leave the hotel for the airport?"
+        request = Request(self.base + "/api/intent", data=json.dumps({
+            "query": query, "lang": "en", "history": later, "context": {}, "catalog": [depart]}).encode(),
+            headers={"Content-Type": "application/json", "Origin": self.base})
+        with urlopen(request, timeout=20) as response:
+            body = json.load(response)
+        self.assertEqual(body["values"], {"target": "", "minutes": 40, "buffer": 30})
+        self.assertEqual(body["message"], serve.ASK_ARRIVAL["en"])
+        later.append({"role": "user", "text": query})
+        own = serve.current_flight_texts({"query": "Same flight. I want to be at the airport by 11pm.", "history": later})
+        self.assertEqual(serve.stated_depart_values(own), {"minutes": 40})
+        self.assertEqual(serve.stated_target(own), "23:00")
 
     def test_chat_reply_keeps_the_korean_question_in_its_own_paragraph(self):
         FakeOllama.reply = "Please ask staff on site about wheelchair access. 휠체어로 들어갈 수 있는 입구가 있나요?"

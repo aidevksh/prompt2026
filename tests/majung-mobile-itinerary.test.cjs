@@ -129,6 +129,30 @@ test('내일 자정 뒤 공항에 도착하고 싶다고 하면 전날 숙소 �
   }
 });
 
+test('비행기 시각과 도착 목표를 함께 말해도 기기에서 귀국 출발 시각을 계산해요', async t => {
+  const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
+  t.after(() => browser.close());
+  for (const [locale, question, target, minutes, expected] of [
+    ['ko-KR', '내일 새벽 2시 비행기야. 전날 밤 11시까지 공항에 가고 싶고 숙소에서 50분 걸려.', '23:00', '50', '21:40'],
+    ['ja-JP', '明日の00:35の便で、22:30に空港に着きたいです。空港まで50分です。何時に出ればいいですか？', '22:30', '50', '21:10'],
+    ['zh-CN', '我想明天00:20到机场，去机场要一个半小时。', '00:20', '90', '22:20'],
+  ]) {
+    const page = await browser.newPage({ locale, viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
+    await page.route('**/api/**', r => r.fulfill({ status: 503, body: '{}' }));
+    await openAssistant(page);
+    const before = await page.evaluate(() => state.trip);
+    await page.locator('#askForm textarea').fill(question);
+    await page.locator('#askForm [type=submit]').tap();
+    const reply = page.locator('.ma-answer').last();
+    await reply.getByText(expected, { exact: false }).waitFor();
+    await reply.getByRole('button').tap();
+    const form = page.locator('.task-body form[data-form=depart]');
+    assert.deepEqual(await form.evaluate(el => Object.fromEntries(new FormData(el))), { target, minutes, buffer: '30' });
+    assert.deepEqual(await page.evaluate(() => state.trip), before);
+    await page.close();
+  }
+});
+
 test('공항 도착 목표가 두 개면 하나를 고른 뒤에 출발 시각을 보여줘요', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
@@ -485,7 +509,7 @@ test('일반 프로필에서 지난 날짜의 낮 시연을 눌러도 내 일정
   await page.locator('.planner-details > summary').tap();
   await page.locator('.planner-details [data-planner=demo]').tap();
   await page.waitForFunction(() => plannerSession?.demo && plannerSession.pending === false);
-  assert.match(await page.locator('.planner-range').innerText(), /2026-11-28/);
+  assert.match(await page.locator('.planner-range').innerText(), /11월 28일/);
   await page.locator('.planner-save').tap();
   assert.match(await page.locator('#planner-result [role=status]').innerText(), /이미 지난 날짜/);
   await page.reload();

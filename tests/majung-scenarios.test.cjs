@@ -76,7 +76,8 @@ async function ask(page, text, mobile = false) {
 const days = ['2026-11-27', '2026-11-28', '2026-11-29'];
 async function expectTrip(page) {
   await page.locator('.planner-day').first().waitFor();
-  assert.equal(await page.locator('.planner-range').innerText(), days[0] + ' – ' + days[2]);
+  // One localized date range with weekdays, then the stops (11월 27일 (금)~29일 (일), Fri, Nov 27 – Sun, Nov 29).
+  assert.match(await page.locator('.planner-range').innerText(), /27\D[^]*29/);
   assert.equal(await page.locator('.planner-day').count(), 3);
   for (const day of await page.locator('.planner-day').all())
     assert.ok(await day.locator('li time').count(), await day.innerText());
@@ -232,8 +233,10 @@ test('one mobile trip from the home request through a rainy day and departure', 
   await page.reload();
   await page.locator('.ma-mobile-brand [data-action="go/home"]').tap();
   await ask(page, rain, true);
-  await page.locator('.planner-city-links a').filter({ hasText: '서울' }).tap();
-  assert.match(await page.locator('.planner-day').innerText(), /18:00\s+성수 저녁 예약/);
+  // Today's saved visits are all in Seoul, so the rain report opens Seoul without asking for the city.
+  await page.waitForURL(url => url.hash.includes('report=rain') && url.hash.includes('city=seoul'));
+  assert.equal(await page.locator('.planner-city-links').count(), 0);
+  assert.match(await page.locator('.planner-day').innerText(), /그대로\s+18:00\s+성수 저녁 예약/);
   await page.locator('[data-planner=save]').tap();
   await page.locator('#planner-result a[href="#plan"]').tap();
   await page.reload();
@@ -307,9 +310,9 @@ test('reported rain preserves a manually entered stop and the 18:00 booking afte
   assert.ok((await page.locator('.timeline .stop').count()) > 2);
 });
 
-for (const [lang, apply, view, forest, art, museum] of [
-  ['ja', '変更案を適用', '私の予定を見る', 'ソウルの森の散歩', 'ソウル市立美術館 西小門本館', 'ソウル歴史博物館'],
-  ['zh', '应用更改', '查看我的行程', '首尔林散步', '首尔市立美术馆西小门本馆', '首尔历史博物馆'],
+for (const [lang, apply, view, forest, art, museum, [added, removed, unchanged]] of [
+  ['ja', '変更案を適用', '私の予定を見る', 'ソウルの森の散歩', 'ソウル市立美術館 西小門本館', 'ソウル歴史博物館', ['新しい予定', '外す', 'そのまま']],
+  ['zh', '应用更改', '查看我的行程', '首尔林散步', '首尔市立美术馆西小门本馆', '首尔历史博物馆', ['新行程', '移除', '不变']],
 ]) {
   test(lang + ' rain preview replaces the forest walk and keeps the evening booking after reload', async t => {
     const page = await openApp(t, { locale: lang, mobile: true, mobileViewport: { width: 360, height: 640 },
@@ -329,8 +332,12 @@ for (const [lang, apply, view, forest, art, museum] of [
     scene.hash = 'planner?scope=today&report=rain&replan=1';
     await page.goto(scene.href);
     const day = page.locator('#planner-result .planner-day');
-    const change = await day.locator('.planner-change').innerText();
-    assert.equal(change, '14:00 ' + forest + ' → 13:55 ' + art + ', 15:35 ' + museum);
+    // Every row says in words whether it is new, removed or kept.
+    const rows = (await day.locator('li').allInnerTexts()).map(row => row.replace(/\s+/g, ' ').trim());
+    assert.deepEqual(rows.slice(0, 3), [added + ' 13:55–14:55 ' + art, removed + ' 14:00 ' + forest,
+      added + ' 15:35–16:30 ' + museum]);
+    assert.ok(rows[3].startsWith(unchanged + ' 18:00 ' + dinnerName), rows[3]);
+    assert.equal(await day.locator('.planner-change').count(), 0);
     const booking = day.locator('li').filter({ hasText: dinnerName });
     assert.equal(await booking.locator('time').innerText(), '18:00');
 

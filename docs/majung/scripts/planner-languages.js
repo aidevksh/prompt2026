@@ -43,18 +43,30 @@ function plannerLanguageLength(count) {
 }
 
 // "27日から3日間", "27日から29日まで", "2泊3日" / "27号开始玩三天", "27号到29号".
+// A bare trip phrase with a start and a length ("27日から3日間のソウル旅行", "从27号开始首尔三天行程",
+// "Seoul trip for three days from the 27th") is a request too; one that changes or cancels is not.
 function plannerLanguageTrip(s) {
+  const result = plannerLanguageTripPeriod(s);
+  return result && /ソウル|首[尔爾]|\bseoul\b/i.test(s) ? result.replace("여행 일정", "서울 여행 일정") : result;
+}
+
+function plannerLanguageTripPeriod(s) {
   const ja = /[ぁ-んァ-ン]/.test(s);
-  const asksJa = /(旅行|日程|予定|プラン|スケジュール|コース|旅程|計画)/.test(s) &&
-    /(作|立て|組|考え|練|お願い|ほしい|欲しい|提案|おすすめ)/.test(s);
+  // Changing a plan or mentioning a booking inside the trip needs a request verb to count as a new plan.
+  const edit = /変え|変更|キャンセル|取り消|削除|消して|予約|ディナー|フライト|便|改|取消|删除|刪除|预约|預約|预订|預訂|航班|晚饭|晚飯|晚餐|\b(?:cancel|change|delete|remove|move|dinner|lunch|reservation|booking|booked|flight)\b/i.test(s);
+  const tripJa = /(旅行|日程|予定|プラン|スケジュール|コース|旅程|計画|観光)/.test(s);
+  const asksJa = tripJa && /(作|立て|組|考え|練|お願い|ほしい|欲しい|提案|おすすめ)/.test(s);
   const asksZh = /(行程|日程|计划|計劃|攻略|路线|路線|安排)/.test(s) &&
     /(做|排|安排|规划|規劃|定|制定|帮|幫|推荐|推薦|设计|設計|给|給)/.test(s);
+  const tripZh = !edit && /(行程|旅行|旅游|旅遊|游玩|遊玩|自由行|玩)/.test(s);
   const asksEn = /\b(?:itinerary|plan|schedule|trip)\b/i.test(s) &&
     /\b(?:plan|make|build|create|draft|put together|suggest)\b/i.test(s);
+  const tripEn = !edit && /\b(?:itinerary|trip|tour|vacation|holiday)\b/i.test(s);
 
-  if (ja && asksJa) {
+  if (ja && (asksJa || (tripJa && !edit))) {
     const start = s.match(/(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*日\s*(?:から|〜|~|より)/);
     if (!start) {
+      if (!asksJa) return null;
       const length = s.match(/(\d{1,2})\s*泊\s*(\d{1,2})\s*日/)?.[2] || s.match(/(\d{1,2})\s*日間/)?.[1];
       return plannerLanguageLength(length);
     }
@@ -69,9 +81,13 @@ function plannerLanguageTrip(s) {
     return null;
   }
 
-  if (!ja && asksZh) {
+  if (!ja && (asksZh || tripZh)) {
     const start = s.match(/(?:(\d{1,2})\s*月\s*)?(\d{1,2})\s*(?:日|号|號)/);
+    // Without a request verb the date must read as a start: "从27号", "27号开始/起", "27号到29号".
+    if (start && !asksZh && !/[从從]\s*$/.test(s.slice(0, start.index)) &&
+        !/^\s*(?:开始|開始|起|到|至|-|~)/.test(s.slice(start.index + start[0].length))) return null;
     if (!start) {
+      if (!asksZh) return null;
       const nights = s.match(/(\d{1,2})\s*晚/);
       return plannerLanguageLength(s.match(/(\d{1,2})\s*(?:天|日游|日遊)/)?.[1] || (nights && Number(nights[1]) + 1));
     }
@@ -87,7 +103,7 @@ function plannerLanguageTrip(s) {
     return null;
   }
 
-  if (asksEn) {
+  if (asksEn || tripEn) {
     const months = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
     const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
     const t = s.replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/gi, (w) => words[w.toLowerCase()]);
@@ -106,6 +122,8 @@ function plannerLanguageTrip(s) {
       found(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]{3,9})\b/i, (x) => month(x[2]) && { month: month(x[2]), day: x[1] }) ||
       found(/\b(?:from|starting(?: on| from)?|beginning(?: on)?|arriving(?: on)?|on)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*(?:days?|nights?))|\bthe\s+(\d{1,2})(?:st|nd|rd|th)\b/i,
         (x) => ({ month: 0, day: x[1] || x[2] }));
+    // Without a request verb, "on the 28th … my 3-day trip" is a booking inside the trip, not its start.
+    if (!asksEn && (!start || !/^(?:from|starting|beginning|[a-z]{3,9}\.?\s+\d|\d)/i.test(t.slice(start.index)))) return null;
     if (!start) {
       const nights = t.match(/\b(\d{1,2})[\s-]*nights?\b/i);
       return plannerLanguageLength(t.match(/\b(\d{1,2})[\s-]*days?\b/i)?.[1] || (nights && Number(nights[1]) + 1));
@@ -225,8 +243,10 @@ function plannerLanguageJourney(s, { requireReturnFlight = false } = {}) {
   const area = areaMatch?.[1] || "";
   const district = areaMatch?.[0].exec(s);
   const atHotel = district && /^\s*(?:の|的)?\s*(?:ホテル|宿泊先|[酒饭飯]店|旅[馆館]|民宿)/.test(s.slice(district.index + district[0].length));
-  const endpoint = atHotel ? area + " 숙소" : area || "숙소";
-  const placeAt = s.search(/ホテル|宿|[酒]店|住[处處]|民宿|旅[馆館]|hotel|accommodation|ソウル駅|首[尔爾]站|明洞|ミョンドン|弘大|ホンデ|釜山駅|釜山站|海[雲云]台|西[帰归歸]浦/i);
+  // "最後の予定から" / "从最后一个行程" names the last saved stop, not the hotel.
+  const lastStopAt = s.search(/最後の(?:予定|訪問(?:先|地)?|場所|行き先|スポット)|最后(?:一个|一個)?(?:行程|景点|景點|地点|地點|一站)|最後(?:一個)?(?:行程|景點|地點|一站)|\blast (?:stop|visit|place)\b/i);
+  const endpoint = lastStopAt >= 0 ? "마지막 일정" : atHotel ? area + " 숙소" : area || "숙소";
+  const placeAt = lastStopAt >= 0 ? lastStopAt : s.search(/ホテル|宿|[酒]店|住[处處]|民宿|旅[馆館]|hotel|accommodation|ソウル駅|首[尔爾]站|明洞|ミョンドン|弘大|ホンデ|釜山駅|釜山站|海[雲云]台|西[帰归歸]浦/i);
   const mode = /タクシー|出租|打[车車]|的士|taxi/i.test(s) ? " 택시로" :
     /電車|鉄道|AREX|[铁鐵]路|[机機][场場]快[线線]|地[铁鐵]|\btrain\b|\brail\b/i.test(s) ? " 철도로" : "";
   const leaving = /帰国|出国|空港[にへ](?:行く|向かう)|[回归歸]国|[回歸]國|出境|登[机機]|搭[机機]|flight home|\bto (?:the )?airport\b|\bleave for (?:the )?airport\b/i.test(s);
@@ -268,6 +288,39 @@ function plannerLanguageAccess(q) {
     return "유모차로 계단 없이 지하철에서 걸어가는 길 있어?" +
       (/おむつ|オムツ|尿布|diaper|nappy|changing table/i.test(s) ? " 기저귀 교환대도 알려줘" : "");
   return null;
+}
+
+// The on-device airport calculator reads "HH:MM" and "ホテルから空港までN分" / "从酒店到机场要N分钟".
+// Rewrite the same facts said another way ("23時半", "空港まで1時間半", "去机场要一个小时") so the
+// calculator can answer without the model. An hour of 1–12 without 午前/午後 stays as said: it is ambiguous.
+function plannerLanguageAirportRule(q) {
+  let s = String(q || "").normalize("NFKC").replace(/\s+/g, "");
+  if (!s || /[가-힣]/.test(s) || !/空港|[机機][场場]/.test(s)) return null;
+  const original = s;
+  const pad = (n) => String(n).padStart(2, "0");
+  // Clock: 午後/下午 + h時(半|m分) → 24h; bare 0 or 13–23 with 半 → HH:30.
+  s = s.replace(/(午前|午後|上午|下午|晚上|夜)?(\d{1,2})[時点點](半|(\d{1,2})分)/g, (all, period, h, tail, m) => {
+    let hour = Number(h);
+    const minute = tail === "半" ? 30 : Number(m);
+    if (minute > 59 || hour > 23) return all;
+    if (period) { if (hour < 1 || hour > 12) return all; hour = hour % 12 + (/午後|下午|晚上|夜/.test(period) ? 12 : 0); }
+    else if (hour >= 1 && hour <= 12) return all;
+    return pad(hour) + ":" + pad(minute);
+  });
+  // Travel time in hours → minutes.
+  const hanzi = { 一: 1, 两: 2, 兩: 2, 二: 2, 三: 3 };
+  s = s.replace(/([一两兩二三]|\d{1,2})?(?:个|個)?半(?:个|個)?小[时時]|([一两兩二三]|\d{1,2})(?:个|個)?小[时時]半?|(\d{1,2})時間(半)?/g, (all, halfLead, h, jh, jhalf) => {
+    if (jh) return (Number(jh) * 60 + (jhalf ? 30 : 0)) + "分";
+    if (all.includes("半") && !h) return ((halfLead ? (hanzi[halfLead] ?? Number(halfLead)) : 0) * 60 + 30) + "分钟";
+    return ((hanzi[h] ?? Number(h)) * 60 + (all.endsWith("半") ? 30 : 0)) + "分钟";
+  });
+  s = s.replace(/(\d+)分[钟鐘]/g, "$1分");
+  // "想在前一天23点…到机场": the calculator reads the goal right after 想在; it works out the previous day itself.
+  s = s.replace(/(想|希望|需要)(在)?前一天(?:晚上|夜里|夜裡)?(?=\d)/, "$1$2");
+  // Travel phrased from the airport side only.
+  if (!/(?:ホテル|宿泊先)から/.test(s)) s = s.replace(/(?<![\p{Script=Han}])(?:(金浦|仁川)?空港)まで(?:は)?(?:約)?(\d+)分/u, "ホテルから$1空港まで$2分");
+  if (!/(?:从|從)酒店/.test(s)) s = s.replace(/(?:去|到)((?:金浦|仁川)?[机機][场場])(?:需要|要|约|約)?(\d+)分/, "从酒店到$1要$2分");
+  return s === original ? null : s;
 }
 
 function plannerLanguageCanonical(q) {
@@ -338,7 +391,7 @@ function plannerLanguageInstall() {
     wrapped.plannerLanguage = true;
     globalThis[name] = wrapped;
   }
-  // The general hands-free handler only receives access questions, so other replies keep the original words.
+  // Keep the original traveler wording for all other requests.
   const reply = globalThis.handsFreeReply;
   if (typeof reply === "function" && !reply.plannerLanguage) {
     const wrapped = function (q, ...rest) {

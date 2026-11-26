@@ -314,6 +314,7 @@ localePacks["ja"] = {
   "I’d like to leave a travel review": "旅のレビューを書きたい",
   "I’ll follow the device language.": "端末で設定した言語を使います。",
   "Illustrative place": "デモ用の場所",
+  "Images": "画像",
   "In my language": "自分の言語で記録",
   "Incheon Airport · Check flight and terminal": "仁川空港 · 便名とターミナルを確認",
   "Incheon International Airport": "仁川国際空港",
@@ -679,6 +680,8 @@ localePacks["ja"] = {
   "Travel ": "移動 ",
   "Travel assistant": "旅のアシスタント",
   "Travel budget": "旅行予算",
+  "Travel directions": "移動案内",
+  "Travel feature shortcuts": "旅のツールへのショートカット",
   "Travel home": "旅のホーム",
   "Travel stage": "旅の段階",
   "Travel stage ": "旅の段階 ",
@@ -689,6 +692,7 @@ localePacks["ja"] = {
   "Trip budget": "全体の予算",
   "Trip details": "旅行の準備",
   "Trip details changed. Please ask again.": "旅行情報が変わりました。もう一度リクエストしてください。",
+  "Trip directions": "移動案内",
   "Trip map": "旅のマップ",
   "Trip name": "旅行の名前",
   "Trip recap": "旅のまとめ",
@@ -1043,5 +1047,12 @@ localePacks["ja"] = {
   "Thunderstorms": "雷雨",
   "Choose a destination": "目的地を選ぶ",
   "When to travel": "出発・到着の指定",
-  "View forecast": "予報を見る"
+  "View forecast": "予報を見る",
+  // Compact itinerary summary
+  "Reasons & sources": "理由・出典",
+  "Rain reported by you · indoors first": "旅行者からの雨の報告 · 屋内優先",
+  "Unchanged": "そのまま",
+  "Removed": "外す",
+  "Moved earlier": "前倒し",
+  "Moved later": "後ろ倒し"
 };

@@ -128,11 +128,11 @@ function airportArrivalTargets(words) {
   return [...new Set(targets)];
 }
 
-const airportSpokenClock = /\b\d{1,2}:\d{2}(?:\s*[ap]m)?\b|(?:오전|오후)?\s*\d{1,2}\s*시(?!간)(?:\s*(?:\d{1,2}\s*분|반))?|\b\d{1,2}\s*(?:am|pm)\b/i;
+const airportSpokenClock = /\b\d{1,2}:\d{2}(?:\s*[ap]m)?\b|(?:오전|오후|밤)?\s*\d{1,2}\s*시(?!간)(?:\s*(?:\d{1,2}\s*분|반))?|\b\d{1,2}\s*(?:am|pm)\b/i;
 
 function spokenAirportInputs(q) {
   if (/空港|[机機][场場]/.test(q)) {
-    const words = q.normalize("NFKC").replace(/\s+/g, "");
+    const words = plannerLanguageAirportRule(q) || q.normalize("NFKC").replace(/\s+/g, "");
     const targets = airportArrivalTargets(words);
     const trip = words.match(/(?:ホテル|宿泊先)から(?:(?:金浦|仁川)?空港まで|そこまで)?(?:は|約)?(\d+)分/) ||
       words.match(/(?:从|從)酒店(?:到(?:金浦|仁川)?[机機][场場]|[过過]去)(?:需要|要|约|約)?(\d+)分/);
@@ -166,6 +166,7 @@ function spokenAirportInputs(q) {
 
 function airportGoalInput(q) {
   const desiredArrival = q.match(/\bI (?:want|need|have|would like) to (?:get to|be at|arrive at|reach) (?:the )?airport(?:\s+(?:today|tomorrow))?\s+(?:at|by)\s+([^,.;!?]+)/i)?.[1] ||
+    q.match(new RegExp("(" + airportSpokenClock.source + ")\\s*까지\\s*공항에?\\s*(?:가고\\s*싶|도착)", "i"))?.[1] ||
     q.match(/공항(?:에는|엔|에)?\s*(?:오늘|내일)?\s*((?:오전|오후)?\s*\d{1,2}(?::\d{2}|\s*시(?:\s*(?:\d{1,2}\s*분|반))?))\s*(?:까지|에)?\s*도착(?:하고\s*싶|해야|하려고)/)?.[1];
   if (!desiredArrival && !/(몇\s*시|언제|도착|계산|target|\bwhen\b|airport\s+by\b|arriv)/i.test(q)) return null;
   const arrival = q.match(
