@@ -217,14 +217,21 @@ function clearWeatherLocation() {
 function weatherPlaces() {
   // Airport reference points from the Republic of Korea AIP, rounded for local forecasts.
   const choices = [
-    { id: "seoul", label: t("서울 도심", "Central Seoul"), point: [37.57, 126.98] },
-    { id: "station", label: t("서울역", "Seoul Station"), point: [37.55, 126.97] },
-    { id: "incheon", label: t("인천국제공항", "Incheon International Airport"), point: [37.46, 126.44] },
-    { id: "gimpo", label: t("김포국제공항", "Gimpo International Airport"), point: [37.56, 126.80] },
+    ["seoul", ["서울 도심", "Central Seoul"], [37.57, 126.98]],
+    ["station", ["서울역", "Seoul Station"], [37.55, 126.97]],
+    ["incheon", ["인천국제공항", "Incheon International Airport"], [37.46, 126.44], [
+      "인천국제공항 제1여객터미널", "Incheon Airport Terminal 1", "인천국제공항 제2여객터미널", "Incheon Airport Terminal 2",
+    ]],
+    ["gimpo", ["김포국제공항", "Gimpo International Airport"], [37.56, 126.80], [
+      "김포공항 국내선 터미널", "Gimpo Airport domestic terminal", "김포공항 국제선 터미널", "Gimpo Airport international terminal",
+    ]],
+  ].map(([id, names, point, aliases = []]) => ({ id, label: t(...names), point, names: [...names, ...aliases] }));
+  choices.push(
     ...Object.entries(places).filter(([, place]) => coordinatePair(place[4])).map(([id, place]) => ({
-      id: "place-" + id, label: pair(place[0]), point: coordinatePair(place[4]), names: place[0],
+      id: "place-" + id, label: pair(place[0]), point: coordinatePair(place[4]),
+      names: id === "market" ? [...place[0], "광장시장"] : place[0],
     })),
-  ];
+  );
   const hotel = state.trip.hotel?.trim();
   const query = currentTransitQuery();
   const sameHotel = hotel && !query.useCurrentLocation && query.from === hotel;
@@ -232,6 +239,11 @@ function weatherPlaces() {
     choices.find((choice) => choice.names?.some((name) => name.toLowerCase() === hotel?.toLowerCase()))?.point;
   if (hotelPoint) choices.push({ id: "hotel", label: t("내 숙소", "Your hotel"), point: hotelPoint });
   return choices;
+}
+
+function weatherNamedPlace(name) {
+  const normalized = typeof name === "string" ? name.trim().toLowerCase() : "";
+  return normalized ? weatherPlaces().find((place) => place.names?.some((alias) => alias.toLowerCase() === normalized)) : null;
 }
 
 function weatherPlace() {
@@ -274,7 +286,7 @@ function weatherLocationControls(label) {
   </div>`;
 }
 
-function weatherTarget(period = ui.weatherPeriod || "now", stop = travelStop()) {
+function weatherTarget(period = ui.weatherPeriod || "now", stop = travelStop(), includeCurrentDestination = false) {
   const trip = activeTransitRoute(stop?.id || "");
   const query = currentTransitQuery(stop);
   const validQuery = (stop?.id || "") === query.stop;
@@ -289,14 +301,19 @@ function weatherTarget(period = ui.weatherPeriod || "now", stop = travelStop()) 
     return point && trip?.departure ? { point, label: originLabel, at: trip.departure.slice(0, 16) } : null;
   }
   if (period === "arrival") {
-    const fromRoute = coordinatePair(trip?.destination) || (validQuery ? coordinatePair(query.to) : null);
-    const place = coordinatePair(places[stop?.place]?.[4]);
-    const destinationEdited = stop && validQuery && query.to !== itineraryDestination(stop);
-    const point = fromRoute || (!destinationEdited ? place : null);
-    const planned = validQuery && query.when !== "now" && query.date && query.time ? query.date + "T" + query.time
-      : stop ? stop.date + "T" + stop.time : "";
-    const at = trip?.arrival?.slice(0, 16) || planned;
-    return point && at ? { point, label: stop && !destinationEdited ? nameOf(stop) : destinationLabel, at } : null;
+    const destination = validQuery ? query.to : "";
+    const scheduled = stop && (!validQuery || destination === itineraryDestination(stop));
+    const named = weatherNamedPlace(destination || (scheduled ? itineraryDestination(stop) : ""));
+    const point = coordinatePair(trip?.destination) || coordinatePair(destination) ||
+      (scheduled ? coordinatePair(places[stop.place]?.[4]) : null) || named?.point;
+    const planned = scheduled && stop.date && stop.time ? stop.date + "T" + stop.time
+      : validQuery && query.when !== "now" && query.date && query.time ? query.date + "T" + query.time : "";
+    const arrival = trip?.arrival?.slice(0, 16);
+    const at = arrival || planned || (includeCurrentDestination ? currentHour() : "");
+    if (!point || !at) return null;
+    const timing = arrival ? "arrival" : planned ? "planned" : "current";
+    const label = scheduled ? nameOf(stop) : named?.label || destinationLabel;
+    return { point, label, at, timing };
   }
   if (currentWeatherLocation) return { ...currentWeatherLocation, label: t("현재 위치 주변", "Near your location"), at: currentHour() };
   const selected = weatherPlace();
@@ -407,18 +424,55 @@ function refreshWeather(target = chatWeatherTarget(), force = false) {
     weatherSamples.delete(key);
     weatherSamples.set(key, { value, saved: now, received: keepPrevious ? old.received : now });
     if (weatherSamples.size > 48) weatherSamples.delete(weatherSamples.keys().next().value);
-    if (ui.page === "weather" && ui.routeWeather) render();
+    updateWeatherScreen(key);
     return value;
   });
   weatherRequests.set(key, pending);
-  if (ui.page === "weather" && ui.routeWeather) render();
+  updateWeatherScreen(key);
   return pending;
 }
 
-function routeArrivalWeather(route) {
+function routeArrivalWeatherTarget(route) {
   const point = coordinatePair(route?.destination);
   const at = route?.arrival?.slice(0, 16);
-  return point && at ? cachedWeather({ point, at }) : null;
+  return point && at ? { point, at } : null;
+}
+
+function routeArrivalWeather(route) {
+  return cachedWeather(routeArrivalWeatherTarget(route));
+}
+
+function tripWeatherInTransit() {
+  return ui.page === "transit" && ui.transitCompare;
+}
+
+function tripWeatherVisible() {
+  return ui.page === "weather" || tripWeatherInTransit();
+}
+
+function transitWeatherTargets() {
+  const stop = travelStop();
+  return ui.transitWeatherOpen ? Object.keys(weatherPeriods).map((period) => weatherTarget(period, stop, true))
+    : [weatherTarget("arrival", stop, true)];
+}
+
+function refreshTransitWeather(force = false) {
+  if (!tripWeatherInTransit()) return;
+  if (ui.transitWeatherOpen && !activeTripWeatherOrigin()) captureTripWeatherOrigin();
+  const targets = new Map(transitWeatherTargets().filter(Boolean).map((target) => [weatherKey(target), target]));
+  return Promise.all(Array.from(targets.values(), (target) => refreshWeather(target, force)));
+}
+
+function updateWeatherScreen(key) {
+  if (ui.page === "weather") {
+    if (ui.routeWeather) render();
+    return;
+  }
+  if (!tripWeatherInTransit()) return;
+  if (!key || transitWeatherTargets().some((target) => weatherKey(target) === key) ||
+      weatherKey(routeArrivalWeatherTarget(weatherMoveOptions()?.later?.route)) === key) {
+    updateTransitWeatherCard();
+  }
 }
 
 function routeRainLikely(sample) {
@@ -445,9 +499,11 @@ function weatherMoveDetails(item) {
 function weatherMoveOptions() {
   const original = activeTransitRoute();
   if (!original) return null;
-  const walking = transitLookup.result.routes
+  const byWalking = transitLookup.result.routes
     .filter(item => Number.isFinite(item.walkMinutes) && (!Number.isFinite(original.walkMinutes) || item.walkMinutes < original.walkMinutes))
-    .sort((a, b) => a.walkMinutes - b.walkMinutes || a.minutes - b.minutes)[0];
+    .sort((a, b) => a.walkMinutes - b.walkMinutes || a.minutes - b.minutes);
+  const stop = weatherMoveStop();
+  const walking = byWalking.find((item) => weatherMoveFitsSchedule(item, stop)) || byWalking[0];
   const later = laterWeatherRoute?.original === original ? laterWeatherRoute : null;
   return { scheduled: original, walking, later };
 }
@@ -466,7 +522,7 @@ async function lookUpLaterWeatherRoute() {
   if (!departure || !query.from || !query.to || (laterWeatherRoute?.original === original && laterWeatherRoute.pending)) return;
   const attempt = { original, pending: true, route: null };
   laterWeatherRoute = attempt;
-  render();
+  updateWeatherScreen();
   try {
     const response = await fetch("/api/transit", {
       method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(15000),
@@ -480,15 +536,13 @@ async function lookUpLaterWeatherRoute() {
         Array.isArray(item.rides) && Date.parse(item.departure) >= earliestDeparture &&
         Date.parse(item.arrival) > Date.parse(item.departure)) || null;
     }
-    const point = coordinatePair(attempt.route?.destination);
-    if (point && ui.page === "weather" && laterWeatherRoute === attempt && activeTransitRoute() === original) {
-      refreshWeather({ point, at: attempt.route.arrival.slice(0, 16) });
-    }
+    const target = routeArrivalWeatherTarget(attempt.route);
+    if (target && tripWeatherVisible() && laterWeatherRoute === attempt && activeTransitRoute() === original) refreshWeather(target);
   } catch {
     attempt.route = null;
   } finally {
     attempt.pending = false;
-    if (ui.page === "weather" && laterWeatherRoute === attempt && activeTransitRoute() === original) render();
+    if (tripWeatherVisible() && laterWeatherRoute === attempt && activeTransitRoute() === original) updateWeatherScreen();
   }
 }
 
@@ -517,7 +571,7 @@ function confirmWeatherMove(choice) {
     const result = await withPlannerWriteLock(() => {
       const conflict = plannerStorageConflict();
       if (conflict) return { ok: false, message: conflict };
-      if (ui.page !== "weather" || activeTransitRoute() !== options.scheduled ||
+      if (!tripWeatherVisible() || activeTransitRoute() !== options.scheduled ||
           weatherMoveStop() !== stop || !weatherMoveFitsSchedule(item, stop)) {
         return { ok: false, message: t("경로나 일정이 바뀌었어요. 다시 비교해 주세요.", "The route or itinerary changed. Compare again.") };
       }
@@ -542,15 +596,16 @@ function confirmWeatherMove(choice) {
     });
     if (result.ok) {
       render();
-      refreshWeather(weatherTarget());
+      if (tripWeatherInTransit()) refreshTransitWeather();
+      else refreshWeather(weatherTarget());
       notify(stop ? t("일정에 이동 계획을 저장했어요.", "Travel plan saved to your itinerary.")
         : t("현재 경로에 반영했어요.", "Current route updated."));
     } else if (result.message) notify(result.message);
   });
 }
 
-function arrivalRainAdvice(target) {
-  if (ui.weatherPeriod !== "arrival") return "";
+function arrivalRainAdvice(target, period = ui.weatherPeriod) {
+  if (period !== "arrival") return "";
   const stop = weatherMoveStop();
   const saved = savedWeatherMove(stop);
   const options = weatherMoveOptions();
@@ -565,10 +620,12 @@ function arrivalRainAdvice(target) {
       ? button("weather-move/" + choice, stop ? t("이 이동 저장", "Save this travel plan") : t("이 이동 선택", "Choose this route"), "chip")
       : `<small>${esc(t("일정 시작 전에 도착하기 어려워요.", "This route arrives after your scheduled visit."))}</small>`) || ""}
   </li>`;
-  const laterAction = later?.pending ? `<small role="status">${esc(t("늦은 출발 경로를 찾고 있어요.", "Looking up a later departure…"))}</small>`
-    : !later?.route && weatherLaterDeparture(scheduled)
-      ? button("weather-later", later ? t("다시 조회", "Try again") : t("30분 늦게 출발하는 경로 조회", "Find a route leaving 30 minutes later"), "chip", "route")
-      : "";
+  const laterAction = !later?.route && weatherLaterDeparture(scheduled)
+    ? `<button type="button" class="chip" data-action="weather-later" aria-disabled="${Boolean(later?.pending)}">
+      ${esc(later && !later.pending ? t("다시 조회", "Try again")
+        : t("30분 늦게 출발하는 경로 조회", "Find a route leaving 30 minutes later"))}</button>
+      ${later?.pending ? `<small role="status">${esc(t("늦은 출발 경로를 찾고 있어요.", "Looking up a later departure…"))}</small>` : ""}`
+    : "";
   return `<section class="ma-weather-arrival-advice">
     <h3>${esc(t("도착할 때 비", "Rain at arrival"))}</h3>
     <p>${esc(t("경로별 도착 시각과 총 도보 시간을 비교해 보세요. 시각은 한국 기준이에요.", "Compare arrival times and total walking. Times are in Korea time."))}</p>
@@ -580,12 +637,115 @@ function arrivalRainAdvice(target) {
         t("다음 경로와 도착 예보를 조회할 수 있어요.", "Check the next route and its arrival forecast."),
         laterForecast?.status === "ok" ? `<small>${esc(weatherSummary(laterForecast))}</small>` : laterAction)}
     </ol>
-    ${button("travel-transit", t("경로 비교", "Compare routes"), "chip", "route")}
+    ${tripWeatherInTransit() ? "" : button("travel-transit", t("경로 비교", "Compare routes"), "chip", "route")}
   </section>`;
 }
 
+function tripWeatherLine(target) {
+  if (!target) return t("경로를 조회하면 예보를 볼 수 있어요.", "Look up a route to see this forecast.");
+  const sample = cachedWeather(target);
+  if (sample?.status === "ok") {
+    return [weatherSummary(sample), sample.stale ? t("이전 예보", "Last available forecast") : ""].filter(Boolean).join(" · ");
+  }
+  if (sample?.status === "outside_window") return t("해당 시간의 예보가 아직 없어요.", "No forecast is available for that time yet.");
+  if (sample?.status === "unavailable") return t("예보를 가져오지 못했어요.", "Could not load the forecast.");
+  return t("예보를 확인하고 있어요.", "Checking the forecast…");
+}
+
+function destinationWeatherLabel(target) {
+  if (target?.timing === "arrival") return t("도착 무렵 날씨", "Weather around arrival");
+  if (target?.timing === "planned") return t("일정 시각 목적지 날씨", "Destination weather at planned time");
+  if (target?.timing === "current") return t("목적지 현재 날씨", "Current destination weather");
+  return t("목적지 날씨", "Destination weather");
+}
+
+function tripWeatherSummary(route, stop) {
+  const target = weatherTarget("arrival", stop, true);
+  const rain = target?.timing === "arrival" && routeRainLikely(cachedWeather(target));
+  const walking = rain && route ? weatherMoveOptions()?.walking : null;
+  const canChooseWalking = walking && Number.isFinite(route.walkMinutes) && weatherMoveFitsSchedule(walking, weatherMoveStop());
+  const arriveChange = walking && Math.round((Date.parse(walking.arrival) - Date.parse(route.arrival)) / 60000);
+  const timing = Number.isFinite(arriveChange) && arriveChange !== 0
+    ? arriveChange > 0 ? t("도착이 ", "Arrives ") + travelMinutes(arriveChange) + t(" 늦어요.", " later.")
+      : t("도착이 ", "Arrives ") + travelMinutes(-arriveChange) + t(" 빨라요.", " earlier.")
+    : "";
+  const summary = [target?.label, target?.timing === "planned" ? target.at.slice(11, 16) : "", tripWeatherLine(target)]
+    .filter(Boolean).join(" · ");
+  return `<p class="ma-weather-inline-label" role="status"><strong>${esc(destinationWeatherLabel(target))}</strong>
+    <span>${esc(summary)}</span></p>
+    ${canChooseWalking ? `<div class="ma-weather-inline-option"><p>${esc(t("도보 ", "Walking ") +
+      travelMinutes(route.walkMinutes) + " → " + travelMinutes(walking.walkMinutes) + (timing ? " · " + timing : ""))}</p>
+      ${button("weather-move/walking", pair(weatherMoveLabels.walking), "chip")}</div>` : ""}`;
+}
+
+function tripWeatherDetails(stop) {
+  const targets = Object.entries(weatherPeriods).map(([period, label]) => {
+    const target = weatherTarget(period, stop, true);
+    return { period, label: period === "arrival" ? destinationWeatherLabel(target) : pair(label), target };
+  });
+  const arrival = targets.find(({ period }) => period === "arrival").target;
+  const pending = targets.some(({ target }) => weatherRequests.has(weatherKey(target)));
+  return `<dl class="ma-weather-trip-periods">${targets.map(({ label, target }) => `<div>
+    <dt>${esc(label)}${target ? " · " + esc(target.label) : ""}</dt>
+    <dd>${esc(tripWeatherLine(target))}</dd></div>`).join("")}</dl>
+    ${weatherUnitControl()}
+    ${forecastBody(arrival || targets[0].target)}
+    ${arrivalRainAdvice(arrival?.timing === "arrival" ? arrival : null, "arrival")}
+    <div class="actions ma-travel-links">
+      <button type="button" class="chip" data-trip-weather-refresh aria-disabled="${pending}">${esc(t("예보 다시 조회", "Refresh forecast"))}</button>
+      ${weatherWarningsLink()}
+    </div>`;
+}
+
+function transitWeatherCard(route = activeTransitRoute(), stop = travelStop()) {
+  return `<section class="ma-weather-inline" data-transit-weather aria-label="${esc(t("이동 중 날씨", "Weather for the trip"))}">
+    <div data-trip-weather-summary>${tripWeatherSummary(route, stop)}</div>
+    <details id="trip-weather-details"${ui.transitWeatherOpen ? " open" : ""}>
+      <summary>${esc(t("날씨 자세히", "Weather details"))}</summary>
+      <div data-trip-weather-details-body>${ui.transitWeatherOpen ? tripWeatherDetails(stop) : ""}</div>
+    </details>
+  </section>`;
+}
+
+function tripWeatherControlKey(element) {
+  return element?.hasAttribute("data-trip-weather-refresh") ? "refresh"
+    : element?.dataset.action || element?.dataset.weatherUnit || element?.getAttribute("href");
+}
+
+function updateTransitWeatherCard() {
+  const card = document.querySelector("[data-transit-weather]");
+  if (!card) return;
+  const stop = travelStop();
+  const focused = document.activeElement;
+  const summary = card.querySelector("[data-trip-weather-summary]");
+  const body = card.querySelector("[data-trip-weather-details-body]");
+  const restoreFocus = summary.contains(focused) || body.contains(focused);
+  const focusKey = restoreFocus ? tripWeatherControlKey(focused) : "";
+  summary.innerHTML = tripWeatherSummary(activeTransitRoute(), stop);
+  body.innerHTML = ui.transitWeatherOpen ? tripWeatherDetails(stop) : "";
+  if (restoreFocus) {
+    const replacement = focusKey && Array.from(card.querySelectorAll("button, a")).find((element) =>
+      tripWeatherControlKey(element) === focusKey);
+    const laterOption = focusKey === "weather-later" && card.querySelector('[data-action="weather-move/later"]');
+    (replacement || laterOption || card.querySelector("summary")).focus({ preventScroll: true });
+  }
+}
+
+document.addEventListener("toggle", (event) => {
+  const details = event.target;
+  if (!tripWeatherInTransit() || details.id !== "trip-weather-details" || !details.isConnected ||
+      ui.transitWeatherOpen === details.open) return;
+  ui.transitWeatherOpen = details.open;
+  if (details.open) refreshTransitWeather();
+  updateTransitWeatherCard();
+}, true);
+
 document.addEventListener("click", (event) => {
-  if (ui.page !== "weather") return;
+  if (!tripWeatherVisible()) return;
+  if (tripWeatherInTransit() && event.target.closest("[data-trip-weather-refresh]")) {
+    refreshTransitWeather(true);
+    return;
+  }
   if (event.target.closest("[data-weather-place-apply]")) {
     chooseWeatherPlace(document.getElementById("weather-place-choice")?.value);
     return;
@@ -594,7 +754,8 @@ document.addEventListener("click", (event) => {
   if (!["celsius", "fahrenheit"].includes(unit) || unit === weatherTemperatureUnit) return;
   weatherTemperatureUnit = unit;
   try { localStorage.setItem("majung-weather-unit", unit); } catch { /* The current page still remembers the unit. */ }
-  render();
+  if (tripWeatherInTransit()) updateTransitWeatherCard();
+  else render();
   document.querySelector(`[data-weather-unit="${unit}"]`)?.focus({ preventScroll: true });
 });
 
@@ -618,13 +779,14 @@ function weatherPage() {
   const periods = Object.entries(weatherPeriods).map(([period, label]) => {
     const option = weatherTarget(period);
     return `<button type="button" data-action="weatherperiod/${period}" aria-pressed="${period === (ui.weatherPeriod || "now")}">
-      <strong>${esc(pair(label))}</strong><small>${esc(option ? option.at.slice(11, 16) : t("경로 필요", "Route needed"))}</small></button>`;
+      <strong>${esc(period === "arrival" && option ? destinationWeatherLabel(option) : pair(label))}</strong><small>${esc(option ? option.at.slice(11, 16) : t("경로 필요", "Route needed"))}</small></button>`;
   }).join("");
   const targetTime = target && ui.weatherPeriod !== "now" ? travelTimeLabel(target.at + ":00+09:00") : "";
+  const targetLabel = ui.weatherPeriod === "arrival" ? destinationWeatherLabel(target) : pair(weatherPeriods[ui.weatherPeriod || "now"]);
   return panel(t("이동 중 날씨", "Weather for the trip"), `
     ${weatherLocationControls(target?.label || t("목적지", "Destination"))}
     <div class="ma-travel-choices ma-travel-periods" role="group" aria-label="${esc(t("예보 시점", "Forecast time"))}">${periods}</div>
-    ${targetTime ? `<p class="ma-travel-source">${esc(pair(weatherPeriods[ui.weatherPeriod]))} · ${esc(targetTime)} · ${esc(koreaWeatherTime())}</p>` : ""}
+    ${targetTime ? `<p class="ma-travel-source">${esc(targetLabel)} · ${esc(targetTime)} · ${esc(koreaWeatherTime())}</p>` : ""}
     ${weatherUnitControl()}
     ${forecastBody(target)}
     ${arrivalRainAdvice(target)}

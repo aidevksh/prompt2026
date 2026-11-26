@@ -235,8 +235,13 @@ function plannerTransferChoices(params = {}) {
     (day ? '<time datetime="' + esc(params.start) + '">' + esc(day) + '</time>' : '') +
     plannerTransferLink("arrival", params) + plannerTransferLink("departure", params) + '</nav>';
 }
+function itineraryTravelEntry(stop = upcomingTransitStops()[0]) {
+  return stop ? nextTripTravelCard(stop) :
+    '<div class="actions ma-trip-mobility">' +
+    button("travel-transit", t("이동 안내", "Travel directions"), "primary", "route") + "</div>";
+}
 function plan() {
-  return plannerEntry("trip") + plannerTransferChoices() + nextTripTravelCard(nextTripStop()) + panel(
+  return plannerEntry("trip") + plannerTransferChoices() + itineraryTravelEntry() + panel(
     t("방문 순서", "Your stops"),
     '<div class="actions">' +
       button("new/entry", t("일정 추가", "Add a stop"), "primary", "plus") +

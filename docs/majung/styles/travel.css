@@ -48,12 +48,27 @@
 .ma-transit-stop select { display: block; max-inline-size: 100%; margin-block-start: .35rem; }
 .ma-transit-query .fields { grid-template-columns: minmax(0, 1fr); }
 .ma-transit-places { display: grid; gap: .55rem; min-inline-size: 0; }
-.ma-transit-places .ma-transit-gps, .ma-transit-places .ma-travel-position-status { margin: 0; }
-.ma-transit-gps:empty, .ma-transit-places .ma-travel-position-status:empty, .ma-transit-error:empty { display: none; }
+.ma-transit-heading { display: grid; gap: .2rem; margin-block: .65rem .9rem; }
+.ma-transit-heading :is(p, h3) { margin: 0; overflow-wrap: anywhere; }
+.ma-transit-heading small, .ma-transit-heading p { color: var(--muted); }
+.ma-transit-heading h3 { font-size: clamp(1.25rem, 4vw, 1.6rem); line-height: 1.25; }
+.ma-transit-overview > p { margin-block: .45rem; }
+.ma-transit-quick-controls { display: grid; gap: .55rem; padding-block: .55rem; }
+.ma-transit-quick-controls :is(.ma-transit-stop, .ma-transit-gps, .ma-travel-position-status) { margin: 0; }
+.ma-transit-quick-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .55rem; }
+.ma-transit-quick-picks label { display: grid; gap: .25rem; min-inline-size: 0; }
+.ma-transit-quick-controls select { min-block-size: 44px; max-inline-size: 100%; }
+.ma-transit-quick-choices { display: grid; gap: .65rem; margin-block: .45rem .7rem; }
+.ma-transit-quick-choices > div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ma-transit-quick-choices button { min-block-size: 44px; max-inline-size: 100%; overflow-wrap: anywhere; white-space: normal; }
+.ma-transit-map-action { gap: .45rem; text-decoration: none; overflow-wrap: anywhere; }
+.ma-transit-map-action svg { flex: none; }
+.ma-transit-gps:empty, .ma-transit-quick-controls .ma-travel-position-status:empty, .ma-transit-error:empty { display: none; }
 .ma-transit-gps #travel-position-trigger { background: var(--wash); color: var(--teal); font-weight: 750; }
-.ma-transit-place-picker { border: 1px solid var(--line); border-radius: .65rem; }
-.ma-transit-place-picker summary { min-block-size: 44px; align-content: center; padding-inline: .65rem; cursor: pointer; }
-.ma-transit-place-picker div { display: grid; gap: .65rem; padding: 0 .65rem .65rem; }
+.ma-transit-place-picker, .ma-transit-route-options { border: 1px solid var(--line); border-radius: .65rem; margin-block: .55rem; }
+:is(.ma-transit-place-picker, .ma-transit-route-options) > summary { min-block-size: 44px; align-content: center; padding-inline: .65rem; cursor: pointer; }
+:is(.ma-transit-place-picker, .ma-transit-route-options) > :not(summary) { margin-inline: .65rem; }
+.ma-transit-place-picker > :not(summary):last-child { margin-block-end: .65rem; }
 .ma-transit-schedule { min-inline-size: 0; margin: 0; padding: .6rem; border: 1px solid var(--line); border-radius: .65rem; }
 .ma-transit-schedule:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: .55rem; }
 .ma-transit-error { margin: 0; border-inline-start: 3px solid var(--teal); padding-inline-start: .55rem; }

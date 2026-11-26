@@ -1,3 +1,32 @@
+.ma-weather-inline {
+  min-inline-size: 0;
+  margin-block: .75rem;
+  padding: .65rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--wash);
+}
+
+.ma-weather-inline-label,
+.ma-weather-inline-option {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: .7rem;
+  row-gap: .25rem;
+  margin: 0;
+}
+
+.ma-weather-inline-label span { color: var(--muted); }
+.ma-weather-inline-option { margin-block-start: .4rem; }
+.ma-weather-inline-option p { margin: 0; }
+.ma-weather-inline summary { min-block-size: 44px; align-content: center; cursor: pointer; }
+.ma-weather-inline button { min-block-size: 44px; }
+.ma-weather-trip-periods { display: grid; gap: .5rem; margin: 0 0 .65rem; }
+.ma-weather-trip-periods > div { padding-block-end: .4rem; border-block-end: 1px solid var(--line); }
+.ma-weather-trip-periods dt { font-weight: 650; }
+.ma-weather-trip-periods dd { margin: .15rem 0 0; color: var(--muted); overflow-wrap: anywhere; }
+
 .ma-weather-location {
   margin-block: .6rem .85rem;
   padding: .7rem .8rem;

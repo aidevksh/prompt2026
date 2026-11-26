@@ -48,6 +48,7 @@ const ui = {
   age: "",
   country: "",
   transitCompare: false,
+  transitWeatherOpen: false,
   routeWeather: false,
   receipt: null,
   phrase: 0,
@@ -118,6 +119,7 @@ function readRoute() {
   closeDialog(false);
   if (pendingTravelPosition?.hash !== location.hash) pendingTravelPosition = null;
   if (travelPositionFeedback?.hash !== location.hash) travelPositionFeedback = null;
+  resetItineraryPosition();
   const [raw, query] = location.hash.slice(1).split("?"),
     params = new URLSearchParams(query);
   ui.page = Object.hasOwn(pages, raw) ? raw : "home";
@@ -126,9 +128,10 @@ function readRoute() {
   if (ui.page !== "weather") currentWeatherLocation = null;
   ui.transitCompare = ui.page === "transit" &&
     (params.get("compare") === "1" || params.get("manual") === "1" || !!params.get("stop"));
+  ui.transitWeatherOpen = ui.transitCompare && params.get("weather") === "1";
   ui.routeWeather = ui.page === "weather" &&
     (params.get("journeyWeather") === "1" || !!params.get("stop") || Object.hasOwn(weatherPeriods, params.get("period")));
-  if (!ui.routeWeather) tripWeatherOrigin = null;
+  if (!ui.routeWeather && !ui.transitCompare) tripWeatherOrigin = null;
   ui.travelStopId = "";
   if (ui.transitCompare || ui.routeWeather || ui.page === "access") {
     const stop = getItem(state.itinerary, params.get("stop"));
@@ -182,7 +185,10 @@ function readRoute() {
     if (ui.routeWeather) refreshWeather(weatherTarget());
     else if (shouldRefreshDefaultWeather()) refreshDefaultWeather();
   }
-  if (ui.transitCompare) startItineraryTransit();
+  if (ui.transitCompare) {
+    startItineraryTransit();
+    refreshTransitWeather();
+  }
   window.scrollTo(0, 0);
 }
 function closeDialog(focus = true) {
@@ -314,6 +320,10 @@ function dispatch(id, onComplete) {
   }
   if (action === "go") {
     if (!Object.hasOwn(pages, key)) return;
+    if (key === "transit" || key === "weather") {
+      dispatch(key === "weather" ? "travel-weather" : "travel-transit");
+      return;
+    }
     if (["entry", "expense", "review"].includes(key)) ui.receipt = null;
     route(key);
     return;
@@ -465,18 +475,20 @@ function dispatch(id, onComplete) {
   }
   if (["travel-weather", "travel-access", "travel-transit"].includes(action)) {
     const stop = key || ui.travelStopId;
-    const page = action.slice("travel-".length);
     const params = travelRouteParams(stop);
-    if (page === "weather") {
-      if (ui.page === "transit" && ui.transitCompare && stop === ui.travelStopId) captureTripWeatherOrigin();
-      params.journeyWeather = 1;
-      if (stop || activeTransitRoute()?.arrival) params.period = "arrival";
+    if (action === "travel-access") {
+      route("access", params);
+      return;
     }
-    if (page === "transit") params.compare = 1;
-    route(page, params);
+    params.compare = 1;
+    if (action === "travel-weather") params.weather = 1;
+    route("transit", params);
     return;
   }
   if (action === "transit-location") return locateTransitOrigin();
+  if (action === "transit-leave-now" || action === "transit-refresh") {
+    return searchCurrentTransitTrip(action === "transit-leave-now");
+  }
   if (action === "weather-location") return locateWeather();
   if (action === "travel-position-cancel") return cancelTravelPosition();
   if (action === "weather-location-clear") return clearWeatherLocation();
@@ -498,6 +510,7 @@ function dispatch(id, onComplete) {
   if (action === "transit-follow") return changeTransitFollow(key);
   if (action === "transit-option" && chooseTransitAlternative(Number(key))) {
     render();
+    refreshTransitWeather();
     return;
   }
   if (action === "selectdate") {

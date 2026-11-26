@@ -159,12 +159,9 @@ function journeyDirections(stop) {
 }
 function nextTripStop() {
   const now = itineraryClock();
-  return ordered().find(
-    (i) =>
-      i.date >= state.trip.arrival &&
-      i.date <= state.trip.departure &&
-      (i.date > now.date || (i.date === now.date && i.time >= now.time)),
-  );
+  return ordered().find((item) => !hasTransitArrival(item) &&
+    item.date >= state.trip.arrival && item.date <= state.trip.departure &&
+    (item.date > now.date || (item.date === now.date && item.time >= now.time)));
 }
 function journeyContext() {
   const phase = state.stage;
@@ -289,9 +286,10 @@ function budgetSummary() {
     "</small></div>"
   );
 }
-function inspectorContent() {
+function inspectorContent(showMobility = false) {
   const rows = ordered();
   const next = nextTripStop();
+  const mobilityStop = showMobility ? upcomingTransitStops()[0] ?? null : null;
   const nextIndex = next ? rows.indexOf(next) : 0;
   const agenda = next ? rows.slice(nextIndex) : rows;
   return (
@@ -314,7 +312,8 @@ function inspectorContent() {
           .join("") +
         "</div>"
       : "") +
-    (state.stage === 2
+    (showMobility ? itineraryTravelEntry(mobilityStop) : "") +
+    (state.stage === 2 || mobilityStop
       ? ""
       : '<div class="ma-journey">' + journeyContext() + "</div>") +
     '</div><section class="ma-trip-agenda">' +
@@ -429,20 +428,12 @@ function workspaceNav(destination) {
     "</nav>"
   );
 }
-function featureNavigation() {
-  const home = ui.page === "home";
-  const group = ui.page === "weather" ? "weather" : ["transit", "access"].includes(ui.page) ? "transit" : "";
-  if (!group && !home) return "";
-  const entries = home ? [
-    ["images", "go/images", t("이미지", "Images"), "camera"],
-    ["transit", "travel-transit", t("이동 · 교통과 날씨", "Getting around · Transit and weather"), "route"],
-  ] : [
-    ["transit", "travel-transit", t("교통", "Transit"), "train"],
-    ["weather", ui.transitCompare || ui.routeWeather ? "travel-weather" : "go/weather", t("날씨", "Weather"), "cloud"],
-  ];
-  return `<nav class="ma-feature-nav ma-feature-pair" aria-label="${esc(home ? t("여행 도구 바로가기", "Travel feature shortcuts") : t("이동 도구", "Getting-around tools"))}">
-    ${entries.map(([id, action, label, glyph]) =>
-      `<button type="button" data-action="${action}"${id === group ? ' aria-current="page"' : ""}>
+function featureNavigation(hasNextStop) {
+  const entries = [["go/images", t("이미지", "Images"), "camera"]];
+  if (!hasNextStop) entries.push(["travel-transit", t("이동 안내", "Travel directions"), "route"]);
+  return `<nav class="ma-feature-nav${hasNextStop ? "" : " ma-feature-pair"}" aria-label="${esc(t("여행 도구 바로가기", "Travel feature shortcuts"))}">
+    ${entries.map(([action, label, glyph]) =>
+      `<button type="button" data-action="${action}">
         ${icon(glyph)}<span>${esc(label)}</span></button>`).join("")}
   </nav>`;
 }
@@ -469,6 +460,7 @@ function drawWorkspace(focus, activeCommand) {
   const inputFocus = document.activeElement?.name === "request",
     caret = inputFocus ? document.activeElement.selectionStart : 0;
   let title = chat ? label : pair(pages[ui.page]);
+  if (ui.transitCompare) title = t("이동 안내", "Travel directions");
   if (ui.page === "scan") title = ui.scan === "menu"
     ? t("메뉴판", "Menu", menuLanguage()) : t("영수증", "Receipt");
   const brand =
@@ -479,8 +471,9 @@ function drawWorkspace(focus, activeCommand) {
     wordmark +
     "</button>";
   document.title = title + " · 마중 Majung";
+  const next = chat ? upcomingTransitStops()[0] : null;
   const content = chat
-    ? featureNavigation() + screens.home()
+    ? featureNavigation(Boolean(next)) + nextTripTravelCard(next) + screens.home()
     : '<div class="task-body' +
       (tripPage ? " ma-trip-page" : "") +
       '"><div class="ma-task-title">' +
@@ -494,9 +487,9 @@ function drawWorkspace(focus, activeCommand) {
           )) +
       "<h1>" +
       esc(title) +
-      "</h1></div>" + featureNavigation() +
+      "</h1></div>" +
       (tripPage
-        ? '<div class="ma-trip-grid">' + inspectorContent() + "</div>"
+        ? '<div class="ma-trip-grid">' + inspectorContent(true) + "</div>"
         : screens[ui.page]()) +
       "</div>";
   const searchLabel = t("여행에서 찾기", "Search");

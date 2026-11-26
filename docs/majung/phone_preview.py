@@ -175,7 +175,7 @@ def run_preview(cloudflared, minutes, *, photos=False):
                     if photos:
                         print(f"이미지 바로가기  https://{host}/#images", flush=True)
                     print(f"휴대폰 주소  https://{host}/#transit?compare=1", flush=True)
-                    print(f"날씨 바로가기  https://{host}/#weather", flush=True)
+                    print(f"이동 날씨 바로가기  https://{host}/#transit?compare=1&weather=1", flush=True)
                     print(f"사용자 이름  {USERNAME}")
                     print(f"비밀번호  {password}")
                     print(f"이 창을 열어 두면 {minutes}분 동안 접속할 수 있습니다. Ctrl+C로 종료합니다.", flush=True)

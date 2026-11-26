@@ -8,7 +8,7 @@ const vm = require("node:vm");
 function loadApp() {
   const saved = new Map();
   const events = {};
-  const nodes = { shell: {} };
+  const nodes = { shell: { querySelector: () => null } };
   const storage = { getItem: (key) => saved.get(key), setItem: (key, value) => saved.set(key, value) };
   const context = vm.createContext({
     assert, nodes, structuredClone, URL, URLSearchParams, AbortController, AbortSignal, crypto: webcrypto,
@@ -238,7 +238,8 @@ test("editing route inputs refreshes the map link and suppresses old route detai
   const results = {};
   const panel = { querySelector: (selector) => selector.includes("directions") ? link : results };
   context.inputEvent = { target: { closest: () => ({
-    closest: () => panel, values: { from: "서울역", to: "국립중앙박물관", buffer: "15", date: "", time: "" },
+    closest: () => panel, querySelector: () => null,
+    values: { from: "서울역", to: "국립중앙박물관", buffer: "15", date: "", time: "" },
   }) }};
   run('ui.page = "transit"; ui.transitCompare = true;');
   // This is the first input handler registered by transit.js.
@@ -423,6 +424,7 @@ test("the default transit tab retains the six mode guides and Google Maps handof
     assert.equal(ui.travelStopId, "");
     assert.equal([...transportView().matchAll(/data-action="mode\/[0-5]"/g)].length, 6);
     assert.match(transportView(), /#transit\?compare=1/);
+    assert.match(transportView(), /<details class="ma-transit-place-picker"><summary>[^<]+<\/summary>\s*<form[^>]+data-form="transit"/);
     dispatch("mode/2");
     submitForm({ dataset: { form: "transit" }, values: { from: "서울역", to: "경복궁" }, reportValidity: () => true });
     assert.match(transportView(), /travelmode=driving/);
@@ -548,7 +550,11 @@ test("first-time route search leads with destination and honors arrival mode whe
       route("transit", { manual: 1 });
       readRoute();
       const first = transportView();
-      assert.match(first, /Destination[\s\S]*Use my location as origin[\s\S]*Choose a station, airport or your hotel[\s\S]*Find routes/);
+      assert.match(first, /data-transit-place-choice="to"[\s\S]*Use my location as origin[\s\S]*data-transit-quick-pick="from"[\s\S]*data-transit-quick-pick="to"/);
+      const editor = first.match(/<details[^>]*ma-transit-editor"[^>]*>/)?.[0];
+      assert.ok(editor);
+      assert.doesNotMatch(editor, /\sopen(?:\s|>)/);
+      assert.match(first, /Search addresses or change the time[\s\S]*Find routes/);
       assert.match(first, /name="from" type="text" value=""/);
       assert.match(first, /data-transit-schedule hidden disabled/);
       const results = [{ minutes: 10, walkMinutes: 4, transfers: 0, fareKrw: 1450,
@@ -562,7 +568,7 @@ test("first-time route search leads with destination and honors arrival mode whe
       };
       const query = { from: "37.55500,126.97000", to: "이촌역", date: "2026-12-10", time: "11:00", useCurrentLocation: true };
       const lookup = submitTransit({ ...query, when: "arrive" });
-      assert.match(transportView(), /ma-transit-query" inert[\s\S]*Use my location as origin[\s\S]*Finding routes/);
+      assert.match(transportView(), /Finding routes[\s\S]*ma-transit-query" inert/);
       await lookup;
       assert.equal(requests[0].arrival, "2026-12-10T11:00");
       assert.match(transitResults(), /Fastest[\s\S]*Least walking/);
@@ -610,10 +616,190 @@ test("the itinerary comparison routes from the prior stop to the next itinerary 
   `);
 });
 
-test("trip weather preserves a manually entered destination when returning to routes", async () => {
+test("a picked destination has a single visible Maps handoff with or without an origin or configured provider", async () => {
   const { run, context } = loadApp();
-  context.navigator = { geolocation: { getCurrentPosition: (success) =>
-    success({ coords: { latitude: 37.55, longitude: 126.97, accuracy: 50 } }) } };
+  const requests = [];
+  context.fetch = async (url, options) => {
+    if (url !== "/api/transit") return { ok: true, json: async () => ({ status: "outside_window" }) };
+    requests.push(JSON.parse(options.body));
+    return { ok: true, json: async () => ({ status: "unconfigured" }) };
+  };
+  run(String.raw`
+    state.itinerary = [];
+    route("transit", { compare: 1, manual: 1 });
+    readRoute();
+  `);
+  const mapURL = () => {
+    const html = run("transportView()");
+    const links = [...html.matchAll(/<a\b[^>]*\bdata-external="directions"[^>]*>/g)];
+    assert.equal(links.length, 1);
+    assert.match(links[0][0], /ma-transit-map-action/);
+    assert.doesNotMatch(links[0][0], /\bhidden\b/);
+    assert.ok(links[0].index < html.indexOf("ma-transit-editor"));
+    return new URL(links[0][0].match(/href="([^"]+)"/)[1].replaceAll("&amp;", "&"));
+  };
+  run(`chooseTransitPlace("to", "국립중앙박물관")`);
+  let result = mapURL();
+  assert.equal(result.searchParams.get("destination"), "국립중앙박물관");
+  assert.equal(result.searchParams.get("travelmode"), "transit");
+  assert.equal(result.searchParams.has("origin"), false);
+  assert.equal(requests.length, 0);
+  await run(`chooseTransitPlace("from", "서울역")`);
+  result = mapURL();
+  assert.equal(result.searchParams.get("destination"), "국립중앙박물관");
+  assert.equal(result.searchParams.get("origin"), "서울역");
+  assert.equal(requests.length, 1);
+  assert.equal(run("transitLookup.result.status"), "unconfigured");
+});
+
+test("itinerary routing only uses GPS automatically after permission has already been granted", async (parent) => {
+  for (const permission of ["granted", "prompt", "denied"]) {
+    await parent.test(permission, async () => {
+      const { run, context } = loadApp();
+      let positionReads = 0;
+      context.navigator = {
+        permissions: { query: async ({ name }) => {
+          assert.equal(name, "geolocation");
+          return { state: permission };
+        } },
+        geolocation: { getCurrentPosition: (success) => {
+          positionReads++;
+          success({ coords: { latitude: 37.551234, longitude: 126.972345, accuracy: 30 } });
+        } },
+      };
+      context.Event = class {};
+      const requests = [];
+      context.fetch = async (url, options) => {
+        if (url === "/api/transit") requests.push(JSON.parse(options.body));
+        return { ok: true, json: async () => ({ status: "unconfigured" }) };
+      };
+      await run(String.raw`
+        (async () => {
+          state.trip.hotel = "서울 호텔";
+          state.itinerary = [{ id: "next", date: "2026-12-10", time: "11:00", name: "경복궁" }];
+          const values = { from: state.trip.hotel, to: "경복궁", date: "2026-12-10", time: "11:00", buffer: "15" };
+          const field = {
+            dataset: {},
+            get value() { return values.from; },
+            set value(value) { values.from = value; },
+            dispatchEvent() {},
+          };
+          shell.querySelector = () => ({ values, querySelector: () => field, reportValidity: () => true });
+          route("transit", { compare: 1 });
+          readRoute();
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          readRoute();
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          assert.equal(ui.travelStopId, "next");
+          assert.equal(state.itinerary[0].time, "11:00");
+          assert.doesNotMatch(JSON.stringify(state), /37\.55123/);
+        })()
+      `);
+      assert.equal(positionReads, permission === "granted" ? 1 : 0);
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0].to, "경복궁");
+      assert.equal(requests[0].from, permission === "granted" ? "37.55123,126.97235" : "서울 호텔");
+    });
+  }
+});
+
+test("a location permission answer cannot replace the origin already picked by the traveler", async () => {
+  const { run, context, events } = loadApp();
+  let answerPermission;
+  const requests = [];
+  context.navigator = {
+    permissions: { query: () => new Promise((resolve) => { answerPermission = resolve; }) },
+    geolocation: { getCurrentPosition: () => assert.fail("Should keep the selected origin") },
+  };
+  context.fetch = async (url, options) => {
+    if (url === "/api/transit") requests.push(JSON.parse(options.body));
+    return { ok: true, json: async () => ({ status: "unconfigured" }) };
+  };
+  run(String.raw`
+    state.trip.hotel = "서울 호텔";
+    state.itinerary = [{ id: "next", date: "2026-12-10", time: "11:00", name: "경복궁" }];
+    route("transit", { compare: 1 });
+    readRoute();
+  `);
+  await events.change[0]({ target: { dataset: { transitQuickPick: "from" }, value: "서울역" } });
+  answerPermission({ state: "granted" });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(requests.map(({ from, to }) => [from, to]), [["서울역", "경복궁"]]);
+  assert.equal(run("currentTransitQuery().from"), "서울역");
+});
+
+test("a missed arrival window can look up a route leaving now without changing the itinerary", async () => {
+  const { run, context } = loadApp();
+  const requests = [];
+  context.fetch = async (url, options) => {
+    if (url !== "/api/transit") return { ok: true, json: async () => ({ status: "outside_window" }) };
+    requests.push(JSON.parse(options.body));
+    return { ok: true, json: async () => ({ status: "no_route" }) };
+  };
+  await run(String.raw`
+    (async () => {
+      state.trip.hotel = "서울 호텔";
+      const stop = { id: "next", date: "2026-12-10", time: "11:00", name: "경복궁" };
+      state.itinerary = [stop];
+      route("transit", { compare: 1 });
+      readRoute();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.match(transitResults(), /data-action="transit-leave-now"/);
+      await dispatch("transit-leave-now");
+      assert.doesNotMatch(transitResults(), /data-action="transit-leave-now"/);
+      assert.equal(stop.time, "11:00");
+    })()
+  `);
+  assert.deepEqual(requests.map(({ from, to, arrival }) => [from, to, arrival]), [
+    ["서울 호텔", "경복궁", "2026-12-10T11:00"],
+    ["서울 호텔", "경복궁", ""],
+  ]);
+});
+
+test("confirming actual arrival advances the guide without changing the saved visit times", async () => {
+  const { run, context } = loadApp();
+  const requests = [];
+  context.navigator = { permissions: { query: async () => ({ state: "denied" }) } };
+  context.fetch = async (url, options) => {
+    if (url !== "/api/transit") return { ok: true, json: async () => ({ status: "outside_window" }) };
+    requests.push(JSON.parse(options.body));
+    return { ok: true, json: async () => ({ status: "ok", routes: [{
+      minutes: 10, walkMinutes: 10, rides: [], steps: [{ mode: "walk", minutes: 10 }],
+    }] }) };
+  };
+  await run(String.raw`
+    (async () => {
+      state.trip.hotel = "서울 호텔";
+      const next = { id: "next", date: "2026-12-10", time: "11:00", name: "경복궁" };
+      const later = { id: "later", date: "2026-12-10", time: "12:00", name: "국립중앙박물관" };
+      state.itinerary = [next, later];
+      route("transit", { compare: 1 });
+      readRoute();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(ui.travelStopId, "next");
+      dispatch("transit-follow/start");
+      await dispatch("transit-follow/arrive");
+      assert.equal(next.transitArrived, undefined);
+      dispatch("transit-follow/next");
+      assert.match(transportView(), /data-action="transit-follow\/arrive"/);
+      await dispatch("transit-follow/arrive");
+      readRoute();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(hasTransitArrival(state.itinerary[0]), true);
+      assert.deepEqual(state.itinerary.map((visit) => visit.time), ["11:00", "12:00"]);
+      const persisted = JSON.parse(localStorage.getItem(storageKey));
+      assert.equal(hasTransitArrival(persisted.itinerary[0]), true);
+      assert.equal(ui.travelStopId, "later");
+    })()
+  `);
+  assert.deepEqual(requests.map(({ from, to }) => [from, to]), [
+    ["서울 호텔", "경복궁"],
+    ["경복궁", "국립중앙박물관"],
+  ]);
+});
+
+test("opening embedded trip weather preserves a manually entered route", async () => {
+  const { run } = loadApp();
   await run(String.raw`
     (async () => {
       state.trip.hotel = "서울 호텔";
@@ -628,15 +814,11 @@ test("trip weather preserves a manually entered destination when returning to ro
       await submitTransit({ from: "서울역", to: "국립중앙박물관", date: "", time: "", buffer: "15" });
       dispatch("travel-weather");
       readRoute();
+      assert.equal(ui.page, "transit");
       assert.match(location.hash, /manual=1/);
-      dispatch("weather-location");
-      readRoute();
-      assert.match(location.hash, /manual=1/);
-      dispatch("weatherperiod/arrival");
-      readRoute();
-      assert.match(weatherPage(), /data-action="travel-transit"/);
-      dispatch("travel-transit");
-      readRoute();
+      assert.match(location.hash, /weather=1/);
+      assert.equal(ui.transitWeatherOpen, true);
+      assert.match(transportView(), /<details[^>]*id="trip-weather-details"[^>]*open/);
       assert.equal(ui.travelStopId, "");
       assert.equal(currentTransitQuery().to, "국립중앙박물관");
       assert.deepEqual(journeys, ["국립중앙박물관"]);
@@ -672,7 +854,7 @@ test("current location routes the same itinerary destination for departure now",
       assert.equal(request.arrival, "");
       assert.equal(ui.travelStopId, stop.id);
       assert.equal(currentTransitQuery().time, "11:00");
-      assert.match(transitResults(), /늦게 도착할 수 있어요/);
+      assert.match(transitResults(), /10분[^\n]*늦게 도착/);
       assert.doesNotMatch(JSON.stringify(state), /37\.55123/);
     })()
   `);
@@ -814,7 +996,8 @@ test("trip weather uses and clears a recent rounded GPS departure origin if rout
       await new Promise((resolve) => setTimeout(resolve, 0));
       assert.equal(transitLookup.result.status, "unconfigured");
       assert.equal(currentTransitQuery().from, "35.17955,129.07564");
-      dispatch("travel-weather");
+      captureTripWeatherOrigin();
+      route("weather", { journeyWeather: 1, manual: 1 });
       readRoute();
       await weatherRequests.get(weatherKey(weatherTarget()));
       assert.equal(weatherTarget().label, "출발지 주변");
@@ -834,7 +1017,8 @@ test("trip weather uses and clears a recent rounded GPS departure origin if rout
 
       route("transit", { compare: 1, manual: 1 });
       readRoute();
-      dispatch("travel-weather");
+      captureTripWeatherOrigin();
+      route("weather", { journeyWeather: 1, manual: 1 });
       readRoute();
       assert.equal(weatherTarget("now").label, "출발지 주변");
       now += 300000;
