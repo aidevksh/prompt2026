@@ -268,6 +268,7 @@ function dispatch(id, onComplete) {
     selectMenuItem(Number(key));
     return;
   }
+  if (action === "order-quantity") return adjustOrderQuantity(key);
   if (action === "record-order") {
     recordOrderItem();
     return;

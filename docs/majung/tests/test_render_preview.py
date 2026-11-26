@@ -31,20 +31,22 @@ class RenderPreviewTests(unittest.TestCase):
         cls.addClassCleanup(thread.join, 2)
         cls.addClassCleanup(cls.server.shutdown)
 
-    def request(self, method, path, *, host=PUBLIC_HOST, origin=None, password=PASSWORD, body=None):
+    def request(self, method, path, *, host=PUBLIC_HOST, origin=None, password=PASSWORD, body=None, byte_range=None):
         headers = {"Host": host}
         if password is not None:
             credential = base64.b64encode(f"majung:{password}".encode()).decode()
             headers["Authorization"] = f"Basic {credential}"
         if origin is not None:
             headers["Origin"] = origin
+        if byte_range is not None:
+            headers["Range"] = byte_range
         if body is not None:
             body = json.dumps(body).encode()
             headers["Content-Type"] = "application/json"
         with closing(HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)) as connection:
             connection.request(method, path, body=body, headers=headers)
             response = connection.getresponse()
-            return response.status, dict(response.getheaders()), response.read()
+            return response.status, response.headers, response.read()
 
     def test_render_binds_publicly_and_probes_health_without_credentials(self):
         self.assertEqual(self.server.server_address[0], "0.0.0.0")
@@ -69,6 +71,58 @@ class RenderPreviewTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("geolocation=(self)", headers["Permissions-Policy"])
         self.assertNotIn(PASSWORD.encode(), body)
+
+    def test_new_design_stylesheets_load_with_the_app(self):
+        for name in ("theme", "home", "travel", "images"):
+            path = f"/styles/majung-story-{name}.css?v=storyboard"
+            with self.subTest(path=path):
+                status, headers, body = self.request("GET", path)
+                self.assertEqual(status, 200)
+                self.assertIn("text/css", headers["Content-Type"])
+                self.assertTrue(body.strip())
+                self.assertEqual(self.request("HEAD", path)[0], 200)
+
+    def test_demo_assets_are_available_only_after_authentication(self):
+        resources = [
+            ("/majung-round-one-demo.html", "text/html", b'data-testid="demo-start"'),
+            ("/majung-demo/storyboard.css", "text/css", b".route-option"),
+            ("/majung-demo/storyboard.js", "javascript", b"function showScene"),
+            ("/majung/assets/photos/market.webp", "image/webp", b"WEBP"),
+            *[(f"/majung-demo/audio/{name}.wav", "audio/wav", b"WAVE")
+              for name in ("bindaetteok", "gimbap", "tteokbokki")],
+        ]
+        for path, content_type, expected_content in resources:
+            with self.subTest(path=path):
+                status, headers, body = self.request("GET", path)
+                self.assertEqual(status, 200)
+                self.assertIn(content_type, headers["Content-Type"])
+                self.assertIn(expected_content, body)
+                self.assertEqual(headers["Cache-Control"], "no-store")
+                head_status, head_headers, head_body = self.request("HEAD", path)
+                self.assertEqual((head_status, head_headers["Content-Type"], head_body),
+                                 (200, headers["Content-Type"], b""))
+                for method in ("GET", "HEAD"):
+                    self.assertEqual(self.request(method, path, password=None)[0], 401)
+        for path in ("/majung-round-one-plan.html", "/majung-demo/", "/majung-demo/audio/unknown.wav"):
+            with self.subTest(path=path):
+                self.assertEqual(self.request("GET", path)[0], 404)
+                self.assertEqual(self.request("HEAD", path)[0], 404)
+
+    def test_demo_audio_supports_single_byte_ranges(self):
+        path = "/majung-demo/audio/bindaetteok.wav"
+        _, _, clip = self.request("GET", path)
+        size = len(clip)
+        for requested, start, end in (("bytes=0-1", 0, 1), ("bytes=41-", 41, size - 1), ("bytes=-9", size - 9, size - 1)):
+            with self.subTest(requested=requested):
+                status, headers, body = self.request("GET", path, byte_range=requested)
+                self.assertEqual(status, 206)
+                self.assertEqual(headers["Content-Range"], f"bytes {start}-{end}/{size}")
+                self.assertEqual(headers["Content-Length"], str(end - start + 1))
+                self.assertEqual(headers["Accept-Ranges"], "bytes")
+                self.assertEqual(body, clip[start:end + 1])
+        status, headers, body = self.request("GET", path, byte_range=f"bytes={size}-")
+        self.assertEqual((status, headers["Content-Range"], body), (416, f"bytes */{size}", b""))
+        self.assertEqual(self.request("GET", path, byte_range="bytes=0-1", password=None)[0], 401)
 
     def test_post_requires_the_public_https_origin_before_using_the_provider(self):
         with patch("serve.travel.transit_for") as transit:

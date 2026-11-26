@@ -239,21 +239,42 @@ function orderCardActions(text) {
 function orderQuantityField(text) {
   const basis = menuPriceBasis(state.lastMenu.priceBasis, text);
   const orderPrice = text("확인한 단가 (원, 선택)", "Confirmed unit price (KRW, optional)");
-  return `<div class="ma-order-fields"><label>${esc(text("주문 수량", "Order quantity"))}
-    <input id="order-quantity" type="number" inputmode="numeric" min="1" max="99" step="1"
-      value="${esc(state.lastMenu.quantity ?? 1)}" required></label>
+  const quantity = state.lastMenu.quantity ?? 1;
+  return `<div class="ma-order-fields"><div>
+    <label for="order-quantity">${esc(text("주문 수량", "Order quantity"))}</label>
+    <div class="ma-order-stepper">
+      <button type="button" id="order-quantity-minus" class="chip" data-action="order-quantity/minus"
+        aria-label="${esc(text("수량 줄이기", "Decrease quantity"))}" aria-disabled="${quantity <= 1}">−</button>
+      <input id="order-quantity" type="number" inputmode="numeric" min="1" max="99" step="1"
+        value="${esc(quantity)}" required>
+      <button type="button" id="order-quantity-plus" class="chip" data-action="order-quantity/plus"
+        aria-label="${esc(text("수량 늘리기", "Increase quantity"))}" aria-disabled="${quantity >= 99}">+</button>
+    </div></div>
+    <details class="ma-order-price">
+      <summary>${esc(text("가격 확인·수정", "Check or edit price"))}</summary>
     <label>${esc(basis ? `${orderPrice} · ${basis}` : orderPrice)}
       <input id="order-price" type="number" inputmode="numeric" min="0" max="99999999" step="1"
-        value="${esc(state.lastMenu.price ?? "")}"></label></div>`;
+        value="${esc(state.lastMenu.price ?? "")}"></label></details></div>`;
+}
+
+function adjustOrderQuantity(direction) {
+  const input = document.getElementById("order-quantity");
+  if (!ui.menuOrder || !input || !state.lastMenu || !["minus", "plus"].includes(direction)) return;
+  const current = input.validity.valid ? input.valueAsNumber : state.lastMenu.quantity ?? 1;
+  input.valueAsNumber = Math.max(1, Math.min(99, current + (direction === "plus" ? 1 : -1)));
+  updateOrderQuantity();
 }
 
 function updateOrderQuantity(report = false) {
   const input = document.getElementById("order-quantity");
   if (!input || !state.lastMenu || !(report ? input.reportValidity() : input.validity.valid)) return false;
   if (state.lastMenu.quantity !== input.valueAsNumber) {
+    if (window.speechSynthesis?.speaking) window.speechSynthesis.cancel();
     state.lastMenu.quantity = input.valueAsNumber;
     persist();
   }
+  document.getElementById("order-quantity-minus")?.setAttribute("aria-disabled", input.valueAsNumber <= 1);
+  document.getElementById("order-quantity-plus")?.setAttribute("aria-disabled", input.valueAsNumber >= 99);
   ui.customPhrase = menuOrderPhrase(state.lastMenu);
   const phrase = document.getElementById("menu-order-phrase");
   if (phrase && phrase.textContent !== ui.customPhrase) phrase.textContent = ui.customPhrase;
@@ -264,6 +285,7 @@ function recordOrderItem() {
   const menu = state.lastMenu;
   if (!ui.menuOrder || !menu?.original || !updateOrderQuantity(true)) return;
   const price = document.getElementById("order-price");
+  if (price?.validity?.valid === false) price.closest(".ma-order-price").open = true;
   if (!price?.reportValidity()) return;
   const quantity = menu.quantity;
   const unitPrice = price.value === "" ? null : price.valueAsNumber;
@@ -287,10 +309,7 @@ function recordOrderItem() {
 }
 
 document.addEventListener("input", (event) => {
-  if (event.target.id === "order-quantity") {
-    if (window.speechSynthesis?.speaking) window.speechSynthesis.cancel();
-    updateOrderQuantity();
-  }
+  if (event.target.id === "order-quantity") updateOrderQuantity();
 });
 
 document.addEventListener("change", (event) => {

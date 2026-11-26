@@ -51,6 +51,28 @@ test("menu-verified price and quantity carry into the current order", () => {
   `);
 });
 
+test("order quantity buttons update the spoken phrase without typing", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    state.lastMenu = { original: "빈대떡", price: 5000, quantity: 1, language: "ko" };
+    ui.menuOrder = true;
+    ui.customPhrase = menuOrderPhrase(state.lastMenu);
+    nodes["order-quantity"] = { valueAsNumber: 1, validity: { valid: true } };
+    nodes["menu-order-phrase"] = { textContent: "" };
+    assert.match(showcard(), /data-action="speak"[\s\S]+data-action="order-quantity\/plus"/);
+    assert.match(showcard(), /<details class="ma-order-price">/);
+    dispatch("order-quantity/minus");
+    assert.equal(state.lastMenu.quantity, 1);
+    dispatch("order-quantity/plus");
+    assert.equal(state.lastMenu.quantity, 2);
+    assert.match(nodes["menu-order-phrase"].textContent, /빈대떡 두 개 주세요/);
+    assert.equal(JSON.parse(localStorage.getItem(storageKey)).lastMenu.quantity, 2);
+    nodes["order-quantity"].valueAsNumber = 99;
+    dispatch("order-quantity/plus");
+    assert.equal(state.lastMenu.quantity, 99);
+  `);
+});
+
 test("an English menu keeps the printed serving amount on the card and speaks it in Korean", () => {
   const { context, run } = loadApp();
   const spoken = [];
@@ -754,6 +776,22 @@ test("a missed arrival window can look up a route leaving now without changing t
     ["서울 호텔", "경복궁", "2026-12-10T11:00"],
     ["서울 호텔", "경복궁", ""],
   ]);
+});
+
+test("quick travel keeps GPS and saved destinations reachable without entering an address", () => {
+  const { run } = loadApp();
+  run(String.raw`
+    ui.page = "transit";
+    ui.transitCompare = true;
+    state.saved = ["rest"];
+    assert.match(transportView(), /data-transit-place-choice="to" value="안국 실내 쉼터"[^]*value="경복궁"/);
+    state.trip.hotel = "서울 호텔";
+    state.itinerary = [{ id: "next", date: "2026-12-10", time: "11:00", name: "경복궁" }];
+    ui.travelStopId = "next";
+    const withHotel = transportView();
+    assert.match(withHotel, /서울 호텔[^]*id="travel-position-trigger"[^]*data-transit-disclosure="places"/);
+    assert.equal(withHotel.match(/id="travel-position-trigger"/g).length, 1);
+  `);
 });
 
 test("confirming actual arrival advances the guide without changing the saved visit times", async () => {

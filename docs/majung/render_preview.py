@@ -2,13 +2,72 @@
 
 import os
 import re
+from io import BytesIO
+from urllib.parse import urlsplit
 
 from phone_preview import PhonePreview, PhonePreviewServer, shared_image_provider
+from serve import ROOT
+
+
+DEMO_FILES = {
+    f"/{name}": ROOT.parent / name for name in (
+        "majung-round-one-demo.html",
+        "majung-demo/storyboard.css",
+        "majung-demo/storyboard.js",
+        "majung-demo/audio/bindaetteok.wav",
+        "majung-demo/audio/gimbap.wav",
+        "majung-demo/audio/tteokbokki.wav",
+    )
+}
+# The same stylesheet runs under the docs root in the local preview.
+DEMO_FILES["/majung/assets/photos/market.webp"] = ROOT / "assets" / "photos" / "market.webp"
 
 
 class RenderPreview(PhonePreview):
     def local_host(self):
         return self.is_public_host()
+
+    def static_path(self, path):
+        return path in DEMO_FILES or super().static_path(path)
+
+    def translate_path(self, path):
+        asset = DEMO_FILES.get(urlsplit(path).path)
+        return str(asset) if asset is not None else super().translate_path(path)
+
+    def send_head(self):
+        asset = DEMO_FILES.get(urlsplit(self.path).path)
+        if asset is None or asset.suffix != ".wav":
+            return super().send_head()
+
+        # These short clips support the byte-range probes used by mobile Safari.
+        try:
+            body = asset.read_bytes()
+        except OSError:
+            self.send_error(404)
+            return None
+        size = len(body)
+        requested = self.headers.get("Range", "") if self.command == "GET" else ""
+        match = re.fullmatch(r"bytes=([0-9]{0,20})-([0-9]{0,20})", requested)
+        if match and any(match.groups()):
+            first, last = match.groups()
+            start = int(first) if first else max(0, size - int(last))
+            end = min(size - 1, int(last)) if first and last else size - 1
+            if not 0 <= start <= end:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return None
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            body = body[start:end + 1]
+        else:
+            self.send_response(200)
+        self.send_header("Content-Type", "audio/wav")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Accept-Ranges", "bytes")
+        self.end_headers()
+        return BytesIO(body)
 
     def health_check(self):
         if self.path != "/healthz":

@@ -653,7 +653,7 @@ function transitQuickChoices(trip, stop, stops, placesByName) {
   const pick = trip.to ? "from" : "to";
   const candidates = pick === "from"
     ? [stop && plannedOrigin(stop), state.trip.hotel, "서울역", "홍대입구역", "명동역"]
-    : ["경복궁", "광장시장", "국립중앙박물관", "서울역"];
+    : [...state.saved.map((id) => places[id]?.[0][0]), "경복궁", "광장시장", "국립중앙박물관", "서울역"];
   const names = [...new Set(candidates)].filter((name) => placesByName.has(name) && name !== trip.to).slice(0, 4);
   return `<div class="ma-transit-quick-choices">
     ${!trip.to && stops.length ? `<div role="group" aria-label="${esc(t("내 일정에서 목적지 선택", "Destination from your itinerary"))}">
@@ -675,7 +675,7 @@ function transitQuickControls(stop, context, options, trip) {
   return `<details class="ma-transit-place-picker" data-transit-disclosure="places" ${openTransitDisclosures.has("places") ? "open" : ""}>
     <summary>${esc(trip.from && trip.to ? t("출발지·목적지 변경", "Change origin or destination")
       : t("다른 장소 고르기", "Choose another place"))}</summary>
-    ${trip.from ? transitLocationControl() : ""}
+    ${trip.useCurrentLocation ? transitLocationControl() : ""}
     ${controls}</details>`;
 }
 
@@ -740,7 +740,7 @@ function transportView() {
   const samePlace = !!trip.from && trip.from === trip.to;
   const mapFirst = !!trip.to && !journey && !samePlace;
   const mapLink = `<div class="actions ma-travel-links">${transitDirections(trip, mapFirst)}</div>`;
-  const visibleLocation = trip.from ? "" : transitLocationControl();
+  const visibleLocation = trip.useCurrentLocation ? "" : transitLocationControl();
   return panel(planned ? t("다음 일정", "Next stop") : t("추천 경로", "Recommended routes"), `
       <div class="ma-transit-heading">
         <small>${esc(planned ? dateLabel(stop.date) + " · " + stop.time : t("목적지", "Destination"))}</small>

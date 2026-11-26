@@ -141,6 +141,23 @@
   max-inline-size: none;
 }
 
+.ma-order-stepper {
+  display: grid;
+  grid-template-columns: 44px minmax(3rem, 5rem) 44px;
+  gap: .4rem;
+  align-items: center;
+}
+
+.ma-order-stepper button {
+  min-block-size: 44px;
+  font-size: 1.25rem;
+  justify-content: center;
+}
+
+.ma-order-stepper button[aria-disabled="true"] { opacity: .58; }
+.ma-order-stepper input { min-inline-size: 0; text-align: center; }
+.ma-order-price summary { min-block-size: 44px; align-content: center; cursor: pointer; }
+
 .ma-docent-result,
 .ma-receipt-check,
 .ma-receipt-photo-check:not(:empty) {

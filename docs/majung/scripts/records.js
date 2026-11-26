@@ -502,7 +502,7 @@ function showcard() {
       esc(ui.customPhrase ? ui.menuTranslation : t(p[2], p[3])) +
       "</p>" +
       (!ui.customPhrase ? "<p>" + esc(p[4]) + "</p>" : "") +
-      '</div>' + (ui.menuOrder && ui.customPhrase ? orderQuantityField(text) : "") + '<div class="actions">' +
+      '</div><div class="actions">' +
       button("speak", text("한국어 듣기", "Play Korean"), "primary", "sound") +
       (ui.menuOrder ? button("scan/menu", text("메뉴판으로 돌아가기", "Back to menu"), "light") : "") +
       (ui.customPhrase
@@ -514,7 +514,7 @@ function showcard() {
           )
         : "") +
       (ui.menuOrder ? "" : linkPage("phrases", "chip")) +
-      "</div>" + (ui.menuOrder && ui.customPhrase ? orderCardActions(text) : ""),
+      "</div>" + (ui.menuOrder && ui.customPhrase ? orderQuantityField(text) + orderCardActions(text) : ""),
   );
 }
 function tcard() {

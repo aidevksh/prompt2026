@@ -38,6 +38,7 @@ FILES = {"/", "/index.html", "/assets/seoul.webp", "/assets/photos/credits.js"}
 FILES.update(f"/styles/{name}.css" for name in (
     "design", "atlas", "conversation", "command", "voice", "glass", "brand",
     "theme", "mobile", "liquid", "planner", "menu", "travel", "weather-demo",
+    "majung-story-theme", "majung-story-home", "majung-story-travel", "majung-story-images",
 ))
 FILES.update(f"/scripts/{name}.js" for name in (
     "app", "assistant", "catalog", "command", "community", "conditions",
