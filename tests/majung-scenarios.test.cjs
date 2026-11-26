@@ -850,7 +850,7 @@ test('예전 공항 카드와 대화가 다른 탭에서 고친 귀국편을 덮
 test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영해 한국어로 주문해요', async t => {
   const context = await browser.newContext({
     locale: 'en-US', timezoneId: 'Asia/Seoul',
-    isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 },
+    isMobile: true, hasTouch: true, viewport: { width: 320, height: 844 },
     permissions: ['geolocation'], geolocation: { latitude: 37.55462, longitude: 126.97064 },
   });
   t.after(() => context.close());
@@ -858,6 +858,7 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
     if (!localStorage.getItem('majung.travel.v1')) {
       localStorage.setItem('majung.travel.v1', JSON.stringify({
         version: 1,
+        large: true,
         itinerary: [{ id: 'market-trip', place: 'market', name: '', date: '2026-11-24', time: '15:00', cost: 0 }],
       }));
     }
@@ -885,6 +886,7 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
       to: 'Jongno 5-ga', toKorean: '종로5가', stopCount: 4 }],
     steps: [{ mode: 'ride', rideIndex: 0 }, { mode: 'walk', minutes: walkMinutes }],
   });
+  let rainExpected = true;
   await context.route('**/*', route => {
     const target = new URL(route.request().url());
     if (target.origin !== new URL(url).origin) return route.abort();
@@ -898,7 +900,8 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
     if (target.pathname === '/api/weather') {
       const at = target.searchParams.get('at') || route.request().postDataJSON().at;
       return route.fulfill({ json: { status: 'ok', source: 'kma', at: at.slice(0, 13) + ':00',
-        temperature: 14, condition: 'rain', rainChance: 80, rainMm: 1 } });
+        temperature: 14, condition: rainExpected ? 'rain' : 'clear', rainChance: rainExpected ? 80 : 0,
+        rainMm: rainExpected ? 1 : 0 } });
     }
     if (target.pathname === '/api/menu') return route.fulfill({ json: { items: [
       { original: '김밥', korean: '김밥', translated: 'Seaweed rice roll', price: 4000, priceBasis: 'item' },
@@ -914,16 +917,25 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(new URL('/#home', url).href);
   const tap = selector => page.locator(selector).tap();
+  async function expectPrimary(button) {
+    await button.waitFor();
+    assert.equal(await page.locator('main .primary:visible').count(), 1, await button.innerText());
+    assert.ok(await button.evaluate(element => element.classList.contains('primary')));
+    const box = await button.boundingBox();
+    assert.ok(box.width >= 44 && box.height >= 44, await button.innerText());
+    assert.ok(box.x >= -1 && box.x + box.width <= page.viewportSize().width + 1, await button.innerText());
+  }
   const home = page.locator('.ma-home-flow');
   const homeDirections = home.locator('[data-action="journeystop/market-trip"]');
-  await homeDirections.waitFor();
+  await expectPrimary(homeDirections);
   assert.ok((await homeDirections.boundingBox()).y < 600);
-  assert.equal(await home.locator('.primary').count(), 1);
   assert.equal(await page.locator('[data-action="scan/menu"]:visible, #askForm:visible, .ma-nav:visible, .ma-mobile-tools:visible').count(), 0);
   await homeDirections.tap();
-  await tap('[data-action="transit-location"]');
+  const useLocation = page.locator('[data-action="transit-location"]:visible');
+  await expectPrimary(useLocation);
+  await useLocation.tap();
   const rainCompare = page.locator('[data-transit-compare]');
-  await rainCompare.waitFor();
+  await expectPrimary(rainCompare);
   const rainNote = await page.locator('.ma-weather-inline-label').boundingBox();
   const compareButton = await rainCompare.boundingBox();
   assert.ok(compareButton.y >= rainNote.y + rainNote.height + 8);
@@ -934,18 +946,35 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   const shorterWalk = comparison.locator('label').filter({ has: page.locator('input[value="1"]') });
   assert.match(await shorterWalk.innerText(), /Least walking[\s\S]*Walk 4 min/);
   await shorterWalk.tap();
-  await comparison.locator('button[type="submit"]').tap();
-  assert.equal(await page.locator('#transit-route-options input:checked').inputValue(), '1');
+  const displaySettings = page.getByRole('button', { name: 'Text & contrast' });
+  await displaySettings.tap();
+  const highContrast = page.getByRole('checkbox', { name: 'High contrast' });
+  assert.equal(await page.getByRole('checkbox', { name: 'Larger text' }).isChecked(), true);
+  await highContrast.press('Space');
+  assert.equal(await highContrast.isChecked(), true);
+  await highContrast.press('Escape');
+  assert.equal(await displaySettings.evaluate(button => button === document.activeElement), true);
+  assert.equal(await shorterWalk.locator('input').isChecked(), true);
+  const useRoute = comparison.locator('button[type="submit"]');
+  await expectPrimary(useRoute);
+  await useRoute.tap();
+  const confirmed = page.locator('.ma-transit-confirmed');
+  const arrived = page.locator('[data-action="transit-follow/arrive"]:visible');
+  await expectPrimary(arrived);
+  assert.match(await confirmed.innerText(), /26 min/);
+  assert.equal(await comparison.isVisible(), false);
+  assert.equal(await page.getByRole('button', { name: 'I boarded', exact: true }).isVisible(), false);
+  await confirmed.locator('[data-action="transit-follow/steps"]').tap();
   for (const name of ['I boarded', 'I got off', 'Finished walking']) {
     const stepButton = page.getByRole('button', { name, exact: true });
-    assert.equal(await stepButton.isVisible(), true);
+    await expectPrimary(stepButton);
     await stepButton.tap();
   }
-  await tap('[data-action="transit-follow/arrive"]');
+  await expectPrimary(arrived);
+  await arrived.tap();
   await page.waitForURL('**/#home');
   const homeMenu = home.locator('[data-action="scan/menu"]');
-  await homeMenu.waitFor();
-  assert.equal(await home.locator('.primary').count(), 1);
+  await expectPrimary(homeMenu);
   assert.equal(await homeDirections.count(), 0);
   assert.match(await home.innerText(), /Gwangjang Market/);
   await homeMenu.tap();
@@ -954,21 +983,31 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   assert.equal(requests.at(-1).arrival, '');
   assert.equal(await page.locator('.ma-task-flow textarea:visible').count(), 0);
 
+  const camera = page.locator('.ma-menu-flow[data-menu-stage="photo"] [data-action="menu-camera"]');
+  await expectPrimary(camera);
+  assert.equal(await page.locator('[data-action="menu-file"]').isVisible(), false);
   const chooser = page.waitForEvent('filechooser');
-  await tap('[data-action="menu-camera"]');
+  await camera.tap();
   await (await chooser).setFiles({
     name: 'camera.png', mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=', 'base64'),
   });
-  await tap('[data-action="menu-item/0"]');
+  const dishes = page.locator('.ma-menu-flow[data-menu-stage="dishes"]');
+  await dishes.waitFor();
+  assert.equal(await camera.isVisible(), false);
+  await dishes.locator('[data-action="menu-item/0"]').tap();
   await page.locator('#menu-order-phrase').waitFor();
   assert.match(await page.locator('#menu-order-phrase').innerText(), /김밥 한\s*개 주세요/);
-  await tap('[data-action="speak"]');
+  const speak = page.locator('[data-action="speak"]');
+  await expectPrimary(speak);
+  assert.equal(await page.locator('#menu-order-options').getAttribute('open'), null);
+  await speak.tap();
   assert.deepEqual(await page.evaluate(() => window.orderSpeech), [['김밥 한 개 주세요.', 'ko-KR']]);
   await tap('.ma-task-title [data-action="scan/menu"]');
   await tap('.ma-task-title a[href="#home"]');
   await page.waitForURL('**/#home');
   await tap('.ma-home-flow [data-action^="home-arrival-dismiss/"]');
+  rainExpected = false;
   await page.reload();
   const chooseDestination = home.locator('[data-action="travel-transit"]');
   await chooseDestination.waitFor();
@@ -979,6 +1018,9 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   await tap('[data-transit-place-choice="from"][value="서울역"]');
   await pickedRoute;
   assert.equal(requests.at(-1).from, '서울역');
+  const dryStart = page.locator('[data-action="transit-follow/start"]:visible');
+  await expectPrimary(dryStart);
+  assert.equal(await rainCompare.isVisible(), false);
   assert.deepEqual(await page.evaluate(() => window.formFocus), []);
 
   await openAssistant(page);

@@ -513,7 +513,7 @@ function drawWorkspace(focus, activeCommand) {
             "ma-back",
             "back",
           ))) +
-      (ui.transitCompare ? "" : "<h1>" + esc(title) + "</h1>") + "</div>" +
+      (ui.transitCompare || menuScan ? "" : "<h1>" + esc(title) + "</h1>") + "</div>" +
       (tripPage
         ? '<div class="ma-trip-grid">' + inspectorContent(true) + "</div>"
         : screens[ui.page]()) +
@@ -537,7 +537,9 @@ function drawWorkspace(focus, activeCommand) {
     linkPage("settings", "ma-rail-link") +
     "</div></div>";
   const toolbar = focused
-    ? button("go/assistant", pair(pages.assistant), "ma-assistant-open", "chat")
+    ? '<div class="ma-toolbar">' +
+      button("accessibility", t("글자·대비", "Text & contrast"), "ma-accessibility-shortcut") +
+      glyphButton("go/assistant", pair(pages.assistant), "chat", "ma-assistant-open") + "</div>"
     : '<span class="ma-current-page">' +
     esc(title) +
     '</span><div class="ma-toolbar">' +

@@ -666,7 +666,7 @@ function tripWeatherSummary(route, stop) {
   const canChooseWalking = walking && Number.isFinite(route.walkMinutes) && weatherMoveFitsSchedule(walking, weatherMoveStop());
   return `<div class="ma-weather-inline-option">
     <p class="ma-weather-inline-label" role="status">${esc(t("도착 무렵 비 예상", "Rain expected near arrival"))}</p>
-    ${canChooseWalking ? `<button class="chip" type="button" data-transit-compare aria-controls="transit-route-options">
+    ${canChooseWalking ? `<button class="primary" type="button" data-transit-compare aria-controls="transit-route-options">
         ${esc(t("비 오는 날 경로 비교", "Compare routes in the rain"))}
       </button>` : ""}
   </div>`;
@@ -691,9 +691,12 @@ function tripWeatherDetails(stop) {
     </div>`;
 }
 
-function transitWeatherCard(route = activeTransitRoute(), stop = travelStop()) {
+function transitWeatherSummaryCard(route = activeTransitRoute(), stop = travelStop()) {
+  return `<div data-trip-weather-summary>${tripWeatherSummary(route, stop)}</div>`;
+}
+
+function transitWeatherCard(stop = travelStop()) {
   return `<section class="ma-weather-inline" data-transit-weather aria-label="${esc(t("이동 중 날씨", "Weather for the trip"))}">
-    <div data-trip-weather-summary>${tripWeatherSummary(route, stop)}</div>
     <details id="trip-weather-details"${ui.transitWeatherOpen ? " open" : ""}>
       <summary>${esc(t("날씨 자세히", "Weather details"))}</summary>
       <div data-trip-weather-details-body>${ui.transitWeatherOpen ? tripWeatherDetails(stop) : ""}</div>
@@ -708,21 +711,25 @@ function tripWeatherControlKey(element) {
 }
 
 function updateTransitWeatherCard() {
+  const summary = document.querySelector("[data-trip-weather-summary]");
   const card = document.querySelector("[data-transit-weather]");
-  if (!card) return;
+  if (!summary && !card) return;
   const stop = travelStop();
   const focused = document.activeElement;
-  const summary = card.querySelector("[data-trip-weather-summary]");
-  const body = card.querySelector("[data-trip-weather-details-body]");
-  const restoreFocus = summary.contains(focused) || body.contains(focused);
-  const focusKey = restoreFocus ? tripWeatherControlKey(focused) : "";
-  summary.innerHTML = tripWeatherSummary(activeTransitRoute(), stop);
-  body.innerHTML = ui.transitWeatherOpen ? tripWeatherDetails(stop) : "";
-  if (restoreFocus) {
-    const replacement = focusKey && Array.from(card.querySelectorAll("button, a")).find((element) =>
+  const focusedPrimary = focused?.dataset?.action === "transit-follow/start";
+  const body = card?.querySelector("[data-trip-weather-details-body]");
+  const group = summary?.contains(focused) ? summary : body?.contains(focused) ? body : null;
+  const focusKey = group ? tripWeatherControlKey(focused) : "";
+  if (summary) summary.innerHTML = tripWeatherSummary(activeTransitRoute(), stop);
+  if (body) body.innerHTML = ui.transitWeatherOpen ? tripWeatherDetails(stop) : "";
+  if (focusedPrimary) summary?.querySelector("[data-transit-compare]")?.focus();
+  if (group) {
+    const replacement = focusKey && Array.from(group.querySelectorAll("button, a")).find((element) =>
       tripWeatherControlKey(element) === focusKey);
-    const laterOption = focusKey === "weather-later" && card.querySelector('[data-action="weather-move/later"]');
-    (replacement || laterOption || card.querySelector("summary")).focus({ preventScroll: true });
+    const laterOption = focusKey === "weather-later" && body?.querySelector('[data-action="weather-move/later"]');
+    const fallback = group === summary ? document.querySelector('[data-action="transit-follow/start"]')
+      : card?.querySelector("summary");
+    (replacement || laterOption || fallback)?.focus({ preventScroll: true });
   }
 }
 

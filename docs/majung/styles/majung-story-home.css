@@ -70,7 +70,7 @@
 .ma-home-flow .ma-next-journey-info button {
   justify-content: center;
   inline-size: 100%;
-  min-block-size: 46px;
+  min-block-size: 48px;
   margin-block-start: .3rem;
 }
 
@@ -125,21 +125,59 @@
 
 .ma-window-focused .ma-mobile-brand { display: inline-flex; }
 
-.ma-window-focused .ma-assistant-open {
+.ma-window-focused .ma-main .primary {
+  min-block-size: 48px;
+}
+
+.ma-window-focused :is(.ma-assistant-open, .ma-accessibility-shortcut) {
   display: inline-flex;
   align-items: center;
-  gap: .35rem;
   min-block-size: 44px;
   padding: .25rem .5rem;
   border-radius: .7rem;
   background: transparent;
   color: var(--accent);
+}
+
+.ma-window-focused .ma-accessibility-shortcut {
+  max-inline-size: 12ch;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
   text-align: start;
 }
 
-.ma-assistant-open svg {
-  flex: 0 0 1rem;
-  block-size: 1rem;
+.ma-display-options {
+  display: grid;
+  gap: .65rem;
+}
+
+.ma-display-options label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  min-block-size: 48px;
+  padding: .55rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.ma-display-options input[type="checkbox"] {
+  flex: none;
+  inline-size: 1.2rem;
+  block-size: 1.2rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.ma-display-options .primary {
+  min-block-size: 48px;
+  justify-content: center;
 }
 
 @media (max-width: 640px) {

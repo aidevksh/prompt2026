@@ -14,43 +14,78 @@ function menuScanner() {
   const text = (ko, en) => t(ko, en, language);
   const provider = menuProvider || imageProvider;
   const hasDishes = !!menuScan.result?.items.length;
-  const retakeForMore = hasDishes && menuScan.result.needsRetake;
-  const picker = photoPicker("menu", menuScan, text, text("메뉴판 촬영", "Take a menu photo"));
-  const selectedPhoto = menuScan.photo && !menuScan.pending && menuScan.error !== "image";
-  const privacy = provider ? `<p class="ma-menu-privacy">${esc(photoProviderNote(text, provider))}</p>` : "";
-  return `<section class="ma-menu-flow" lang="${esc(language)}" dir="auto">
-    ${provider && !menuScan.photo && !menuScan.error
+  if (menuScan.pending) {
+    const status = text("사진을 읽고 있어요.", "Reading the photo…");
+    return `<section class="ma-menu-flow" data-menu-stage="pending" lang="${esc(language)}" dir="auto"
+      aria-labelledby="menu-stage-title">
+      <h1 id="menu-stage-title" tabindex="-1">${esc(status)}</h1>
+      <img class="ma-photo-upload-preview" alt="${esc(text("선택한 메뉴판", "Selected menu photo"))}" src="${esc(menuScan.photo)}">
+      <progress class="ma-photo-progress" aria-labelledby="menu-stage-title"></progress>
+      ${button("menu-cancel", text("분석 취소", "Cancel analysis"), "light ma-menu-cancel")}
+    </section>`;
+  }
+  const showCamera = provider && !hasDishes;
+  const camera = menuScan.photo || menuScan.error || menuScan.result
+    ? text("다시 촬영", "Retake photo") : text("메뉴판 촬영", "Take a menu photo");
+  const content = hasDishes ? menuFeedback() : `<h1 id="menu-stage-title" tabindex="-1">${esc(text("메뉴판 읽기", "Read a menu"))}</h1>
+    ${menuScan.error || menuScan.result ? menuFeedback() : showCamera
       ? `<div class="ma-menu-camera-frame" aria-hidden="true">${icon("camera")}</div>` : ""}
-    ${provider && !hasDishes && !menuScan.pending ? picker + privacy : ""}
-    ${menuFeedback()}
-    ${!provider ? `<p class="ma-menu-feedback">${esc(photoProviderUnavailable(text))}</p>` : ""}
-    ${retakeForMore && provider ? picker + privacy : ""}
-    ${!menuScan.pending ? `<details class="ma-menu-input" id="menu-photo-options"${!provider ? " open" : ""}>
-      <summary>${esc(text("메뉴판 옵션", "Menu options"))}</summary>
-      <div class="ma-menu-options">
-        ${photoLanguageField("menu-language", language, text("번역 언어", "Translation language"))}
-        ${selectedPhoto ? `<details class="ma-menu-input">
-          <summary>${esc(text("선택한 사진", "Selected image"))}</summary>
-          <img class="preview" alt="${esc(text("선택한 사진", "Selected image"))}" src="${esc(menuScan.photo)}">
-          ${provider && hasDishes && !retakeForMore ? picker + privacy : ""}
-        </details>` : ""}
-        <details class="ma-menu-input">
-          <summary>${esc(text("직접 입력", "Enter manually"))}</summary>
-          ${form("menu",
-            field("original", text("메뉴 원문", "Original menu item"), "text", ui.menuText, 'required maxlength="160"') +
-            field("translation", text("내 언어로 기록", "In my language"), "text", ui.menuTranslation, 'maxlength="160"') +
-            field("price", text("메뉴 단가 (원, 선택)", "Unit price (KRW, optional)"), "number", ui.menuPrice ?? "", 'min="0" max="99999999" step="1" inputmode="numeric"'),
-            text("주문 카드 보기", "Show order card"))}
-        </details>
-      </div>
-    </details>` : ""}
+    ${showCamera ? `<button type="button" class="primary ma-menu-camera"
+      data-action="menu-camera" aria-describedby="menu-photo-privacy">${icon("camera")}<span>${esc(camera)}</span></button>` : ""}
+    ${!provider ? `<p class="ma-menu-feedback">${esc(photoProviderUnavailable(text))}</p>` : ""}`;
+  return `<section class="ma-menu-flow" data-menu-stage="${hasDishes ? "dishes" : "photo"}" lang="${esc(language)}" dir="auto"
+    aria-labelledby="${hasDishes ? "menu-result-title" : "menu-stage-title"}">
+    ${content}
+    ${provider ? `<input id="menu-camera" type="file" accept="image/*" capture="environment" hidden>
+      <input id="menu-file" type="file" accept="image/*" hidden>` : ""}
+    ${showCamera ? `<p id="menu-photo-privacy" class="ma-menu-privacy">${esc(photoProviderNote(text, provider))}</p>` : ""}
+    ${menuPhotoOptions(text, language, provider, hasDishes, camera)}
   </section>`;
+}
+
+function menuPhotoOptions(text, language, provider, hasDishes, camera) {
+  const hasPhoto = menuScan.photo && menuScan.error !== "image";
+  return `<details class="ma-menu-input" id="menu-photo-options"${!provider ? " open" : ""}>
+    <summary>${esc(text("메뉴판 옵션", "Menu options"))}</summary>
+    <div class="ma-menu-options">
+      ${provider ? `
+        ${hasDishes ? `
+          <p class="ma-menu-privacy" id="menu-retake-privacy">${esc(photoProviderNote(text, provider))}</p>
+          <button type="button" class="light" data-action="menu-camera"
+            aria-describedby="menu-retake-privacy">${icon("camera")}<span>${esc(camera)}</span></button>` : ""}
+        <button type="button" class="light" data-action="menu-file"
+          aria-describedby="${hasDishes ? "menu-retake-privacy" : "menu-photo-privacy"}">${esc(text("사진 선택", "Choose photo"))}</button>
+      ` : ""}
+      ${photoLanguageField("menu-language", language, text("번역 언어", "Translation language"))}
+      ${hasPhoto ? `<details class="ma-menu-input">
+        <summary>${esc(text("사진·메뉴 원문", "Photo and original names"))}</summary>
+        <img class="preview" alt="${esc(text("선택한 메뉴판", "Selected menu photo"))}" src="${esc(menuScan.photo)}">
+        ${hasDishes ? `<ul class="ma-menu-photo-items">${menuScan.result.items.map((item, index) => `<li>
+          <span dir="auto"${/[가-힣]/u.test(item.original) ? ' lang="ko"' : ""}>${esc(item.original)}</span>
+          ${menuPhotoReviewButton(item, index, text, language)}
+        </li>`).join("")}</ul>` : ""}
+      </details>` : ""}
+      <details class="ma-menu-input">
+        <summary>${esc(text("직접 입력", "Enter manually"))}</summary>
+        ${form("menu",
+          field("original", text("메뉴 원문", "Original menu item"), "text", ui.menuText, 'required maxlength="160"') +
+          field("translation", text("내 언어로 기록", "In my language"), "text", ui.menuTranslation, 'maxlength="160"') +
+          field("price", text("메뉴 단가 (원, 선택)", "Unit price (KRW, optional)"), "number", ui.menuPrice ?? "", 'min="0" max="99999999" step="1" inputmode="numeric"'),
+          text("주문 카드 보기", "Show order card"))}
+      </details>
+    </div>
+  </details>`;
+}
+
+function menuPhotoReviewButton(item, index, text, language) {
+  const label = text("사진 보며 수정", "Edit with photo");
+  return `<button type="button" class="chip" data-menu-photo-review="${index}"
+    aria-label="${esc(label + " · " + (menuItemName(item, language) || item.original))}">${esc(label)}</button>`;
 }
 
 function menuFeedback() {
   const language = menuScan.result?.language || menuLanguage();
   const text = (ko, en) => t(ko, en, language);
-  if (menuScan.pending) return photoFeedback("menu", text, text("사진을 읽고 있어요.", "Reading the photo…"), { pending: true });
   if (menuScan.error) {
     const error = menuScan.error === "image"
       ? text("사진을 열지 못했어요. 다시 촬영하거나 다른 사진을 선택해 주세요.", "This photo could not be opened. Retake it or choose another photo.")
@@ -76,23 +111,17 @@ function menuFeedback() {
     const review = [item.priceBasis === "unclear" ? text("가격 기준이 불분명해요.", "The basis for this price is unclear.")
       : item.price === null ? text("가격을 사진에서 확인해 주세요.", "Check the price against the photo.") : "",
     !translation ? text("메뉴명을 사진에서 확인해 주세요.", "Check the dish name against the photo.") : ""].filter(Boolean).join(" ");
-    const check = menuScan.photo ? `<button type="button" class="chip" data-menu-photo-review="${index}"
-      aria-label="${esc(`${text("사진 보며 수정", "Edit with photo")} · ${translation || item.original}`)}">${esc(text("사진 보며 수정", "Edit with photo"))}</button>` : "";
+    const check = review && menuScan.photo ? menuPhotoReviewButton(item, index, text, language) : "";
     return `<li><button type="button" class="ma-menu-item" data-action="menu-item/${index}">
       <span class="ma-menu-item-name"><b dir="auto">${esc(name)}</b></span>
       <span class="ma-menu-item-price"><span><bdi>${esc(price)}</bdi>${basis ? `<small>${esc(basis)}</small>` : ""}</span>${icon("arrow")}</span>
-    </button>${review ? `<div class="ma-menu-review-note"><p>${esc(review)}</p>${check}</div>` : ""}
-    ${name !== item.original || (!review && check) ? `<details class="ma-menu-original">
-      <summary>${esc(text("메뉴 원문", "Original name"))}</summary>
-      <p dir="auto"${/[가-힣]/u.test(item.original) ? ' lang="ko"' : ""}>${esc(item.original)}</p>
-      ${review ? "" : check}
-    </details>` : ""}</li>`;
+    </button>${review ? `<div class="ma-menu-review-note"><p>${esc(review)}</p>${check}</div>` : ""}</li>`;
   });
-  return `<section class="ma-menu-results" lang="${language}" aria-labelledby="menu-result-title">
-    <h2 id="menu-result-title" tabindex="-1">${esc(text("주문할 메뉴를 선택하세요", "Choose a dish to order"))}</h2>
-    ${needsRetake ? `<p class="ma-menu-note">${esc(text("나머지 메뉴는 가까이 찍어주세요.", "Photograph the remaining dishes up close."))}</p>` : ""}
+  return `<div class="ma-menu-results" lang="${esc(language)}">
+    <h1 id="menu-result-title" tabindex="-1">${esc(text("주문할 메뉴를 선택하세요", "Choose a dish to order"))}</h1>
+    ${needsRetake ? `<p class="ma-menu-note">${esc(text("일부 메뉴만 읽었어요.", "Only some dishes were readable."))}</p>` : ""}
     <ul>${rows.join("")}</ul>
-  </section>`;
+  </div>`;
 }
 
 function menuItemName(item, language) {
@@ -166,15 +195,15 @@ function koreanOrderSpeech(phrase) {
 function redrawMenu(focusResults = false) {
   const restoreLanguage = document.activeElement?.id === "menu-language";
   render();
-  if (restoreLanguage) {
+  if (focusResults) {
+    (document.getElementById("menu-result-title") ||
+      document.getElementById("menu-stage-title"))?.focus();
+  } else if (restoreLanguage) {
     const languageOptions = document.getElementById("menu-photo-options");
     if (languageOptions) {
       languageOptions.open = true;
       document.getElementById("menu-language")?.focus({ preventScroll: true });
     }
-  } else if (focusResults) {
-    (document.getElementById("menu-result-title") ||
-      document.querySelector('[data-action="menu-camera"]'))?.focus();
   }
 }
 
@@ -184,8 +213,7 @@ async function readMenuPhoto() {
   const request = new AbortController();
   const language = menuLanguage();
   Object.assign(menuScan, { pending: request, error: "", result: null });
-  redrawMenu();
-  announcePhoto(t("사진을 읽고 있어요.", "Reading the photo…", language));
+  redrawMenu(true);
   const timeout = setTimeout(() => request.abort(), 90000);
   let failure = "image";
   try {
@@ -220,7 +248,8 @@ async function readMenuPhoto() {
         readMenuPhoto();
       } else {
         redrawMenu(true);
-        announcePhoto(document.querySelector(".ma-menu-feedback p, #menu-result-title")?.textContent || "");
+        if (!menuScan.result?.items.length)
+          announcePhoto(document.querySelector(".ma-menu-feedback p")?.textContent || "");
       }
     }
   }
@@ -250,35 +279,38 @@ function menuOrderCard() {
   const price = Number.isInteger(menu.price)
     ? new Intl.NumberFormat(language, { style: "currency", currency: "KRW" }).format(menu.price)
     : "";
-  return `<section class="ma-menu-flow ma-menu-order-flow" lang="${esc(language)}" dir="auto">
-    ${translation || price ? `<div class="ma-menu-selection">
-      ${translation ? `<span dir="auto">${esc(translation)}</span>` : ""}
-      ${price ? `<bdi>${esc(price)}</bdi>` : ""}
-    </div>` : ""}
+  const optionsOpen = document.getElementById("menu-order-options")?.open;
+  return `<section class="ma-menu-flow ma-menu-order-flow" data-menu-stage="order" lang="${esc(language)}" dir="auto">
     <div class="showcard ma-menu-order">
       <p class="ma-menu-order-label">${esc(text("상대방에게 보여주세요", "Show this to someone"))}</p>
       <h2 lang="ko" dir="ltr" id="menu-order-phrase" aria-live="polite">${esc(ui.customPhrase)}</h2>
+      ${translation || price ? `<p class="ma-menu-order-meta">
+        ${translation ? `<span dir="auto">${esc(translation)}</span>` : ""}
+        ${price ? `<bdi>${esc(price)}</bdi>` : ""}
+      </p>` : ""}
       ${button("speak", text("한국어 듣기", "Play Korean"), "primary", "sound")}
     </div>
-    ${orderQuantityField(text)}
-    ${button("record-order", text("이번 주문에 추가", "Add to current order"), "light ma-menu-record-order", "plus")}
-    ${orderCardActions(text)}
+    <details class="ma-menu-input" id="menu-order-options"${optionsOpen ? " open" : ""}>
+      <summary>${esc(text("주문 옵션", "Order options"))}</summary>
+      <div class="ma-menu-options">
+        ${orderQuantityField(text)}
+        ${button("record-order", text("이번 주문에 추가", "Add to current order"), "light", "plus")}
+        ${orderCardActions(text)}
+      </div>
+    </details>
   </section>`;
 }
 
 function orderCardActions(text) {
   const order = state.orderItems;
-  return `<details class="ma-menu-input ma-order-draft"${order.length ? " open" : ""}>
-    <summary>${esc(text("이번 주문", "Current order"))}${order.length ? " (" + order.length + ")" : ""}</summary>
-    ${order.length ? `<ul>${order.map((row) => `<li>
+  return `${order.length ? `<section class="ma-order-draft" aria-label="${esc(text("이번 주문", "Current order"))}">
+    <ul>${order.map((row) => `<li>
       <span>${esc(row.label || row.name)} × ${row.quantity}${Number.isInteger(row.unitPrice) ? ` · ${esc(money(row.unitPrice * row.quantity))}` : ""}</span>
       <button type="button" class="chip" data-action="remove-order/${esc(row.id)}" aria-label="${esc(text("주문 품목 삭제", "Remove order item") + " · " + (row.label || row.name))}">${esc(text("삭제", "Remove"))}</button>
-    </li>`).join("")}</ul>` : ""}
-    <div class="actions">
-      ${button("scan/receipt", text("영수증 읽기", "Read a receipt"), "light", "scan")}
-      ${order.length ? button("clear-order", text("이번 주문 비우기", "Clear current order"), "chip") : ""}
-    </div>
-  </details>`;
+    </li>`).join("")}</ul>
+    ${button("clear-order", text("이번 주문 비우기", "Clear current order"), "chip")}
+  </section>` : ""}
+  ${button("scan/receipt", text("영수증 읽기", "Read a receipt"), "light", "scan")}`;
 }
 
 function orderQuantityField(text) {
@@ -372,7 +404,8 @@ document.addEventListener("change", (event) => {
     if (menuScan.photo && !menuScan.pending && menuScan.error !== "image") readMenuPhoto();
     else redrawMenu();
     loadLanguage(value).then(() => {
-      if (ui.page === "scan" && ui.scan === "menu" && menuLanguage() === value && value !== "ko" && value !== "en") redrawMenu();
+      if (ui.page === "scan" && ui.scan === "menu" && !menuScan.pending &&
+          menuLanguage() === value && value !== "ko" && value !== "en") redrawMenu();
     }).catch(() => {});
     return;
   }

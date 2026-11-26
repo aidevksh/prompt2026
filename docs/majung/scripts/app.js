@@ -86,6 +86,11 @@ function persist() {
     return false;
   }
 }
+function applyDisplayPreferences() {
+  document.documentElement.classList.toggle("large", Boolean(state.large));
+  document.documentElement.classList.toggle("contrast", Boolean(state.contrast));
+}
+
 function render(focus = false) {
   const activeCommand = document.activeElement?.dataset.action;
   if (!state.contextManualStage) state.stage = inferTravelStage();
@@ -94,10 +99,7 @@ function render(focus = false) {
     ? "rtl"
     : "ltr";
   document.body.dataset.page = ui.page;
-  document.documentElement.className = [
-    state.large ? "large" : "",
-    state.contrast ? "contrast" : "",
-  ].join(" ");
+  applyDisplayPreferences();
   document.title = pair(pages[ui.page]) + " · Majung";
   drawWorkspace(focus, activeCommand);
 }
@@ -219,8 +221,9 @@ function closeDialog(focus = true) {
     d.close();
     layer.innerHTML = "";
     if (focus) {
-      if (returnFocus?.isConnected) returnFocus.focus();
-      else document.querySelector("#content")?.focus();
+      const trigger = returnFocus?.isConnected ? returnFocus :
+        d.dataset.kind === "accessibility" ? shell.querySelector('[data-action="accessibility"]') : null;
+      (trigger || document.querySelector("#content"))?.focus();
     }
   }
 }
@@ -247,6 +250,37 @@ function dialog(title, html, kind) {
     e.preventDefault();
     closeDialog();
   };
+}
+function openAccessibilitySettings() {
+  const options = [
+    ["large", t("큰 글씨", "Larger text")],
+    ["contrast", t("고대비", "High contrast")],
+  ];
+  dialog(t("화면 접근성", "Display accessibility"), `<div class="ma-display-options">
+    ${options.map(([key, label]) => `<label>
+      <span>${esc(label)}</span>
+      <input type="checkbox" name="display-preference" value="${key}" ${state[key] ? "checked" : ""}>
+    </label>`).join("")}
+    ${button("close", t("완료", "Done"), "primary")}
+  </div>`, "accessibility");
+}
+async function saveAccessibilityPreference(control) {
+  const key = control.value;
+  const checked = control.checked;
+  const result = await withPlannerWriteLock(() => {
+    const conflict = plannerStorageConflict();
+    if (conflict) return { ok: false, message: conflict };
+    const previous = state[key];
+    state[key] = checked;
+    if (persist()) return { ok: true };
+    state[key] = previous;
+    return { ok: false };
+  });
+  if (!result.ok) {
+    control.checked = Boolean(state[key]);
+    if (result.message) notify(result.message);
+  }
+  applyDisplayPreferences();
 }
 function confirmChange(title, details, run) {
   if (captureChatConfirmation) {
@@ -414,6 +448,10 @@ function dispatch(id, onComplete) {
   }
   if (action === "assistant") {
     route("assistant");
+    return;
+  }
+  if (action === "accessibility") {
+    openAccessibilitySettings();
     return;
   }
   if (action === "home-arrival-dismiss" && ui.page === "home") {
@@ -954,6 +992,11 @@ document.addEventListener("submit", (e) => {
   }
 });
 document.addEventListener("change", (e) => {
+  if (e.target.matches('dialog[data-kind="accessibility"] input[name="display-preference"]') &&
+      ["large", "contrast"].includes(e.target.value)) {
+    saveAccessibilityPreference(e.target);
+    return;
+  }
   if (
     e.target.matches('input[name="theme-mode"]:checked') &&
     Object.hasOwn(themeModes, e.target.value)

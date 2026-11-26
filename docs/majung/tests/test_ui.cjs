@@ -477,8 +477,10 @@ test("a chosen mixed transit route advances manually after the route lookup ages
     };
     const alternative = { minutes: 55, walkMinutes: 55, transfers: 0, rides: [], steps: [{ mode: "walk", minutes: 55 }] };
     Object.assign(transitLookup, { result: { status: "ok", routes: [preferred, alternative] }, checkedAt: Date.now() });
-    assert.match(transitResults(), /Start step-by-step directions/);
+    assert.match(transitResults(), /Use this route/);
     dispatch("transit-follow/start");
+    assert.match(transitFollowPanel(preferred), /Route chosen[\s\S]*I’ve arrived[\s\S]*Step-by-step directions/);
+    dispatch("transit-follow/steps");
     assert.match(transitFollowPanel(preferred), /1 \/ 7[\s\S]*Walk to the first stop/);
     dispatch("transit-follow/next");
     assert.match(transitFollowPanel(preferred), /Board here[\s\S]*lang="ko"[\s\S]*서울역버스환승센터[\s\S]*Seoul Station Bus Transfer Center[\s\S]*I boarded/);
@@ -498,12 +500,12 @@ test("a chosen mixed transit route advances manually after the route lookup ages
     for (let i = 0; i < 3; i++) dispatch("transit-follow/next");
     assert.match(transitFollowPanel(preferred), /Journey steps complete/);
     dispatch("transit-follow/end");
-    assert.doesNotMatch(transitResults(), /Start step-by-step directions/);
+    assert.match(transitResults(), /Route chosen[\s\S]*I’ve arrived/);
     transitLookup.checkedAt = Date.now();
     dispatch("transit-follow/start");
     dispatch("transit-option/1");
     assert.equal(transitFollow.route, null);
-    assert.match(transitResults(), /Start step-by-step directions/);
+    assert.match(transitResults(), /Use this route/);
   `);
 });
 
@@ -639,7 +641,7 @@ test("the itinerary comparison routes from the prior stop to the next itinerary 
   `);
 });
 
-test("a picked destination has a single visible Maps handoff with or without an origin or configured provider", async () => {
+test("the single Maps handoff becomes primary when no route provider is available", async () => {
   const { run, context } = loadApp();
   const requests = [];
   context.fetch = async (url, options) => {
@@ -652,13 +654,13 @@ test("a picked destination has a single visible Maps handoff with or without an 
     route("transit", { compare: 1, manual: 1 });
     readRoute();
   `);
-  const mapURL = () => {
+  const mapURL = (primary = false) => {
     const html = run("transportView()");
     const links = [...html.matchAll(/<a\b[^>]*\bdata-external="directions"[^>]*>/g)];
     assert.equal(links.length, 1);
-    assert.match(links[0][0], /ma-transit-map-action/);
+    assert.equal(links[0][0].includes("ma-transit-map-action"), primary);
     assert.doesNotMatch(links[0][0], /\bhidden\b/);
-    assert.ok(links[0].index < html.indexOf("ma-transit-editor"));
+    assert.equal(links[0].index < html.indexOf("ma-transit-editor"), primary);
     return new URL(links[0][0].match(/href="([^"]+)"/)[1].replaceAll("&amp;", "&"));
   };
   run(`chooseTransitPlace("to", "국립중앙박물관")`);
@@ -668,7 +670,7 @@ test("a picked destination has a single visible Maps handoff with or without an 
   assert.equal(result.searchParams.has("origin"), false);
   assert.equal(requests.length, 0);
   await run(`chooseTransitPlace("from", "서울역")`);
-  result = mapURL();
+  result = mapURL(true);
   assert.equal(result.searchParams.get("destination"), "국립중앙박물관");
   assert.equal(result.searchParams.get("origin"), "서울역");
   assert.equal(requests.length, 1);
@@ -795,7 +797,7 @@ test("quick travel keeps GPS and saved destinations reachable without entering a
   `);
 });
 
-test("confirming actual arrival advances the guide without changing the saved visit times", async () => {
+test("confirming actual arrival returns home without looking up the next route or changing visit times", async () => {
   const { run, context } = loadApp();
   const requests = [];
   context.navigator = { permissions: { query: async () => ({ state: "denied" }) } };
@@ -817,6 +819,8 @@ test("confirming actual arrival advances the guide without changing the saved vi
       await new Promise((resolve) => setTimeout(resolve, 0));
       assert.equal(ui.travelStopId, "next");
       dispatch("transit-follow/start");
+      assert.match(transitFollowPanel(selectedTransitRoute()), /data-action="transit-follow\/arrive"[^]*도착했어요/);
+      dispatch("transit-follow/steps");
       assert.doesNotMatch(transitFollowPanel(selectedTransitRoute()), /data-action="transit-follow\/arrive/);
       await dispatch("transit-follow/arrive");
       assert.equal(next.transitArrived, undefined);
@@ -832,12 +836,12 @@ test("confirming actual arrival advances the guide without changing the saved vi
       assert.deepEqual(state.itinerary.map((visit) => visit.time), ["11:00", "12:00"]);
       const persisted = JSON.parse(localStorage.getItem(storageKey));
       assert.equal(hasTransitArrival(persisted.itinerary[0]), true);
-      assert.equal(ui.travelStopId, "later");
+      assert.equal(ui.page, "home");
+      assert.equal(homeJourneyContext().stop.id, "later");
     })()
   `);
   assert.deepEqual(requests.map(({ from, to }) => [from, to]), [
     ["서울 호텔", "경복궁"],
-    ["경복궁", "국립중앙박물관"],
   ]);
 });
 
@@ -881,11 +885,9 @@ test("manual arrival opens the menu only for a known food destination", async ()
       }] }) });
       await submitTransit({ from: "서울역", to: "광장시장", when: "now" });
       dispatch("transit-follow/start");
-      assert.match(transitFollowPanel(selectedTransitRoute()), /data-action="transit-follow\/arrive-menu"[^]*도착했어요/);
-      dispatch("transit-follow/next");
-      const completed = transitFollowPanel(selectedTransitRoute());
-      assert.match(completed, /data-action="transit-follow\/arrive-menu"[^]*도착했어요/);
-      assert.doesNotMatch(completed, /data-action="transit-follow\/arrive"/);
+      const selected = transitFollowPanel(selectedTransitRoute());
+      assert.match(selected, /data-action="transit-follow\/arrive-menu"[^]*도착했어요/);
+      assert.doesNotMatch(selected, /data-action="transit-follow\/arrive"/);
       await dispatch("transit-follow/arrive-menu");
       readRoute();
       assert.equal(ui.page, "scan");
@@ -894,11 +896,10 @@ test("manual arrival opens the menu only for a known food destination", async ()
       assert.equal(state.itinerary.length, 0);
       route("transit", { compare: 1, manual: 1 });
       readRoute();
-      assert.match(transitFollowPanel(selectedTransitRoute()), /이동 단계를 마쳤어요/);
+      assert.match(transitFollowPanel(selectedTransitRoute()), /<h2[^>]*>도착했어요/);
 
       await submitTransit({ from: "서울역", to: "국립중앙박물관", when: "now" });
       dispatch("transit-follow/start");
-      dispatch("transit-follow/next");
       const museum = transitFollowPanel(selectedTransitRoute());
       assert.match(museum, /data-action="transit-follow\/arrive"[^]*도착했어요/);
       assert.doesNotMatch(museum, /메뉴판|transit-follow\/arrive-menu/);
