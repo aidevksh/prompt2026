@@ -110,6 +110,25 @@ test("전날 추천은 날짜와 함께 직접 고를 수 있고 입국 목적�
   assert.match(journey.routeLabel(), /^국립중앙박물관 →/);
 });
 
+test("마지막 방문지에서 공항으로 간다고 하면 저장한 그날의 출발지를 써요", () => {
+  const date = "2026-11-29";
+  for (const question of [
+    "마지막 장소에서 김포공항으로 가야 해",
+    "How do I get from my last stop to Gimpo Airport?",
+    "最後の予定から金浦空港へ",
+    "从最后一个行程去金浦机场",
+  ]) {
+    const trip = { departure: date, hotel: "명동 숙소" };
+    const itinerary = [{ date, time: "15:00", name: "서점" }, { date, time: "12:00", name: "미술관" }];
+    const journey = transfer(trip, "seoul", { itinerary });
+    journey.ask(question);
+    assert.match(journey.routeLabel(), /^서점 → .*김포국제공항$/, question);
+    itinerary.length = 0;
+    assert.equal(journey.routeLabel(), "출발지 선택 → 김포국제공항", question);
+    assert.doesNotMatch(journey.html(), /google\.com\/maps\/dir/);
+  }
+});
+
 test("입국 공항을 함께 언급해도 귀국편 공항을 골라요", () => {
   const trip = { hotel: "서울역 호텔", arrivalAirport: "ICN", departureAirport: "GMP" };
   const journey = transfer(trip);

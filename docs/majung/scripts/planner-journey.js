@@ -54,6 +54,10 @@ const plannerJourney = (() => {
   }
   function localPlace(text, cityId, outbound, explicitOnly = false) {
     const matches = [];
+    if (outbound) {
+      const lastStop = /마지막\s*(?:일정|방문지|경유지|장소)에서|\bfrom (?:my |our |the )?last (?:stop|visit|place)\b/i.exec(text);
+      if (lastStop) matches.push({ place: "stop", atStop: true, index: lastStop.index });
+    }
     const atEndpoint = (before, after) => outbound ?
       /^에서/.test(after) || /\bfrom\s*$/i.test(before) :
       /^(?:으로|로|까지)/.test(after) || /\bto\s*$/i.test(before);
@@ -266,6 +270,7 @@ const plannerJourney = (() => {
     }
     const wantsHotel = !arrival && selection.place === "hotel";
     const endpoint = Object.hasOwn(options, selection.place) ? selection.place :
+      selection.place === "stop" ? "" :
       wantsHotel ? (options.namedHotel ? "namedHotel" : "") :
       options.hotel ? "hotel" : options.stop ? "stop" : preview && preview.date === trip.departure ? preview.key : "";
     const place = options[endpoint];
