@@ -1043,5 +1043,12 @@ localePacks["ja"] = {
   "Thunderstorms": "雷雨",
   "Choose a destination": "目的地を選ぶ",
   "When to travel": "出発・到着の指定",
-  "View forecast": "予報を見る"
+  "View forecast": "予報を見る",
+  // Compact itinerary summary
+  "Reasons & sources": "理由・出典",
+  "Rain reported by you · indoors first": "旅行者からの雨の報告 · 屋内優先",
+  "Unchanged": "そのまま",
+  "Removed": "外す",
+  "Moved earlier": "前倒し",
+  "Moved later": "後ろ倒し"
 };

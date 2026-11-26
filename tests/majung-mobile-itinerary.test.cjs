@@ -502,7 +502,7 @@ test('일반 프로필에서 지난 날짜의 낮 시연을 눌러도 내 일정
   await page.locator('.planner-details > summary').tap();
   await page.locator('.planner-details [data-planner=demo]').tap();
   await page.waitForFunction(() => plannerSession?.demo && plannerSession.pending === false);
-  assert.match(await page.locator('.planner-range').innerText(), /2026-11-28/);
+  assert.match(await page.locator('.planner-range').innerText(), /11월 28일/);
   await page.locator('.planner-save').tap();
   assert.match(await page.locator('#planner-result [role=status]').innerText(), /이미 지난 날짜/);
   await page.reload();

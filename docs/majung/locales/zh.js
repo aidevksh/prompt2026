@@ -1043,5 +1043,12 @@ localePacks["zh"] = {
   "Thunderstorms": "雷暴",
   "Choose a destination": "选择目的地",
   "When to travel": "出行时间",
-  "View forecast": "查看天气预报"
+  "View forecast": "查看天气预报",
+  // Compact itinerary summary
+  "Reasons & sources": "原因与来源",
+  "Rain reported by you · indoors first": "旅行者报告下雨 · 室内优先",
+  "Unchanged": "不变",
+  "Removed": "移除",
+  "Moved earlier": "提前",
+  "Moved later": "推后"
 };
