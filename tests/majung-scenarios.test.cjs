@@ -942,7 +942,10 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
       const probe = window.mapProbe = { markers: [], paths: [] };
       const libraries = {
         maps: {
-          Map: class { fitBounds() {} },
+          Map: class {
+            fitBounds() {}
+            addListener() { return { remove() {} }; }
+          },
           Polyline: class { constructor({ path }) { probe.paths.push(path); } },
         },
         core: { LatLngBounds: class { extend() {} } },
@@ -988,7 +991,11 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   const compareButton = await rainCompare.boundingBox();
   assert.ok(compareButton.y >= rainNote.y + rainNote.height + 8);
   const routeSummary = page.locator('.ma-transit-route-glance');
-  assert.match(await routeSummary.innerText(), /First: walk to Seoul Station · 3 min[\s\S]*Cross the station plaza\.[\s\S]*Subway · Line 1[\s\S]*Board at Seoul Station · Get off at Jongno 5-ga/);
+  assert.match(await routeSummary.innerText(), /First: walk to Seoul Station · 3 min[\s\S]*Cross the station plaza\.[\s\S]*Subway · Line 1/);
+  const keyStops = routeSummary.locator('.ma-transit-key-stops > li');
+  assert.equal(await keyStops.count(), 2);
+  assert.match(await keyStops.nth(0).innerText(), /Board at[\s\S]*Seoul Station/);
+  assert.match(await keyStops.nth(1).innerText(), /Get off at[\s\S]*Jongno 5-ga/);
   assert.match(await routeSummary.innerText(), /Estimated travel time 21 min · Walk 9 min/);
   const map = routeSummary.locator('.ma-transit-map');
   const mapToggle = map.locator('summary');
@@ -1172,7 +1179,11 @@ test('공유 시연 링크를 열면 일정 입력 없이 우천 경로와 한�
       await tap('[data-action="transit-location"]');
       const routeSummary = page.locator('.ma-transit-route-glance');
       await routeSummary.waitFor();
-      assert.match(await routeSummary.innerText(), /First: walk to Seoul Station · 3 min[\s\S]*Cross the plaza toward the Seoul Station building\.[\s\S]*Subway · Line 1[\s\S]*Board at Seoul Station · Get off at Jongno 5-ga/);
+      assert.match(await routeSummary.innerText(), /First: walk to Seoul Station · 3 min[\s\S]*Cross the plaza toward the Seoul Station building\.[\s\S]*Subway · Line 1/);
+      const keyStops = routeSummary.locator('.ma-transit-key-stops > li');
+      assert.equal(await keyStops.count(), 2);
+      assert.match(await keyStops.nth(0).innerText(), /Board at[\s\S]*Seoul Station/);
+      assert.match(await keyStops.nth(1).innerText(), /Get off at[\s\S]*Jongno 5-ga/);
       assert.match(await routeSummary.innerText(), /Estimated travel time 21 min · Walk 9 min/);
       const sampleMap = routeSummary.locator('.ma-transit-map');
       assert.equal(await sampleMap.locator('iframe').count(), 0);
@@ -1190,7 +1201,9 @@ test('공유 시연 링크를 열면 일정 입력 없이 우천 경로와 한�
       await shorterWalk.tap();
       await routeOptions.locator('button[type="submit"]').tap();
       const confirmed = page.locator('.ma-transit-confirmed');
-      assert.match(await confirmed.innerText(), /First: walk to Seoul Station Bus Center · 1 min[\s\S]*Board at Seoul Station Bus Center[\s\S]*Estimated travel time 26 min · Walk 4 min/);
+      assert.match(await confirmed.innerText(), /First: walk to Seoul Station Bus Center · 1 min[\s\S]*Estimated travel time 26 min · Walk 4 min/);
+      assert.match(await confirmed.locator('.ma-transit-key-stops > li').first().innerText(),
+        /Board at[\s\S]*Seoul Station Bus Center/);
       await confirmed.locator('[data-action="transit-follow/steps"]').tap();
       const firstWalk = page.locator('.ma-transit-follow');
       await firstWalk.getByRole('heading', { name: 'Walk to Seoul Station Bus Center', exact: true }).waitFor();

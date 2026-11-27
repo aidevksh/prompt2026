@@ -24,7 +24,12 @@ function makeRoute(bus, boarding) {
     arrival: bus ? '2026-11-24T14:46:00+09:00' : '2026-11-24T14:41:00+09:00',
     rides: [{ vehicle: bus ? 'BUS' : 'SUBWAY', line: bus ? '173' : '1',
       from: bus ? 'Seoul Station Bus Center' : 'Seoul Station', fromLocation: boarding,
-      to: 'Jongno 5-ga', toKorean: '종로5가', stopCount: 4 }],
+      fromKorean: bus ? '서울역버스환승센터' : '서울역',
+      to: 'Jongno 5-ga', toKorean: '종로5가', toLocation: [37.57013, 126.99961], stopCount: 4,
+      stopSource: bus ? 'seoul_bus' : 'seoul_subway',
+      intermediateStops: (bus ? ['남대문시장', '을지로입구역', '종로3가'] : ['시청', '종각', '종로3가'])
+        .map(name => ({ name })),
+    }],
     steps: [{ mode: 'walk', minutes: beforeBoarding, polylines: ['_p~iF~ps|U_ulLnnqC'] },
       { mode: 'ride', rideIndex: 0 }, { mode: 'walk', minutes: walking - beforeBoarding }],
   };
@@ -178,7 +183,7 @@ async function sendFix(page, point, extras = {}) {
   await page.evaluate(fix => window.gpsProbe.fix(fix), { point, ...extras });
 }
 
-test('live GPS moves the map pin and prompts boarding on phone screens', async t => {
+test('live GPS prompts boarding, then shows the relevant stops and map on phone screens', async t => {
   for (const [width, rain, stop, approach] of [
     [320, false, station, 'Walk to Seoul Station'],
     [390, true, busStop, 'Walk to Seoul Station Bus Center'],
@@ -186,8 +191,11 @@ test('live GPS moves the map pin and prompts boarding on phone screens', async t
     await t.test(`${width}px: ${approach}`, async t => {
       const page = await openGuide(t, { width, rain });
       const heading = page.locator('#transit-follow-heading');
-      const map = page.locator('.ma-transit-follow details[data-transit-live-map]');
+      const guide = page.locator('.ma-transit-follow');
+      const map = guide.locator('details[data-transit-live-map]');
+      const stopMap = guide.locator('details[data-transit-map]');
       const frame = map.locator('.ma-transit-map-frame');
+      const primaryStop = guide.locator('.ma-transit-primary-stop .ma-transit-stop-row');
       assert.equal(await heading.innerText(), approach);
       assert.equal(await page.evaluate(() => window.gpsProbe.starts), 1);
       assert.equal(await map.evaluate(element => element.open), true);
@@ -211,12 +219,41 @@ test('live GPS moves the map pin and prompts boarding on phone screens', async t
       assert.equal(await heading.innerText(), approach);
       await sendFix(page, stop);
       await page.getByRole('heading', { name: 'Board here', exact: true }).waitFor();
-      assert.deepEqual(await page.evaluate(() => window.gpsProbe.cleared), []);
+      assert.deepEqual(await page.evaluate(() => window.gpsProbe.cleared), [0]);
+      assert.ok(await primaryStop.getByText('Board at', { exact: true }).isVisible());
+      assert.match(await primaryStop.innerText(), rain ? /Seoul Station Bus Center/ : /Seoul Station/);
+      assert.match(await guide.locator('.ma-transit-next-stop').innerText(), /Jongno 5-ga/);
+      if (rain) {
+        assert.ok(await stopMap.getByText('Show bus stops on map', { exact: true }).isVisible());
+        assert.equal(await stopMap.evaluate(element => element.open), false);
+      } else {
+        assert.equal(await stopMap.count(), 0);
+        assert.equal(await guide.locator('a[href*="/maps/search/"]').count(), 0);
+      }
       const boarded = page.getByRole('button', { name: 'I boarded', exact: true });
       assert.equal(await boarded.isVisible(), true);
       await boarded.tap();
       assert.equal(await heading.innerText(), 'Get off here');
-      assert.ok((await page.evaluate(() => window.gpsProbe.cleared)).includes(0));
+      assert.ok(await primaryStop.getByText('Get off at', { exact: true }).isVisible());
+      assert.match(await primaryStop.innerText(), /Jongno 5-ga/);
+      const stops = guide.locator('.ma-transit-follow-stops .ma-transit-stop-list');
+      assert.ok(await stops.isVisible());
+      assert.ok(await stops.evaluate(list => {
+        const action = list.closest('.ma-transit-follow').querySelector('[data-action="transit-follow/next"]');
+        return Boolean(action.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING);
+      }));
+      assert.deepEqual(await stops.locator('li [lang="ko"]').allTextContents(),
+        rain ? ['남대문시장', '을지로입구역', '종로3가'] : ['시청', '종각', '종로3가']);
+      assert.equal(await page.evaluate(() => window.gpsProbe.starts), 1);
+      if (rain) {
+        assert.equal(await stopMap.evaluate(element => element.open), false);
+        await stopMap.locator('summary').tap();
+        await stopMap.locator('.ma-transit-map-frame').waitFor();
+        assert.equal(await page.evaluate(() => window.gpsProbe.starts), 1);
+      } else {
+        assert.equal(await stopMap.count(), 0);
+        assert.equal(await guide.locator('a[href*="/maps/search/"]').count(), 0);
+      }
     });
   }
 });

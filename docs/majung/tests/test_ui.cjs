@@ -478,6 +478,7 @@ test("a chosen mixed transit route advances manually after the route lookup ages
     const alternative = { minutes: 55, walkMinutes: 55, transfers: 0, rides: [], steps: [{ mode: "walk", minutes: 55 }] };
     Object.assign(transitLookup, { result: { status: "ok", routes: [preferred, alternative] }, checkedAt: Date.now() });
     assert.match(transitResults(), /Use this route/);
+    assert.match(transitResults(), /Key stations and stops[\s\S]*Board at[\s\S]*서울역버스환승센터[\s\S]*Transfer at[\s\S]*삼각지역[\s\S]*Get off at[\s\S]*이촌역/);
     dispatch("transit-follow/start");
     assert.match(transitFollowPanel(preferred), /Route chosen[\s\S]*Step-by-step directions[\s\S]*I’ve arrived/);
     dispatch("transit-follow/steps");
@@ -487,7 +488,7 @@ test("a chosen mixed transit route advances manually after the route lookup ages
     transitLookup.checkedAt = Date.now() - 301000;
     assert.equal(activeTransitRoute(), null);
     dispatch("transit-follow/next");
-    assert.match(transitFollowPanel(preferred), /Get off here[\s\S]*Intermediate stop names unavailable\./);
+    assert.match(transitFollowPanel(preferred), /Get off here[\s\S]*Get off to transfer[\s\S]*삼각지역[\s\S]*Intermediate stop names unavailable\./);
     assert.match(transitResults(), /These steps use the route you started/);
     dispatch("transit-follow/next");
     assert.match(transitFollowPanel(preferred), /Walk to transfer/);
