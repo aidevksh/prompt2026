@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Majung · Mobile preview</title>
-  <link rel="stylesheet" href="majung-demo/storyboard.css?v=station-map">
-  <script src="majung-demo/storyboard.js?v=step-directions" defer></script>
+  <link rel="stylesheet" href="majung-demo/storyboard.css?v=moving-pin">
+  <script src="majung-demo/walk-map.js" defer></script>
+  <script src="majung-demo/storyboard.js?v=moving-pin" defer></script>
 </head>
 <body>
   <main id="majung-journey">
@@ -97,6 +98,7 @@
           <button class="cta" type="button" data-testid="use-route">Use this route</button>
         </div>
         <div id="demo-trip-progress" class="result-stack" hidden>
+          <p class="sr-only" id="demo-walk-announcement" role="status"></p>
           <div class="first-step">
             <p class="eyeline" id="demo-guide-progress"></p>
             <h2 id="demo-guide-title" tabindex="-1"></h2>
@@ -104,6 +106,20 @@
             <p class="sub" id="demo-guide-sign" lang="ko"></p>
             <button class="cta" type="button" data-testid="next-direction"></button>
           </div>
+          <figure id="demo-walk-simulation" class="walk-simulation block" hidden>
+            <canvas id="demo-motion-map" role="img" aria-label="Simulated location and walking route near Seoul Station"></canvas>
+            <figcaption>
+              <div class="walk-map-legend">
+                <span><i aria-hidden="true"></i>Demo location</span>
+                <span><i aria-hidden="true"></i>Boarding point</span>
+              </div>
+              <p class="walk-map-fallback sub">Street map unavailable. The sample route is shown.</p>
+              <div class="walk-map-actions">
+                <button class="quick-link" type="button" data-testid="walk-playback">Pause walk</button>
+                <a class="sub" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
+              </div>
+            </figcaption>
+          </figure>
           <button class="quick-link" type="button" id="demo-change-route">Change route</button>
         </div>
       </section>

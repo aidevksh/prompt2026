@@ -13,6 +13,12 @@ const tripProgress = byId("demo-trip-progress");
 const travelTitle = byId("demo-travel-title");
 const guideTitle = byId("demo-guide-title");
 const nextDirection = action("next-direction");
+const walkSimulation = byId("demo-walk-simulation");
+const walkCanvas = byId("demo-motion-map");
+const walkPlayback = action("walk-playback");
+const walkAnnouncement = byId("demo-walk-announcement");
+const walkMap = createStoryboardWalkMap(walkCanvas);
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const dishPicks = byId("demo-dish-picks");
 const orderResult = byId("demo-order-result");
 const orderStatus = byId("demo-order-status");
@@ -23,10 +29,13 @@ const dishes = {
   gimbap: { phrase: "김밥 한 줄 주세요.", translation: "One seaweed rice roll, please." },
   tteokbokki: { phrase: "떡볶이 일 인분 주세요.", translation: "One serving of spicy rice cakes, please." },
 };
+const walkDuration = 6500;
+const demoStart = [37.55462, 126.97064];
 const routeGuides = {
   fast: [
     { title: "Walk to Seoul Station", instruction: "Cross the plaza toward the station entrance. Follow signs for Line 1.",
-      sign: "서울역 입구 · 지하철 1호선", action: "I’m at the station" },
+      sign: "서울역 입구 · 지하철 1호선", action: "I’m at the station", arrival: "Seoul Station",
+      path: [demoStart, [37.55472, 126.97106], [37.55490, 126.97126], [37.555049, 126.9717005]] },
     { title: "Board Subway Line 1", instruction: "Take the train toward City Hall.",
       sign: "1호선 시청 방면", action: "I boarded" },
     { title: "Get off at Jongno 5-ga", instruction: "Check the station sign before leaving the train.",
@@ -36,7 +45,8 @@ const routeGuides = {
   ],
   less: [
     { title: "Walk to the bus transfer center", instruction: "From Seoul Station Plaza, follow the bus transfer center signs. This walk takes about 1 minute.",
-      sign: "서울역 버스환승센터", action: "I’m at the stop" },
+      sign: "서울역 버스환승센터", action: "I’m at the stop", arrival: "the bus transfer center",
+      path: [demoStart, [37.55470, 126.97118], [37.55487, 126.97169], [37.55485, 126.97208], [37.5549002, 126.9722327]] },
     { title: "Board at the transfer center", instruction: "Check that the sample bus is headed toward Gwangjang Market.",
       sign: "광장시장 방면", action: "I boarded" },
     { title: "Get off at Gwangjang Market", instruction: "Check the stop name before leaving the bus.",
@@ -49,8 +59,71 @@ const history = [];
 let step = 1;
 let guide = routeGuides.fast;
 let guideIndex = 0;
+let walkPlaying = false;
+let walkFrame = null;
+let lastWalkFrame = null;
+let walkElapsed = 0;
+
+function cancelWalkFrame() {
+  if (walkFrame !== null) cancelAnimationFrame(walkFrame);
+  walkFrame = null;
+  lastWalkFrame = null;
+}
+
+function clearWalk() {
+  walkPlaying = false;
+  cancelWalkFrame();
+  walkMap.clear();
+  walkCanvas.dataset.progress = "0";
+  walkAnnouncement.textContent = "";
+}
+
+function markWalk(progress) {
+  walkMap.mark(progress);
+  walkCanvas.dataset.progress = String(progress);
+}
+
+function finishWalk(automatic) {
+  walkPlaying = false;
+  cancelWalkFrame();
+  markWalk(1);
+  guideIndex = 1;
+  showGuideStep();
+  walkPlayback.textContent = "Replay walk";
+  walkAnnouncement.textContent = `Arrived at ${guide[0].arrival}. Next: ${guide[1].title}.`;
+  if (!automatic) guideTitle.focus();
+}
+
+function queueWalkFrame() {
+  if (walkFrame === null && walkPlaying && !document.hidden) walkFrame = requestAnimationFrame(updateWalk);
+}
+
+function updateWalk(now) {
+  walkFrame = null;
+  if (!walkPlaying || step !== 3 || guideIndex !== 0 || tripProgress.hidden || document.hidden) return;
+  if (lastWalkFrame !== null) walkElapsed += now - lastWalkFrame;
+  lastWalkFrame = now;
+  const progress = Math.min(1, walkElapsed / walkDuration);
+  if (progress === 1) {
+    finishWalk(true);
+    return;
+  }
+  if (!reducedMotion.matches) markWalk(progress);
+  queueWalkFrame();
+}
+
+function playWalk() {
+  clearWalk();
+  walkElapsed = 0;
+  walkMap.show(guide[0].path);
+  markWalk(0);
+  walkPlayback.textContent = "Pause walk";
+  walkPlaying = true;
+  queueWalkFrame();
+}
 
 function showScene(next) {
+  if (step === 3 && next !== 3) clearWalk();
   if (next !== 4) {
     audio.pause();
     orderStatus.textContent = "";
@@ -77,6 +150,7 @@ function showRouteSelection() {
 }
 
 function openRoutePicker() {
+  clearWalk();
   travelTitle.textContent = "Walk less in the rain";
   rainOptions.hidden = false;
   tripProgress.hidden = true;
@@ -90,15 +164,19 @@ function showGuideStep() {
   byId("demo-guide-instruction").textContent = instruction.instruction;
   byId("demo-guide-sign").textContent = instruction.sign;
   nextDirection.textContent = instruction.action;
+  walkSimulation.hidden = guideIndex > 1;
 }
 
-function startGuide(route) {
+function startGuide(route, fromOverview = false) {
   guide = routeGuides[route];
   guideIndex = 0;
   travelTitle.textContent = "Follow your route";
   rainOptions.hidden = true;
   tripProgress.hidden = false;
   showGuideStep();
+  if (fromOverview) go(3);
+  else guideTitle.focus();
+  playWalk();
 }
 
 function reset() {
@@ -133,8 +211,7 @@ action("demo-location").addEventListener("click", () => {
 });
 action("start-directions").addEventListener("click", () => {
   routePicks.querySelector('[value="fast"]').checked = true;
-  startGuide("fast");
-  go(3);
+  startGuide("fast", true);
 });
 action("show-rain").addEventListener("click", () => {
   openRoutePicker();
@@ -143,9 +220,13 @@ action("show-rain").addEventListener("click", () => {
 routePicks.addEventListener("change", showRouteSelection);
 action("use-route").addEventListener("click", () => {
   startGuide(routePicks.querySelector(":checked").value);
-  guideTitle.focus();
 });
 nextDirection.addEventListener("click", () => {
+  if (guideIndex === 0) {
+    finishWalk(false);
+    return;
+  }
+  if (guideIndex === 1) clearWalk();
   if (guideIndex + 1 === guide.length) {
     go(4);
     return;
@@ -153,6 +234,22 @@ nextDirection.addEventListener("click", () => {
   guideIndex++;
   showGuideStep();
   guideTitle.focus();
+});
+walkPlayback.addEventListener("click", () => {
+  if (guideIndex === 1) {
+    guideIndex = 0;
+    showGuideStep();
+    playWalk();
+    return;
+  }
+  walkPlaying = !walkPlaying;
+  walkPlayback.textContent = walkPlaying ? "Pause walk" : "Resume walk";
+  if (walkPlaying) queueWalkFrame();
+  else cancelWalkFrame();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) cancelWalkFrame();
+  else queueWalkFrame();
 });
 byId("demo-change-route").addEventListener("click", () => {
   openRoutePicker();

@@ -87,6 +87,7 @@ class RenderPreviewTests(unittest.TestCase):
             ("/majung-round-one-demo.html", "text/html", b'data-testid="demo-start"'),
             ("/majung-demo/storyboard.css", "text/css", b".route-option"),
             ("/majung-demo/storyboard.js", "javascript", b"function showScene"),
+            ("/majung-demo/walk-map.js", "javascript", b"function createStoryboardWalkMap"),
             ("/majung/assets/photos/market.webp", "image/webp", b"WEBP"),
             *[(f"/majung-demo/audio/{name}.wav", "audio/wav", b"WAVE")
               for name in ("bindaetteok", "gimbap", "tteokbokki")],

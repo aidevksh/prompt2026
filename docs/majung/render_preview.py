@@ -14,6 +14,7 @@ DEMO_FILES = {
         "majung-round-one-demo.html",
         "majung-demo/storyboard.css",
         "majung-demo/storyboard.js",
+        "majung-demo/walk-map.js",
         "majung-demo/audio/bindaetteok.wav",
         "majung-demo/audio/gimbap.wav",
         "majung-demo/audio/tteokbokki.wav",

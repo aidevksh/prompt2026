@@ -54,6 +54,19 @@ h2 { font-size: 1rem; }
 .station-map { margin: 0; min-inline-size: 0; overflow: hidden; }
 .station-map iframe { display: block; inline-size: 100%; block-size: clamp(200px, 28vh, 230px); border: 0; background: var(--soft); }
 .station-map figcaption { padding: 7px 10px; }
+.walk-simulation { min-inline-size: 0; margin: 0; overflow: hidden; }
+.walk-simulation canvas { display: block; inline-size: 100%; block-size: clamp(200px, 28vh, 235px); background: var(--soft); }
+.walk-simulation figcaption { display: grid; gap: 4px; padding: 8px 10px 5px; }
+.walk-map-legend, .walk-map-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.walk-map-legend { font-size: .8rem; }
+.walk-map-legend span { display: inline-flex; gap: 5px; align-items: center; }
+.walk-map-legend i { inline-size: 11px; block-size: 11px; border-radius: 50%; background: #1459d9; }
+.walk-map-legend span + span i { background: #fff; border: 2px solid var(--brand); }
+.walk-map-actions { justify-content: space-between; }
+.walk-map-actions a { color: var(--brand); font-size: .75rem; }
+.walk-map-actions button { font-size: .84rem; border: 0; }
+.walk-map-fallback { display: none; }
+#demo-motion-map[data-basemap="fallback"] + figcaption .walk-map-fallback { display: block; }
 .route-overview { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 11px 12px; align-items: center; }
 .route-overview strong { font-size: 1.85rem; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.045em; }
 .route-overview strong small { margin-left: 4px; font-size: .8rem; letter-spacing: 0; }
