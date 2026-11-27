@@ -1046,8 +1046,9 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   assert.equal(walkingRoute.searchParams.get('travelmode'), 'walking');
   assert.equal(walkingRoute.searchParams.get('destination'), '37.5556,126.9724');
   assert.equal(walkingRoute.searchParams.get('origin'), '37.55462,126.97064');
-  await tap('.ma-transit-follow .ma-transit-map > summary');
-  await page.locator('.ma-transit-follow .ma-transit-map-frame').waitFor();
+  const followMap = page.locator('.ma-transit-follow .ma-transit-map');
+  if (!(await followMap.evaluate(element => element.open))) await followMap.locator('summary').tap();
+  await followMap.locator('.ma-transit-map-frame').waitFor();
   assert.equal(await page.evaluate(() => window.mapProbe.paths.length), 1);
   const finishedFirstWalk = page.getByRole('button', { name: 'I’m at the stop', exact: true });
   await expectPrimary(finishedFirstWalk);

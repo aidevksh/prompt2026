@@ -2,6 +2,8 @@
 
 const startedTransitMaps = new WeakSet();
 const displayedTransitMaps = new WeakSet();
+const liveTransitMaps = new WeakMap();
+let transitMapLocation = null;
 let transitMapsSdk;
 let transitMapsAuthFailed = false;
 
@@ -26,24 +28,27 @@ function transitMapFallbackUrl(value) {
   }
 }
 
-function transitInlineMap({ origin, destination, polylines, preview = false, sampleEmbed, label, caption, fallbackUrl }) {
+function transitInlineMap({ origin, destination, polylines, preview = false, sampleEmbed, label, caption, fallbackUrl,
+  liveLocation = false, open = false }) {
   const start = coordinatePair(origin?.point);
   const end = coordinatePair(destination?.point);
   const embed = preview ? transitSampleEmbedUrl(sampleEmbed) : "";
   if (preview ? !embed : !start && !end) return "";
+  const tracksLocation = !preview && liveLocation;
   const data = preview ? { preview, embed } : {
-    start, end, startLabel: origin?.label, endLabel: destination?.label,
+    start, end, startLabel: origin?.label, endLabel: destination?.label, liveLocation: tracksLocation,
     polylines: Array.isArray(polylines) ? polylines.filter((path) => typeof path === "string" && path) : [],
   };
   const title = label || t("도보 지도 보기", "Show walking map");
   const pins = !preview && [start && origin?.label && `1. ${origin.label}`, end && destination?.label && `2. ${destination.label}`]
     .filter(Boolean).join(" · ");
   const fallback = transitMapFallbackUrl(fallbackUrl);
-  return `<details class="ma-transit-map" data-transit-map="${esc(JSON.stringify(data))}">
+  return `<details class="ma-transit-map" data-transit-map="${esc(JSON.stringify(data))}"${tracksLocation ? " data-transit-live-map" : ""}${open ? " open" : ""}>
     <summary>${esc(title)}</summary>
     ${caption ? `<p class="ma-transit-map-caption">${esc(caption)}</p>` : ""}
     <p class="ma-transit-map-status" role="status" data-transit-map-status></p>
     ${pins ? `<p class="ma-transit-map-caption" data-transit-map-pins hidden>${esc(pins)}</p>` : ""}
+    ${tracksLocation ? `<p class="ma-transit-map-caption" data-transit-map-live-pin hidden>${esc(t("파란 핀 · 현재 위치", "Blue pin · Your location"))}</p>` : ""}
     ${preview ? "" : `<p class="ma-transit-map-caption" data-transit-map-pins-only hidden>${esc(t("지도에는 위치 핀이 표시돼요. 이동 방법은 화면의 안내에서 확인할 수 있어요.", "The map shows location pins. Follow the written directions for your route."))}</p>`}
     <div class="ma-transit-map-frame" role="region" aria-label="${esc(title)}" hidden></div>
     ${fallback ? `<div data-transit-map-fallback hidden><a class="chip" href="${esc(fallback)}" target="_blank" rel="noopener noreferrer">${esc(t("Google 지도에서 길찾기", "Get directions in Google Maps"))}</a></div>` : ""}
@@ -55,6 +60,8 @@ function transitMapFailure(details, preview) {
   const pins = details.querySelector("[data-transit-map-pins]");
   const pinsOnly = details.querySelector("[data-transit-map-pins-only]");
   const fallback = details.querySelector("[data-transit-map-fallback]");
+  liveTransitMaps.get(details)?.(null);
+  liveTransitMaps.delete(details);
   host.hidden = true;
   host.replaceChildren();
   if (pins) pins.hidden = true;
@@ -63,6 +70,15 @@ function transitMapFailure(details, preview) {
   details.querySelector("[data-transit-map-status]").textContent = preview
     ? t("시연 지도를 불러오지 못했어요. 화면의 도보 안내를 확인할 수 있어요.", "The sample map did not load. You can follow the written walking directions.")
     : t("앱 안의 지도를 불러오지 못했어요. 지도 앱에서 길찾기를 계속할 수 있어요.", "The map did not load here. You can continue in the Maps app.");
+}
+
+function updateTransitMapLocation(point) {
+  const location = coordinatePair(point);
+  if (!location && !transitMapLocation) return;
+  transitMapLocation = location;
+  for (const details of document.querySelectorAll("details[data-transit-live-map]")) {
+    if (details.open || !transitMapLocation) liveTransitMaps.get(details)?.(transitMapLocation);
+  }
 }
 
 async function fetchTransitMapConfig() {
@@ -136,7 +152,7 @@ function loadTransitMaps() {
   return transitMapsSdk;
 }
 
-function drawTransitMap(host, config, sdk) {
+function drawTransitMap(host, config, sdk, livePinLabel) {
   const { Map, Polyline, LatLngBounds, AdvancedMarkerElement, PinElement, encoding } = sdk;
   const point = ([lat, lng]) => ({ lat, lng });
   const map = new Map(host, {
@@ -147,7 +163,7 @@ function drawTransitMap(host, config, sdk) {
   for (const [coordinate, title, glyphText] of [[config.start, config.startLabel, "1"], [config.end, config.endLabel, "2"]]) {
     if (!coordinate) continue;
     const position = point(coordinate);
-    const marker = new AdvancedMarkerElement({ map, position, title });
+    const marker = new AdvancedMarkerElement({ map, position, title, zIndex: Number(glyphText) });
     marker.append(new PinElement({ glyphText, scale: 1.12 }));
     bounds.extend(position);
   }
@@ -160,8 +176,36 @@ function drawTransitMap(host, config, sdk) {
     drewPath = true;
     for (const position of points) bounds.extend(position);
   }
+  let locationMarker;
+  let followLocation = true;
+  const setLocation = (coordinate, pan = true) => {
+    livePinLabel.hidden = !coordinate;
+    if (!coordinate) {
+      if (locationMarker) locationMarker.map = null;
+      return;
+    }
+    const position = point(coordinate);
+    if (!locationMarker) {
+      locationMarker = new AdvancedMarkerElement({ map, position, title: t("현재 위치", "Your location"), zIndex: 10 });
+      locationMarker.append(new PinElement({ glyphText: "•", background: "#1459d9", borderColor: "#fff", glyphColor: "#fff", scale: 1.12 }));
+    } else {
+      locationMarker.position = position;
+      if (!locationMarker.map) locationMarker.map = map;
+    }
+    const viewport = map.getBounds?.();
+    if (pan && followLocation && viewport && !viewport.contains(position)) map.panTo(position);
+  };
+  if (config.liveLocation) {
+    const stopFollowing = () => { followLocation = false; };
+    host.addEventListener("pointerdown", stopFollowing, { once: true });
+    host.addEventListener("keydown", stopFollowing, { once: true });
+    if (transitMapLocation) {
+      setLocation(transitMapLocation, false);
+      bounds.extend(point(transitMapLocation));
+    }
+  }
   map.fitBounds(bounds, 34);
-  return drewPath;
+  return { drewPath, setLocation };
 }
 
 function drawTransitSampleMap(host, embed, title) {
@@ -179,7 +223,10 @@ document.addEventListener("toggle", async ({ target: details }) => {
     transitMapFailure(details, false);
     return;
   }
-  if (displayedTransitMaps.has(details)) return;
+  if (displayedTransitMaps.has(details)) {
+    liveTransitMaps.get(details)?.(transitMapLocation);
+    return;
+  }
 
   startedTransitMaps.add(details);
   const status = details.querySelector("[data-transit-map-status]");
@@ -192,7 +239,8 @@ document.addEventListener("toggle", async ({ target: details }) => {
     host.hidden = false;
     if (config.preview) drawTransitSampleMap(host, config.embed, host.getAttribute("aria-label"));
     else {
-      const drewPath = drawTransitMap(host, config, sdk);
+      const { drewPath, setLocation } = drawTransitMap(host, config, sdk, details.querySelector("[data-transit-map-live-pin]"));
+      if (config.liveLocation) liveTransitMaps.set(details, setLocation);
       if (transitMapsAuthFailed) throw new Error("Map authentication failed");
       details.querySelector("[data-transit-map-pins-only]").hidden = drewPath;
     }

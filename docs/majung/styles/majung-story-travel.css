@@ -271,6 +271,11 @@
   display: grid;
 }
 
+.ma-transit-gps-hint {
+  margin-block: .25rem;
+  overflow-wrap: anywhere;
+}
+
 [data-transit-particulars]:not([hidden]) {
   display: grid;
   gap: .5rem;

@@ -95,6 +95,7 @@ function applyDisplayPreferences() {
 }
 
 function render(focus = false) {
+  if (transitLiveGuide.hash !== null) syncTransitLiveGuide();
   const activeCommand = document.activeElement?.dataset.action;
   if (!state.contextManualStage) state.stage = inferTravelStage();
   document.documentElement.lang = state.lang;
@@ -159,6 +160,7 @@ function readRoute() {
   ui.weatherPeriod = Object.hasOwn(weatherPeriods, params.get("period"))
     ? params.get("period") : ui.travelStopId ? "arrival" : "now";
   if (!ui.transitCompare || transitLookup.stop !== ui.travelStopId) cancelTransitLookup();
+  if (transitLiveGuide.hash !== null && !transitLiveGuideIsCurrent(transitFollow.route)) clearTransitLiveGuide();
   ui.menuOrder = ui.page === "showcard" && params.get("from") === "menu" && params.get("order") === "1";
   ui.menuTranslationLang = "";
   ui.edit = params.get("id") || "";

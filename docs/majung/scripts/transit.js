@@ -2,6 +2,8 @@
 
 const transitLookup = { request: null, result: null, selected: 0, stop: "", stopVersion: "", checkedAt: 0 };
 const transitFollow = { route: null, index: null, arrived: false };
+const transitLiveLocation = createTransitLiveLocation();
+const transitLiveGuide = { hash: null, enabled: false, watching: false, status: "off" };
 let pendingTravelPosition = null;
 let travelPositionFeedback = null;
 let itineraryPositionAttempt = null;
@@ -404,7 +406,8 @@ function transitWalkInstructionList(step) {
     : `<ol class="ma-transit-walk-directions">${instructions.map((instruction) => `<li dir="auto">${esc(instruction)}</li>`).join("")}</ol>`;
 }
 
-function transitMapStart(route) {
+function transitMapStart(route, previousRide = null) {
+  if (previousRide) return { point: coordinatePair(previousRide.toLocation), label: t("환승 도보 출발점", "Transfer walk start") };
   const query = currentTransitQuery();
   const preview = globalThis.majungGuidedPreview;
   const gps = !preview && query.useCurrentLocation ? coordinatePair(query.from) : null;
@@ -414,29 +417,31 @@ function transitMapStart(route) {
   return { point, label };
 }
 
-function transitBoardingWalkUrl(route, ride) {
+function transitBoardingWalkUrl(route, ride, previousRide = null) {
   if (globalThis.majungGuidedPreview || !ride) return "";
   const to = coordinatePair(ride.fromLocation)?.join(",") || transitStopName(ride, "from");
-  return transitMapUrl({ from: transitMapStart(route).point?.join(","), to }, "walking");
+  return transitMapUrl({ from: transitMapStart(route, previousRide).point?.join(","), to }, "walking");
 }
 
-function transitBoardingWalkMap(route, ride) {
-  const url = transitBoardingWalkUrl(route, ride);
+function transitBoardingWalkMap(route, ride, previousRide) {
+  const url = transitBoardingWalkUrl(route, ride, previousRide);
   if (!url) return "";
   return `<a class="chip ma-transit-walk-map" href="${esc(url)}" target="_blank" rel="noopener noreferrer">
     ${icon("pin")}<span>${esc(t("도보 길찾기 지도 열기", "Open walking directions"))}</span></a>`;
 }
 
-function transitJourneyMap(route, walk = null, ride = null, showFallback = false) {
+function transitJourneyMap(route, walk = null, ride = null, showFallback = false, followLocation = false) {
   const preview = globalThis.majungGuidedPreview;
   const destination = ride
     ? { point: coordinatePair(ride.fromLocation), label: transitStopName(ride, "from") || t("타는 곳", "Boarding stop") }
     : { point: coordinatePair(route.destination), label: t("목적지", "Destination") };
-  const label = walk ? t("승차 지점까지 지도 보기", "Map to the boarding stop") : t("전체 경로 지도 보기", "Map of the full route");
-  const fallbackUrl = showFallback && !preview ? ride ? transitBoardingWalkUrl(route, ride) : transitMapUrl(currentTransitQuery()) : "";
-  return transitInlineMap({ origin: transitMapStart(route), destination,
-    polylines: walk ? walk.polylines : [route.polyline], label,
+  const label = walk ? t("승차 지점까지 지도 보기", "Map to the boarding stop") : ride
+    ? t("승차 지점 지도", "Boarding stop map") : t("전체 경로 지도 보기", "Map of the full route");
+  const fallbackUrl = showFallback && !preview ? ride ? transitBoardingWalkUrl(route, ride, walk?.previousRide) : transitMapUrl(currentTransitQuery()) : "";
+  return transitInlineMap({ origin: transitMapStart(route, walk?.previousRide), destination,
+    polylines: walk ? walk.polylines : ride ? [] : [route.polyline], label,
     preview: Boolean(preview), sampleEmbed: preview?.stationMap, fallbackUrl,
+    liveLocation: followLocation && !preview, open: followLocation && transitLiveGuide.enabled,
     caption: preview ? t("서울역 광장 지도 · 예시 출발점 표시", "Seoul Station Plaza · Sample starting point") : "" });
 }
 
@@ -453,6 +458,7 @@ function transitRouteSteps(route) {
 }
 
 function clearTransitFollow() {
+  clearTransitLiveGuide();
   transitFollow.route = null;
   transitFollow.index = null;
   transitFollow.arrived = false;
@@ -471,9 +477,12 @@ function transitFollowSteps(route) {
   const lastRide = steps.findLastIndex((step) => step.mode === "ride");
   return steps.flatMap((step, index) => {
     if (step.mode === "walk") {
-      const boardingRide = index < firstRide ? route.rides[0] : null;
-      const pickup = transitStopName(boardingRide, "from");
-      return [{ ...step, boardingRide, title: pickup ? t(`${pickup}까지 걸어가세요`, `Walk to ${pickup}`)
+      const next = steps[index + 1];
+      const boardingRide = next?.mode === "ride" ? route.rides[next.rideIndex] : null;
+      const previous = boardingRide && index > firstRide ? steps.slice(0, index).findLast((item) => item.mode === "ride") : null;
+      const pickup = index < firstRide ? transitStopName(boardingRide, "from") : "";
+      return [{ ...step, boardingRide, previousRide: previous ? route.rides[previous.rideIndex] : null,
+        title: pickup ? t(`${pickup}까지 걸어가세요`, `Walk to ${pickup}`)
         : transitWalkLabel(index, firstRide, lastRide, true) }];
     }
     const ride = route.rides[step.rideIndex];
@@ -482,6 +491,93 @@ function transitFollowSteps(route) {
       : t("여기에서 타세요", "Board here") },
     { mode: "alight", ride, title: t("여기에서 내리세요", "Get off here") }];
   });
+}
+
+function transitStepUsesLiveLocation(step) {
+  return !globalThis.majungGuidedPreview && (step?.mode === "board" || Boolean(step?.boardingRide));
+}
+
+function transitLocationStatusText() {
+  return {
+    waiting: t("GPS 위치를 확인하고 있어요.", "Finding your GPS location…"),
+    tracking: t("GPS 위치를 갱신하고 있어요.", "Updating your GPS location."),
+    inaccurate: t("GPS 오차가 커요. 타는 곳을 직접 확인하고 다음 버튼을 누르세요.", "GPS is imprecise. Check the stop and use the next button."),
+    denied: t("위치 권한이 꺼져 있어요. 버튼으로 안내를 이어갈 수 있어요.", "Location permission is blocked. You can continue with the buttons."),
+    unavailable: t("GPS 위치를 가져오지 못했어요. 버튼으로 안내를 이어갈 수 있어요.", "GPS location is unavailable. You can continue with the buttons."),
+    unsupported: t("이 브라우저에서 GPS 추적을 사용할 수 없어요.", "GPS tracking is unavailable in this browser."),
+    off: t("GPS 추적이 꺼져 있어요.", "GPS tracking is off."),
+  }[transitLiveGuide.status];
+}
+
+function transitLocationButtonText() {
+  return transitLiveGuide.enabled ? t("GPS 추적 끄기", "Stop GPS tracking") : t("GPS 추적 켜기", "Start GPS tracking");
+}
+
+function refreshTransitLocationStatus(status) {
+  transitLiveGuide.status = status;
+  const message = shell.querySelector?.("[data-transit-live-status]");
+  if (message) message.textContent = transitLocationStatusText();
+  const control = shell.querySelector?.('[data-action="transit-follow/location"] span');
+  if (control) control.textContent = transitLocationButtonText();
+}
+
+function stopTransitLiveWatch() {
+  transitLiveLocation.stop();
+  transitLiveGuide.watching = false;
+  updateTransitMapLocation(null);
+}
+
+function clearTransitLiveGuide() {
+  stopTransitLiveWatch();
+  Object.assign(transitLiveGuide, { hash: null, enabled: false, status: "off" });
+}
+
+function transitLiveGuideIsCurrent(route) {
+  return ui.transitCompare && location.hash === transitLiveGuide.hash && transitFollow.route === route &&
+    selectedTransitRoute() === route && !transitFormDraft();
+}
+
+function syncTransitLiveGuide(route = transitFollow.route, step = route ? transitFollowSteps(route)[transitFollow.index] : null) {
+  if (!route || !transitLiveGuide.enabled || !transitLiveGuideIsCurrent(route) ||
+      !transitStepUsesLiveLocation(step) || document.hidden) {
+    if (transitLiveGuide.watching) stopTransitLiveWatch();
+    return;
+  }
+  if (globalThis.isSecureContext === false || location.protocol === "file:") {
+    transitLiveGuide.enabled = false;
+    refreshTransitLocationStatus("unsupported");
+    return;
+  }
+  const target = coordinatePair(step?.boardingRide?.fromLocation);
+  if (transitLiveGuide.watching) {
+    transitLiveLocation.setTarget(target);
+    return;
+  }
+  const started = transitLiveLocation.start({ target,
+    onPosition({ point }) {
+      if (transitLiveGuideIsCurrent(route) && !document.hidden) updateTransitMapLocation(point);
+    },
+    onArrival() {
+      if (!transitLiveGuideIsCurrent(route) || !transitLiveGuide.enabled || document.hidden) return;
+      const currentStep = transitFollowSteps(route)[transitFollow.index];
+      if (currentStep?.boardingRide) changeTransitFollow("next", { automatic: true });
+    },
+    onStatus(status) {
+      if (!transitLiveGuideIsCurrent(route)) return;
+      if (status === "denied" || status === "unsupported") {
+        transitLiveGuide.enabled = false;
+        stopTransitLiveWatch();
+      } else if (status === "unavailable") {
+        updateTransitMapLocation(null);
+      }
+      refreshTransitLocationStatus(status);
+    },
+  });
+  transitLiveGuide.watching = started;
+  if (!started) {
+    transitLiveGuide.enabled = false;
+    refreshTransitLocationStatus(transitLiveGuide.status);
+  }
 }
 
 function transitFollowRide(ride, mode) {
@@ -523,6 +619,9 @@ function transitFollowPanel(route) {
   if (index === null) return `<section class="ma-transit-confirmed" aria-labelledby="transit-follow-heading">
     <h2 id="transit-follow-heading" tabindex="-1">${esc(arrived ? t("도착했어요", "Arrived") : t("선택한 경로", "Route chosen"))}</h2>
     ${transitRouteOverview(route, [route])}
+    ${canGuide && steps.some(transitStepUsesLiveLocation) ? `<p class="ma-transit-gps-hint">${esc(t(
+      "위치를 허용하면 이 화면을 볼 때 승차 지점 근처에서 안내가 바뀌어요.",
+      "Allow location to advance the guide near the boarding stop while this screen is open."))}</p>` : ""}
     <div class="ma-transit-follow-actions">
     ${canGuide ? button("transit-follow/steps", t("단계별 길 안내", "Step-by-step directions"), "primary", "route") : ""}
     ${arrivalControl}</div>
@@ -534,18 +633,27 @@ function transitFollowPanel(route) {
     ? t("내렸어요", "I got off") : step?.boardingRide ? t("타는 곳에 도착했어요", "I’m at the stop")
       : t("도보 구간을 마쳤어요", "Finished walking");
   const number = new Intl.NumberFormat(state.lang);
+  const useLocation = transitStepUsesLiveLocation(step);
+  const previous = steps[index - 1];
+  const approach = previous?.boardingRide === step?.ride ? previous : null;
   return `<section class="ma-transit-follow" aria-labelledby="transit-follow-heading">
     <p class="ma-transit-follow-progress">${esc(t("이동 안내", "Route guide"))} ·
       ${esc(number.format(Math.min(index + 1, steps.length)) + " / " + number.format(steps.length))}</p>
     <h2 id="transit-follow-heading" tabindex="-1">${esc(title)}</h2>
     ${step?.ride ? transitFollowRide(step.ride, step.mode) : ""}
     ${step?.mode === "walk" ? `${Number.isFinite(step.minutes) ? `<p>${esc(t("도보", "Walk") + " " + travelMinutes(step.minutes))}</p>` : ""}
-      ${transitWalkInstructionList(step)}${step.boardingRide ? transitJourneyMap(route, step, step.boardingRide) : ""}
-      ${transitBoardingWalkMap(route, step.boardingRide)}` : ""}
+      ${transitWalkInstructionList(step)}` : ""}
+    ${useLocation ? `<p class="ma-transit-gps-hint" data-transit-live-status role="status">${esc(transitLocationStatusText())}</p>` : ""}
     ${stale ? `<p class="ma-travel-source">${esc(t("출발 전에 조회한 경로예요. 운행 변경은 지도에서 확인하세요.", "These steps use the route you started. Check Maps for service changes."))}</p>` : ""}
     <div class="actions ma-transit-follow-actions">
       ${step ? button("transit-follow/next", advance, "primary") : ""}
       ${step ? "" : arrivalControl}
+    </div>
+    ${step?.boardingRide ? transitJourneyMap(route, step, step.boardingRide, false, useLocation) : ""}
+    ${step?.mode === "board" && useLocation ? transitJourneyMap(route, approach, step.ride, true, true) : ""}
+    ${step?.boardingRide ? transitBoardingWalkMap(route, step.boardingRide, step.previousRide) : ""}
+    <div class="actions ma-transit-follow-actions">
+      ${useLocation ? button("transit-follow/location", transitLocationButtonText(), "light") : ""}
       ${index > 0 ? button("transit-follow/back", t("이전 단계", "Previous step"), "light") : ""}
       ${step ? button("transit-follow/end", t("선택한 경로", "Route summary"), "light") : ""}
     </div>
@@ -630,13 +738,15 @@ async function confirmTransitArrival(journey) {
   notify(t("도착을 기록했어요.", "Arrival marked."));
 }
 
-function changeTransitFollow(action) {
+function changeTransitFollow(action, { automatic = false } = {}) {
   if (ui.page !== "transit") return;
   const route = action === "start" ? activeTransitRoute() : selectedTransitRoute();
   if (action === "arrive" || (action === "arrive-menu" && transitDestinationOffersMenu()))
     return confirmTransitArrival(transitFollow.route);
   if (!route) return;
+  const focusWasInGuide = shell.querySelector?.(".ma-transit-follow")?.contains?.(document.activeElement);
   if (action === "start") {
+    clearTransitLiveGuide();
     transitFollow.route = route;
     transitFollow.index = null;
     transitFollow.arrived = false;
@@ -645,19 +755,53 @@ function changeTransitFollow(action) {
     ui.transitWeatherOpen = false;
   } else {
     if (transitFollow.route !== route) return;
-    if (action === "end") transitFollow.index = null;
-    if (action === "steps" && transitFollowSteps(route).length) transitFollow.index = 0;
+    const steps = transitFollowSteps(route);
+    if (action === "location") {
+      if (!transitStepUsesLiveLocation(steps[transitFollow.index])) return;
+      transitLiveGuide.enabled = !transitLiveGuide.enabled;
+      if (transitLiveGuide.enabled) {
+        transitLiveGuide.hash = location.hash;
+        syncTransitLiveGuide(route, steps[transitFollow.index]);
+        shell.querySelector?.(".ma-transit-follow [data-transit-map]")?.setAttribute("open", "");
+      } else {
+        stopTransitLiveWatch();
+        refreshTransitLocationStatus("off");
+      }
+      return;
+    }
+    if (action === "end") {
+      clearTransitLiveGuide();
+      transitFollow.index = null;
+    }
+    if (action === "steps" && steps.length) {
+      clearTransitLiveGuide();
+      transitFollow.index = 0;
+      if (steps.some(transitStepUsesLiveLocation)) {
+        transitLiveGuide.hash = location.hash;
+        transitLiveGuide.enabled = true;
+      }
+    }
     if (Number.isInteger(transitFollow.index)) {
       if (action === "back") transitFollow.index = Math.max(0, transitFollow.index - 1);
-      if (action === "next") transitFollow.index = Math.min(transitFollowSteps(route).length, transitFollow.index + 1);
+      if (action === "next") transitFollow.index = Math.min(steps.length, transitFollow.index + 1);
     }
   }
   render();
   const focus = shell.querySelector?.("#transit-follow-heading") ||
     shell.querySelector?.('[data-action="transit-follow/start"]') ||
     shell.querySelector?.('form[data-form="transit"] button[type="submit"]');
-  focus?.focus();
+  if (automatic) {
+    if (focusWasInGuide) focus?.focus({ preventScroll: true });
+    notify(t("승차 지점 근처예요. 승차 안내를 확인하세요.", "Near the boarding stop. Check the boarding instructions."));
+  } else focus?.focus();
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopTransitLiveWatch();
+  else syncTransitLiveGuide();
+});
+window.addEventListener("pagehide", stopTransitLiveWatch);
+window.addEventListener("pageshow", () => syncTransitLiveGuide());
 
 function transitRouteDetail(route) {
   const departure = route.departure && travelTimeLabel(route.departure);

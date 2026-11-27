@@ -74,7 +74,9 @@ python docs/majung/serve.py
 
 앱 안에서 GPS 출발점과 승차 지점을 지도에 표시하려면 **Environment**에 `MAJUNG_GOOGLE_MAPS_BROWSER_KEY`를 추가합니다. Google Cloud에서 Maps JavaScript API용 브라우저 키를 별도로 만들고, 애플리케이션 제한은 **웹사이트**, 허용 사이트는 `https://majung-mobility-preview.onrender.com/*`로 지정합니다. API 제한은 **Maps JavaScript API**로 설정합니다. 이 키는 지도 로딩 시 브라우저에 전달됩니다. 서버용 `MAJUNG_GOOGLE_ROUTES_KEY`는 별도로 보관합니다. [Google Maps JavaScript API 키 설정](https://developers.google.com/maps/documentation/javascript/get-api-key)
 
-휴대폰에서 **현재 위치를 출발지로 → 승차 지점까지 지도 보기**를 눌러 확인합니다. 지도는 위치를 조회할 때 받은 GPS 좌표를 출발점으로 쓰고, Routes가 도보 경로 좌표를 제공하면 지도에 선을 표시합니다. 광장시장 체험의 지도는 서울역 광장 예시 위치를 표시합니다. [Google Routes 경로 좌표](https://developers.google.com/maps/documentation/routes/traffic_on_polylines)
+휴대폰에서 **현재 위치를 출발지로 → 이 경로로 이동 → 단계별 길 안내**를 누르고 위치를 허용합니다. 첫 승차 지점이나 환승 정류장까지 걷는 동안 파란 핀이 GPS 위치를 따라 움직입니다. 승차 지점 근처에서 충분히 정확한 위치가 두 번 확인되면 승차 안내가 열립니다. **탔어요**로 승차를 확인하고, GPS 오차가 크거나 권한이 꺼진 경우 **타는 곳에 도착했어요**로 진행합니다. **GPS 추적 끄기**를 누르거나 안내 화면을 벗어나면 위치 구독을 해제합니다.
+
+Routes가 도보 경로 좌표를 제공하면 지도에 경로선을 표시합니다. 광장시장 체험은 서울역 광장 예시 위치로 동작합니다. [Google Routes 경로 좌표](https://developers.google.com/maps/documentation/routes/traffic_on_polylines)
 
 무료 인스턴스는 유입이 없으면 쉬고 첫 접속에서 다시 시작할 수 있습니다. [Render 무료 플랜](https://render.com/docs/free)
 

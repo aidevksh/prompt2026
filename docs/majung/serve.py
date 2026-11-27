@@ -43,7 +43,7 @@ FILES.update(f"/styles/{name}.css" for name in (
 FILES.update(f"/scripts/{name}.js" for name in (
     "app", "assistant", "catalog", "command", "community", "conditions", "guided-preview",
     "context", "decisions", "dialogue", "discovery", "handsfree", "i18n",
-    "menu", "records", "routes", "studio", "transit", "transit-map", "views", "vision", "voice", "itinerary",
+    "menu", "records", "routes", "studio", "transit", "transit-live-location", "transit-map", "views", "vision", "voice", "itinerary",
     "planner-engine", "planner-data", "planner-model", "planner-ui", "planner-save",
     "planner-journey", "planner-languages",
 ))

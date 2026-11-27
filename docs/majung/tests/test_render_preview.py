@@ -82,6 +82,17 @@ class RenderPreviewTests(unittest.TestCase):
                 self.assertTrue(body.strip())
                 self.assertEqual(self.request("HEAD", path)[0], 200)
 
+    def test_live_location_script_is_served_with_the_phone_app(self):
+        path = "/scripts/transit-live-location.js"
+        status, _, html = self.request("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertIn(b'src="scripts/transit-live-location.js"', html)
+        status, headers, script = self.request("GET", path)
+        self.assertEqual(status, 200)
+        self.assertIn("javascript", headers["Content-Type"])
+        self.assertIn(b"function createTransitLiveLocation", script)
+        self.assertEqual(self.request("GET", path, password=None)[0], 401)
+
     def test_demo_assets_are_available_only_after_authentication(self):
         resources = [
             ("/majung-round-one-demo.html", "text/html", b'data-testid="demo-start"'),
