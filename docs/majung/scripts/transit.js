@@ -341,41 +341,37 @@ function transitStop(label, name, location, at, alternateName, { nameLang = "", 
   </div>`;
 }
 
-const transitStopSources = {
-  seoul_bus: ["https://data.seoul.go.kr/dataList/OA-1095/L/1/datasetView.do", "서울 열린데이터광장", "Seoul Open Data Plaza"],
-  seoul_subway: ["https://www.data.go.kr/data/15098251/fileData.do", "서울교통공사 운행시각표", "Seoul Metro timetable"],
-};
+const transitStopSources = new Set(["seoul_bus", "seoul_subway"]);
 
-function transitIntermediateStops(ride, bilingual = state.lang !== "ko") {
-  const count = Number.isSafeInteger(ride.stopCount) && ride.stopCount > 0 ? ride.stopCount - 1 : null;
-  const countLabel = count === null ? "" : count === 0 ? t("중간 정차 없음", "No stops in between")
-    : t("중간 정차", "Stops in between") + " · " + new Intl.NumberFormat(state.lang).format(count) + t("곳", "");
-  const source = Object.hasOwn(transitStopSources, ride.stopSource) ? transitStopSources[ride.stopSource] : null;
+function transitIntermediateCount(ride) {
+  return Number.isSafeInteger(ride.stopCount) && ride.stopCount > 0 ? ride.stopCount - 1 : null;
+}
+
+function transitStopCount(count) {
+  if (count === null) return "";
+  const amount = new Intl.NumberFormat(state.lang).format(count);
+  const label = count === 0 ? t("중간 없음", "No stops in between")
+    : `${t("중간", "Stops in between")} ${amount}${t("곳", "")}`;
+  return `<p class="ma-transit-stop-count" data-transit-stop-count>${esc(label)}</p>`;
+}
+
+function transitIntermediateStops(ride) {
+  const count = transitIntermediateCount(ride);
   const stops = ride.intermediateStops;
-  const hasStopList = count > 0 && source && Array.isArray(stops) && stops.length === count &&
-    stops.every((stop) => typeof stop?.name === "string" && stop.name.trim());
-  const list = hasStopList ? `<ol class="ma-transit-stop-list" aria-label="${esc(t("중간 정차 순서", "Intermediate stops in order"))}">
+  if (!(count > 0 && transitStopSources.has(ride.stopSource) && Array.isArray(stops) && stops.length === count &&
+    stops.every((stop) => typeof stop?.name === "string" && stop.name.trim()))) return "";
+  return `<ol class="ma-transit-stop-list" aria-label="${esc(t("중간 정차 순서", "Intermediate stops in order"))}">
     ${stops.map(({name, englishName}) => `<li><span lang="ko" dir="auto">${esc(name)}</span>
-      ${bilingual && typeof englishName === "string" && englishName.trim() && englishName !== name
-        ? `<small lang="en" dir="auto">${esc(englishName)}</small>` : ""}</li>`).join("")}</ol>` : "";
-  const confirmed = source && (hasStopList || (count === 0 && ride.fromKorean && ride.toKorean));
-  const credit = confirmed ? `<a class="ma-transit-stop-credit" href="${esc(source[0])}" target="_blank" rel="noopener noreferrer">
-    ${esc(t("정차 정보", "Stop data"))} · ${esc(t(source[1], source[2]))}</a>` : "";
-  const missing = !hasStopList && count !== 0
-    ? t("중간 정차 이름은 확인할 수 없어요.", "Intermediate stop names unavailable.") : "";
-  return { countLabel, list, credit, missing };
+      ${state.lang !== "ko" && typeof englishName === "string" && englishName.trim() && englishName !== name
+        ? `<small lang="en" dir="auto">${esc(englishName)}</small>` : ""}</li>`).join("")}</ol>`;
 }
 
 function transitRideDetail(ride) {
   const board = transitStop(t("승차", "Board"), ride.from, ride.fromLocation, ride.boardAt, ride.fromKorean);
   const alight = transitStop(t("하차", "Get off"), ride.to, ride.toLocation, ride.alightAt, ride.toKorean);
-  const { countLabel, list, credit, missing } = transitIntermediateStops(ride);
   return `<li><strong dir="auto">${esc([rideVehicle(ride.vehicle), ride.line].filter(Boolean).join(" · "))}</strong>
     ${ride.headsign ? `<small dir="auto">${esc(ride.headsign.replace(/\s+방면$/, ""))} · ${esc(t("방면", "Direction"))}</small>` : ""}
-    <div class="ma-transit-stops">${board}
-      ${countLabel ? `<p class="ma-transit-stop-count">${esc(countLabel)}</p>` : ""}
-      ${missing ? `<p class="ma-transit-stop-missing">${esc(missing)}</p>` : ""}${list}${alight}${credit}
-    </div></li>`;
+    <div class="ma-transit-stops">${board}${transitStopCount(transitIntermediateCount(ride))}${alight}</div></li>`;
 }
 
 function transitJourneySteps(route) {
@@ -410,7 +406,7 @@ function transitRideStop(ride, key, label, showTime = true) {
   const alternative = english || provided;
   const name = korean || alternative || t("현장 표지판에서 확인", "Check local signs");
   return transitStop(label, name, null, showTime ? (key === "from" ? ride.boardAt : ride.alightAt) : "",
-    korean ? alternative : "", { nameLang: korean ? "ko" : english ? "en" : state.lang,
+    korean && state.lang !== "ko" ? alternative : "", { nameLang: korean ? "ko" : english ? "en" : state.lang,
       alternateLang: english ? "en" : state.lang });
 }
 
@@ -539,7 +535,7 @@ function transitFollowSteps(route) {
       ? t("다음 노선으로 갈아타세요", "Board your next service")
       : t("여기에서 타세요", "Board here") },
     { mode: "alight", ride, transfer: step.rideIndex < route.rides.length - 1,
-      title: t("여기에서 내리세요", "Get off here") }];
+      title: t("내릴 곳", "Where to get off") }];
   });
 }
 
@@ -633,31 +629,23 @@ function syncTransitLiveGuide(route = transitFollow.route, step = route ? transi
 function transitFollowRide(ride, mode, transfer) {
   const boarding = mode === "board";
   const key = boarding ? "from" : "to";
-  const label = boarding ? t("타는 곳", "Board at") : transfer
-    ? t("환승 하차", "Get off to transfer") : t("내리는 곳", "Get off at");
+  const label = !boarding && transfer ? t("환승 하차", "Get off to transfer") : "";
   const line = [rideVehicle(ride.vehicle), transitRideLine(ride)].filter(Boolean).join(" · ");
   return `<p class="ma-transit-follow-line" dir="auto">${esc(line)}</p>
     <div class="ma-transit-primary-stop">${transitRideStop(ride, key, label)}</div>
     ${boarding && ride.headsign ? `<p dir="auto">${esc(ride.headsign.replace(/\s+방면$/, ""))} · ${esc(t("방면", "Direction"))}</p>` : ""}
-    ${boarding && transitStopName(ride, "to") ? `<div class="ma-transit-next-stop">${transitRideStop(ride, "to", t("내리는 곳", "Get off at"), false)}</div>` : ""}`;
+    ${boarding && transitStopName(ride, "to") ? `<div class="ma-transit-next-stop">${transitRideStop(ride, "to", t("내리는 곳", "Get off at"), false)}</div>` : ""}
+    ${boarding ? transitStopCount(transitIntermediateCount(ride)) : ""}`;
 }
 
 function transitFollowStopOrder(ride) {
-  const { countLabel, list, credit, missing } = transitIntermediateStops(ride, true);
-  return `<section class="ma-transit-follow-stops" aria-label="${esc(t("정차 순서", "Stop order"))}">
-    <p>${esc([countLabel, missing].filter(Boolean).join(" · "))}</p>${list}${credit}</section>`;
-}
-
-function transitRouteStopOrder(route) {
-  if (!route.rides.length) return "";
-  return `<section class="ma-transit-route-stop-order" aria-labelledby="transit-stop-order-heading">
-    <h3 id="transit-stop-order-heading">${esc(t("정차 순서", "Stop order"))}</h3>
-    ${route.rides.map((ride) => `<article class="ma-transit-route-stop-group">
-      <strong dir="auto">${esc([rideVehicle(ride.vehicle), transitRideLine(ride)].filter(Boolean).join(" · "))}</strong>
-      ${transitRideStop(ride, "from", t("타는 곳", "Board at"), false)}
-      ${transitFollowStopOrder(ride)}
-      ${transitRideStop(ride, "to", t("내리는 곳", "Get off at"), false)}
-    </article>`).join("")}</section>`;
+  const list = transitIntermediateStops(ride);
+  const count = transitIntermediateCount(ride);
+  if (!list) return count > 0 ? transitStopCount(count) : "";
+  const title = ride.stopSource === "seoul_subway" ? t("지나는 역", "Stops along the way")
+    : t("지나는 정류장", "Stops along the way");
+  return `<section class="ma-transit-follow-stops" aria-labelledby="transit-intermediate-heading">
+    <h3 id="transit-intermediate-heading">${esc(title)}</h3>${list}</section>`;
 }
 
 function transitFollowPanel(route) {
@@ -676,8 +664,8 @@ function transitFollowPanel(route) {
     <h2 id="transit-follow-heading" tabindex="-1">${esc(arrived ? t("도착했어요", "Arrived") : t("선택한 경로", "Route chosen"))}</h2>
     ${transitRouteOverview(route, [route])}
     ${canGuide && steps.some(transitStepUsesLiveLocation) ? `<p class="ma-transit-gps-hint">${esc(t(
-      "위치를 허용하면 이 화면을 볼 때 승차 지점 근처에서 안내가 바뀌어요.",
-      "Allow location to advance the guide near the boarding stop while this screen is open."))}</p>` : ""}
+      "위치를 허용하면 타는 곳에서 안내가 바뀌어요.",
+      "Allow location to advance the guide at the boarding stop."))}</p>` : ""}
     <div class="ma-transit-follow-actions">
     ${canGuide ? button("transit-follow/steps", t("단계별 길 안내", "Step-by-step directions"), "primary", "route") : ""}
     ${arrivalControl}</div>
@@ -691,8 +679,8 @@ function transitFollowPanel(route) {
   const number = new Intl.NumberFormat(state.lang);
   const useLocation = transitStepUsesLiveLocation(step);
   return `<section class="ma-transit-follow" aria-labelledby="transit-follow-heading">
-    <p class="ma-transit-follow-progress">${esc(t("이동 안내", "Route guide"))} ·
-      ${esc(number.format(Math.min(index + 1, steps.length)) + " / " + number.format(steps.length))}</p>
+    ${step?.ride ? "" : `<p class="ma-transit-follow-progress">${esc(t("이동 안내", "Route guide"))} ·
+      ${esc(number.format(Math.min(index + 1, steps.length)) + " / " + number.format(steps.length))}</p>`}
     <h2 id="transit-follow-heading" tabindex="-1">${esc(title)}</h2>
     ${step?.ride ? transitFollowRide(step.ride, step.mode, step.transfer) : ""}
     ${step?.mode === "walk" ? `${Number.isFinite(step.minutes) ? `<p>${esc(t("도보", "Walk") + " " + travelMinutes(step.minutes))}</p>` : ""}
@@ -704,7 +692,7 @@ function transitFollowPanel(route) {
       ${step ? "" : arrivalControl}
     </div>
     ${step?.boardingRide ? transitJourneyMap(route, step, step.boardingRide, false, useLocation) : ""}
-    ${step?.ride ? transitFollowStopOrder(step.ride) : ""}
+    ${step?.mode === "alight" ? transitFollowStopOrder(step.ride) : ""}
     ${step?.ride ? transitBusStopMap(step.ride) : ""}
     ${step?.boardingRide ? transitBoardingWalkMap(route, step.boardingRide, step.previousRide) : ""}
     <div class="actions ma-transit-follow-actions">
@@ -906,6 +894,9 @@ function transitRouteOverview(route, alternatives) {
     : t("먼저 타는 곳까지 걷기", "First: walk to the boarding stop");
   const firstInstruction = walkToBoard ? transitWalkInstructions(firstStep)[0] : "";
   const onward = route.rides.length > 1 ? transitModes(route) : "";
+  const stopCounts = route.rides.map(transitIntermediateCount);
+  const routeStopCount = stopCounts.length && stopCounts.every(Number.isSafeInteger)
+    ? stopCounts.reduce((total, count) => total + count, 0) : null;
   const planned = transitArrivalStop();
   const expected = Date.parse(route.arrival);
   const late = planned && Math.ceil((expected - Date.parse(stopSlot(planned) + ":00+09:00")) / 60000);
@@ -923,6 +914,7 @@ function transitRouteOverview(route, alternatives) {
       <strong class="ma-transit-route-vehicle" dir="auto">${esc(title)}</strong>
       ${transitKeyStops(route.rides)}
       ${onward && onward !== vehicle ? `<span>${esc(onward)}</span>` : ""}
+      ${transitStopCount(routeStopCount)}
       <span class="ma-transit-route-timing">${esc(timing)}</span>
       ${!walkToBoard && (!ride || route.rides.some(isTransitBus)) ? transitJourneyMap(route, null, null, true) : ""}
     </div>
@@ -995,11 +987,8 @@ function transitResults() {
   if (!route) return note(t("조회한 경로가 오래됐어요. 출발 전에 다시 조회하세요.", "Refresh the route before leaving.")) +
     button("transit-refresh", t("경로 다시 조회", "Refresh routes"), "chip", "route");
   const guide = transitFollowPanel(route);
-  const following = transitFollow.route === route;
-  const showStopOrder = !following || (transitFollow.index === null && !transitFollow.arrived);
   return `<div class="ma-transit-recommendation">
-    ${following ? guide : transitRouteOverview(route, result.routes) + guide}
-    ${showStopOrder ? transitRouteStopOrder(route) : ""}
+    ${transitFollow.route === route ? guide : transitRouteOverview(route, result.routes) + guide}
     ${state.stepfree ? note(t("엘리베이터 운행 상태는 확인되지 않았어요.", "Lift status not verified")) : ""}
     </div>
     ${activeTransitRoute() ? transitRouteComparison(result.routes) : ""}`;

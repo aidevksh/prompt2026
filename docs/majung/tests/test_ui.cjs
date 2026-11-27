@@ -479,6 +479,8 @@ test("a chosen mixed transit route advances manually after the route lookup ages
     Object.assign(transitLookup, { result: { status: "ok", routes: [preferred, alternative] }, checkedAt: Date.now() });
     assert.match(transitResults(), /Use this route/);
     assert.match(transitResults(), /Key stations and stops[\s\S]*Board at[\s\S]*서울역버스환승센터[\s\S]*Transfer at[\s\S]*삼각지역[\s\S]*Get off at[\s\S]*이촌역/);
+    assert.match(transitResults(), /Stops in between 3/);
+    assert.doesNotMatch(transitResults(), /신용산|ma-transit-stop-list/);
     dispatch("transit-follow/start");
     assert.match(transitFollowPanel(preferred), /Route chosen[\s\S]*Step-by-step directions[\s\S]*I’ve arrived/);
     dispatch("transit-follow/steps");
@@ -488,14 +490,15 @@ test("a chosen mixed transit route advances manually after the route lookup ages
     transitLookup.checkedAt = Date.now() - 301000;
     assert.equal(activeTransitRoute(), null);
     dispatch("transit-follow/next");
-    assert.match(transitFollowPanel(preferred), /Get off here[\s\S]*Get off to transfer[\s\S]*삼각지역[\s\S]*Intermediate stop names unavailable\./);
+    assert.match(transitFollowPanel(preferred), /Where to get off[\s\S]*Get off to transfer[\s\S]*삼각지역[\s\S]*Stops in between 2/);
     assert.match(transitResults(), /These steps use the route you started/);
     dispatch("transit-follow/next");
     assert.match(transitFollowPanel(preferred), /Walk to transfer/);
     dispatch("transit-follow/next");
     assert.match(transitFollowPanel(preferred), /Board your next service[\s\S]*삼각지역[\s\S]*lang="en"[\s\S]*Samgakji/);
     dispatch("transit-follow/next");
-    assert.match(transitFollowPanel(preferred), /Get off here[\s\S]*이촌역[\s\S]*신용산[\s\S]*Sinyongsan[\s\S]*Seoul Metro timetable/);
+    assert.match(transitFollowPanel(preferred), /Where to get off[\s\S]*이촌역[\s\S]*I got off[\s\S]*신용산[\s\S]*Sinyongsan/);
+    assert.doesNotMatch(transitFollowPanel(preferred), /Seoul Metro timetable|Stop data/);
     dispatch("transit-follow/back");
     assert.match(transitFollowPanel(preferred), /Board your next service/);
     for (let i = 0; i < 3; i++) dispatch("transit-follow/next");
@@ -520,19 +523,19 @@ test("transit details show boarding, intermediate stop counts, and exact map pin
       { vehicle: "BUS", line: "502", from: "박물관", to: "용산역" },
     ];
     const details = transitRouteDetail({ rides, fareKrw: null });
-    assert.match(details, /승차[\s\S]*서울역[\s\S]*중간 정차 · 3곳[\s\S]*하차[\s\S]*이촌역/);
+    assert.match(details, /승차[\s\S]*서울역[\s\S]*중간 3곳[\s\S]*하차[\s\S]*이촌역/);
     assert.match(details, /오이도 · 방면/);
     assert.match(details, /datetime="2026-12-10T09:13:00\+09:00"/);
     assert.match(details, /query=37\.555%2C126\.9707/);
     assert.match(details, /query=37\.5223%2C126\.9735/);
     assert.match(details, /aria-label="승차 · 서울역 · 지도에서 보기"/);
-    assert.match(details, /중간 정차 없음/);
+    assert.match(details, /중간 없음/);
     assert.equal([...details.matchAll(/ma-transit-stop-count/g)].length, 2);
     assert.equal([...details.matchAll(/maps\/search/g)].length, 2);
   `);
 });
 
-test("transit details list verified intermediate stops in journey order for each ride", () => {
+test("after boarding, transit guidance lists verified stops in order without source labels", () => {
   const { run } = loadApp();
   run(String.raw`
     const subway = { vehicle: "SUBWAY", line: "4호선", from: "서울역", to: "이촌역", stopCount: 4,
@@ -542,16 +545,18 @@ test("transit details list verified intermediate stops in journey order for each
     const bus = { vehicle: "BUS", line: "400", from: "이촌역", to: "국립중앙박물관", stopCount: 2,
       stopSource: "seoul_bus", intermediateStops: [{ name: "용산가족공원" }] };
     const details = transitRouteDetail({ rides: [subway, bus], fareKrw: null });
-    assert.match(details, /서울역[\s\S]*숙대입구[\s\S]*삼각지[\s\S]*신용산[\s\S]*이촌역[\s\S]*용산가족공원[\s\S]*국립중앙박물관/);
-    assert.match(details, /data\.go\.kr\/data\/15098251/);
-    assert.match(details, /data\.seoul\.go\.kr\/dataList\/OA-1095/);
-    assert.doesNotMatch(details, /Sookmyung/);
+    assert.match(details, /서울역[\s\S]*중간 3곳[\s\S]*이촌역[\s\S]*중간 1곳[\s\S]*국립중앙박물관/);
+    assert.doesNotMatch(details, /숙대입구|용산가족공원|정차 정보/);
+    const subwayStops = transitFollowStopOrder(subway);
+    assert.match(subwayStops, /지나는 역[\s\S]*숙대입구[\s\S]*삼각지[\s\S]*신용산/);
+    assert.doesNotMatch(subwayStops, /Sookmyung|서울교통공사/);
+    assert.match(transitFollowStopOrder(bus), /지나는 정류장[\s\S]*용산가족공원/);
 
     state.lang = "en";
-    assert.match(transitRideDetail(subway), /lang="en" dir="auto">Sookmyung Women&#39;s University/);
-    const countOnly = transitRideDetail({ ...bus, stopCount: 3 });
-    assert.match(countOnly, /Stops in between · 2/);
-    assert.doesNotMatch(countOnly, /용산가족공원|ma-transit-stop-credit/);
+    assert.match(transitFollowStopOrder(subway), /lang="en" dir="auto">Sookmyung Women&#39;s University/);
+    const countOnly = transitFollowStopOrder({ ...bus, stopCount: 3 });
+    assert.match(countOnly, /Stops in between 2/);
+    assert.doesNotMatch(countOnly, /용산가족공원|ma-transit-stop-list/);
   `);
 });
 

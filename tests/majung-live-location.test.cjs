@@ -96,7 +96,7 @@ function installMapSdk() {
 }
 
 async function openGuide(t, { width = 320, rain = false, coordinates = true, browserKey = 'test-browser-key',
-  overview = false } = {}) {
+  overview = false, large = false } = {}) {
   const page = await browser.newPage({ locale: 'en-US', timezoneId: 'Asia/Seoul', isMobile: true, hasTouch: true,
     viewport: { width, height: width === 320 ? 800 : 844 } });
   t.after(() => page.close());
@@ -104,8 +104,8 @@ async function openGuide(t, { width = 320, rain = false, coordinates = true, bro
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   t.after(() => assert.deepEqual(errors, []));
-  await page.addInitScript(origin => {
-    localStorage.setItem('majung.travel.v1', JSON.stringify({ version: 1,
+  await page.addInitScript(({ origin, large }) => {
+    localStorage.setItem('majung.travel.v1', JSON.stringify({ version: 1, large,
       itinerary: [{ id: 'market-trip', place: 'market', name: '', date: '2026-11-24', time: '15:00', cost: 0 }],
     }));
     const query = navigator.permissions.query.bind(navigator.permissions);
@@ -132,7 +132,7 @@ async function openGuide(t, { width = 320, rain = false, coordinates = true, bro
       return id;
     };
     navigator.geolocation.clearWatch = id => probe.cleared.push(id);
-  }, origin);
+  }, { origin, large });
   await page.route('**/*', route => {
     const target = new URL(route.request().url());
     if (target.hostname === 'maps.googleapis.com' && target.pathname === '/maps/api/js') {
@@ -189,13 +189,20 @@ async function expectIntermediateStops(stops, expected) {
   assert.deepEqual(await stops.locator('li [lang="ko"]').allTextContents(), expected);
 }
 
+async function expectStopCountOnly(scope, count) {
+  const summary = scope.locator('[data-transit-stop-count]:visible');
+  assert.equal(await summary.count(), 1);
+  assert.equal(await summary.innerText(), 'Stops in between ' + count);
+  assert.equal(await scope.locator('.ma-transit-stop-list').count(), 0);
+}
+
 test('live GPS prompts boarding, then shows the relevant stops and map on phone screens', async t => {
   for (const [width, rain, stop, approach] of [
     [320, false, station, 'Walk to Seoul Station'],
     [390, true, busStop, 'Walk to Seoul Station Bus Center'],
   ]) {
     await t.test(`${width}px: ${approach}`, async t => {
-      const page = await openGuide(t, { width, rain });
+      const page = await openGuide(t, { width, rain, large: width === 320 });
       const heading = page.locator('#transit-follow-heading');
       const guide = page.locator('.ma-transit-follow');
       const map = guide.locator('details[data-transit-live-map]');
@@ -205,6 +212,7 @@ test('live GPS prompts boarding, then shows the relevant stops and map on phone 
       const stops = guide.locator('.ma-transit-follow-stops .ma-transit-stop-list');
       const expectedStops = rain ? busIntermediate : subwayIntermediate;
       assert.equal(await heading.innerText(), approach);
+      assert.equal(await page.locator('html.large').count(), width === 320 ? 1 : 0);
       assert.equal(await page.evaluate(() => window.gpsProbe.starts), 1);
       assert.equal(await map.evaluate(element => element.open), true);
       await frame.waitFor();
@@ -228,9 +236,9 @@ test('live GPS prompts boarding, then shows the relevant stops and map on phone 
       await sendFix(page, stop);
       await page.getByRole('heading', { name: 'Board here', exact: true }).waitFor();
       assert.deepEqual(await page.evaluate(() => window.gpsProbe.cleared), [0]);
-      assert.ok(await primaryStop.getByText('Board at', { exact: true }).isVisible());
+      assert.equal(await primaryStop.getByText('Board at', { exact: true }).count(), 0);
       assert.match(await primaryStop.innerText(), rain ? /Seoul Station Bus Center/ : /Seoul Station/);
-      assert.match(await guide.locator('.ma-transit-next-stop').innerText(), /Jongno 5-ga/);
+      assert.match(await guide.locator('.ma-transit-next-stop').innerText(), /Get off at[\s\S]*Jongno 5-ga/);
       if (rain) {
         assert.ok(await stopMap.getByText('Show bus stops on map', { exact: true }).isVisible());
         assert.equal(await stopMap.evaluate(element => element.open), false);
@@ -239,13 +247,16 @@ test('live GPS prompts boarding, then shows the relevant stops and map on phone 
         assert.equal(await guide.locator('a[href*="/maps/search/"]').count(), 0);
       }
       const boarded = page.getByRole('button', { name: 'I boarded', exact: true });
-      assert.equal(await boarded.isVisible(), true);
-      await expectIntermediateStops(stops, expectedStops);
+      const boardButton = await boarded.boundingBox();
+      assert.ok(boardButton.height >= 44 && boardButton.x >= -1 && boardButton.x + boardButton.width <= width + 1);
+      await expectStopCountOnly(guide, 3);
       await boarded.tap();
-      assert.equal(await heading.innerText(), 'Get off here');
-      assert.ok(await primaryStop.getByText('Get off at', { exact: true }).isVisible());
+      assert.equal(await heading.innerText(), 'Where to get off');
+      assert.equal(await primaryStop.getByText('Get off at', { exact: true }).count(), 0);
       assert.match(await primaryStop.innerText(), /Jongno 5-ga/);
       await expectIntermediateStops(stops, expectedStops);
+      assert.equal(await guide.locator('.ma-transit-stop-credit').count(), 0);
+      assert.doesNotMatch(await guide.innerText(), /Stop data|Seoul Metro timetable|Seoul Open Data Plaza/);
       assert.ok(await stops.evaluate(list => {
         const action = list.closest('.ma-transit-follow').querySelector('[data-action="transit-follow/next"]');
         return Boolean(action.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -264,20 +275,19 @@ test('live GPS prompts boarding, then shows the relevant stops and map on phone 
   }
 });
 
-test('the suggested and chosen route show the complete stop order before entering the guide', async t => {
+test('the suggested and chosen route show one stop count before entering the guide', async t => {
   const page = await openGuide(t, { width: 390, overview: true });
-  const order = page.locator('.ma-transit-route-stop-order');
-  const list = order.locator('.ma-transit-stop-list');
+  const stops = page.locator('.ma-transit-key-stops');
+  const main = page.locator('main');
   const useRoute = page.getByRole('button', { name: 'Use this route', exact: true });
   const guide = page.getByRole('button', { name: 'Step-by-step directions', exact: true });
 
-  await expectIntermediateStops(list, subwayIntermediate);
-  assert.match(await order.innerText(), /Seoul Station[\s\S]*시청[\s\S]*종각[\s\S]*종로3가[\s\S]*Jongno 5-ga/);
-  assert.ok((await order.boundingBox()).y >= (await useRoute.boundingBox()).y);
+  await expectStopCountOnly(main, 3);
+  assert.match(await stops.innerText(), /Board at[\s\S]*Seoul Station[\s\S]*Get off at[\s\S]*Jongno 5-ga/);
   await useRoute.tap();
   await guide.waitFor();
-  await expectIntermediateStops(list, subwayIntermediate);
-  assert.ok((await order.boundingBox()).y >= (await guide.boundingBox()).y);
+  await expectStopCountOnly(main, 3);
+  assert.match(await stops.innerText(), /Board at[\s\S]*Seoul Station[\s\S]*Get off at[\s\S]*Jongno 5-ga/);
 });
 
 test('a fresh second read confirms arrival when the phone remains still', async t => {
