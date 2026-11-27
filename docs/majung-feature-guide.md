@@ -64,13 +64,17 @@ python docs/majung/serve.py
 | 기상청 | 공공데이터포털에서 단기예보 조회서비스의 활용을 신청하고 API 키를 `MAJUNG_KMA_SERVICE_KEY`에 넣습니다. | **이동 안내 → 날씨 자세히**에서 해당 시각의 기상청 자료가 있으면 출처가 기상청으로 표시됩니다. |
 | ECMWF 예보 | 시연·평가 환경은 Open-Meteo의 공개 호스트를 사용합니다. 상용 서비스에서 Open-Meteo를 쓰려면 계약에 맞는 키를 `MAJUNG_OPEN_METEO_API_KEY`에 넣어 전용 호스트를 사용합니다. | 기상청 자료를 가져오지 못하는 시간대에 `ECMWF IFS · Open-Meteo` 출처와 예보 시각을 확인합니다. |
 
-환경 변수는 서버를 시작하는 프로세스나 배포 환경의 비밀 설정에 지정하고 서버를 재시작합니다. 키는 브라우저 번들과 Git에 넣지 않습니다. 배포할 때 Google의 출처 표시, 이용약관·개인정보처리방침 요구사항과 Open-Meteo 이용 조건을 확인합니다. [Google Routes 설정](https://developers.google.com/maps/documentation/routes/get-api-key) · [Google 키 제한](https://developers.google.com/maps/api-security-best-practices) · [Google Routes 정책](https://developers.google.com/maps/documentation/routes/policies) · [기상청 단기예보 API](https://www.data.go.kr/data/15084084/openapi.do) · [Open-Meteo 이용 조건](https://open-meteo.com/en/terms)
+키는 서버 실행 환경에 등록합니다. 값을 바꿨으면 로컬 서버를 다시 실행하거나 Render에서 재배포합니다. 키 값은 Git에 올리지 않습니다. 배포할 때 Google의 출처 표시, 이용약관·개인정보처리방침 요구사항과 Open-Meteo 이용 조건을 확인합니다. [Google Routes 설정](https://developers.google.com/maps/documentation/routes/get-api-key) · [Google 키 제한](https://developers.google.com/maps/api-security-best-practices) · [Google Routes 정책](https://developers.google.com/maps/documentation/routes/policies) · [기상청 단기예보 API](https://www.data.go.kr/data/15084084/openapi.do) · [Open-Meteo 이용 조건](https://open-meteo.com/en/terms)
 
-### Render 무료 미리보기와 고정 주소
+### Render 팀 공용 미리보기
 
-1. [Render 대시보드](https://dashboard.render.com/)에서 **New → Blueprint**를 선택하고 `aidevksh/prompt2026` 저장소의 `codex/majung-feature` 브랜치를 연결합니다. Blueprint 경로는 저장소 루트의 [`render.yaml`](../render.yaml)입니다. 생성 화면에서 `majung-mobility-preview` Web Service 한 개와 **Free** 플랜을 확인합니다. [Render Blueprint 설정](https://render.com/docs/infrastructure-as-code)
-2. `MAJUNG_GOOGLE_ROUTES_KEY`에 기존 Demo Key나 Routes API 키를 Render의 비밀 입력란에 넣습니다. Render가 `MAJUNG_PREVIEW_PASSWORD`를 생성하고, 배포 후 서비스의 **Environment**에서 확인할 수 있습니다. 브라우저 로그인에는 사용자 이름 `majung`과 이 비밀번호를 사용합니다. [Render 환경 변수](https://render.com/docs/configure-environment-variables)
-3. 배포가 **Live**가 되면 서비스에 표시된 `onrender.com` HTTPS 주소를 휴대폰으로 엽니다. `/#transit?compare=1`에서 목적지와 출발지를 확인하고 **날씨 자세히**를 펼쳐 예보를 확인합니다. Render는 `/healthz`에서 서버 상태를 확인합니다. [Render 웹 서비스](https://render.com/docs/web-services) · [Render 상태 점검](https://render.com/docs/health-checks)
+공용 서비스 `majung-mobility-preview`는 GitHub `main`에 연결돼 있습니다. 팀원은 사용자 이름 `majung`과 운영자가 전달한 비밀번호로 접속합니다. 별도 서버가 필요하면 README의 **`main`에서 별도 Render 서비스 배포하기**를 참고합니다. [공용 길찾기 화면](https://majung-mobility-preview.onrender.com/#transit?compare=1) · [README](../README.md)
+
+1. 운영자가 키를 교체할 때는 Render의 **Environment → Edit**에서 해당 변수의 **Value**를 바꿉니다. `MAJUNG_GOOGLE_ROUTES_KEY`는 서버 길찾기에 쓰고, `MAJUNG_GOOGLE_MAPS_BROWSER_KEY`는 지도와 GPS 핀에 쓰는 별도의 키입니다. 앱 로그인 비밀번호를 바꿀 때는 `MAJUNG_PREVIEW_PASSWORD`를 수정합니다. [공용 서비스 환경 변수](https://dashboard.render.com/web/srv-dc37aqm8bjmc73er0u6g/env)
+2. 현재 배포에 새 값만 적용하려면 **Save and deploy**를 선택합니다. `main`의 최신 코드를 배포할 때는 **Manual Deploy → Deploy latest commit**을 선택합니다. 배포가 **Live**가 되면 `/healthz`가 200인지 확인합니다. [환경 변수 저장 옵션](https://render.com/docs/configure-environment-variables) · [공용 서비스 배포 기록](https://dashboard.render.com/web/srv-dc37aqm8bjmc73er0u6g/deploys)
+3. **이동 안내**에서 목적지로 **광장시장**, 출발지로 **서울역**을 선택해 실제 경로를 확인합니다. **날씨 자세히**에서 예보 출처와 시각을 확인합니다. GPS는 아래 절차로 휴대폰에서 검증합니다.
+
+첫 `main` 배포 `28355d5`에서 서울역 → 광장시장 1호선 경로를 확인했습니다. 지도와 실제 휴대폰의 GPS 핀은 별도 브라우저 지도 키를 적용한 뒤 검증합니다. [첫 main 배포 기록](https://dashboard.render.com/web/srv-dc37aqm8bjmc73er0u6g/deploys/dep-dc4j4rm1egvs738khs8g)
 
 ### 지도와 GPS 설정
 
@@ -86,7 +90,7 @@ Routes가 도보 경로 좌표를 제공하면 지도에 경로선을 표시합�
 
 ### main 배포 시 실제 사진 분석 설정
 
-1. 사진 분석을 켤 Render 서비스가 GitHub `main` 브랜치에 연결돼 있는지 확인합니다. 기존 `majung-mobility-preview`는 `codex/majung-feature`에 연결되어 있고 자동 배포가 꺼져 있습니다.
+1. 사진 분석을 켤 Render 서비스가 GitHub `main` 브랜치에 연결돼 있는지 확인합니다. 공용 `majung-mobility-preview` 서비스는 `main`에서 수동 배포합니다.
 2. 대상 서비스의 **Environment**에 `MAJUNG_ENABLE_PHOTOS=1`과 비밀 변수 `MAJUNG_OPENAI_API_KEY`를 함께 저장합니다. `MAJUNG_IMAGE_PROVIDER`는 비워 두거나 `openai`를 지정합니다. 사진 분석이 활성화된 서버는 OpenAI 키가 있어야 시작합니다. [Render 환경 변수](https://render.com/docs/configure-environment-variables)
 3. **Manual Deploy**에서 배포하고 `/healthz`가 200인지 확인합니다. 미리보기 계정으로 로그인한 뒤 `/api/status`의 사진 공급자들이 `openai`인지 확인합니다. [Render 수동 배포](https://render.com/docs/deploys#manual-deploys)
 4. 휴대폰에서 배포 HTTPS 주소의 `/#images`를 엽니다. **메뉴판 촬영 → 항목 선택 → 한국어 주문 음성**까지 확인하고, 영수증과 전시 설명판 사진도 각각 분석해 봅니다.
