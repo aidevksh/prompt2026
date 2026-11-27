@@ -28,6 +28,37 @@ class TransitStopsTests(unittest.TestCase):
             {"name": "갈월동"}, {"name": "숙대입구.서울시교육청역"},
         ]})
 
+    def test_bundled_bus_short_code_matches_its_published_branch(self):
+        ride = {
+            "vehicle": "BUS", "line": "110A", "from": "Jeongneung Sanjang Apartments",
+            "to": "Jeongneung Market Entrance", "fromLocation": [37.616712, 127.003343],
+            "toLocation": [37.608465, 127.009821], "stopCount": 4,
+        }
+        result = transit_stops.intermediate_stops(ride)
+        self.assertEqual(result.get("stopSource"), "seoul_bus")
+        self.assertEqual((result["fromKorean"], result["toKorean"]), ("정릉산장아파트", "정릉시장입구"))
+        self.assertEqual([stop["name"] for stop in result["intermediateStops"]], [
+            "정릉4동주민센터.경국사", "북한산보국문역2번출구", "성북청수도서관.정릉4동성당",
+        ])
+        self.assertEqual(transit_stops.intermediate_stops({**ride, "line": "110"}), {})
+        self.assertEqual(transit_stops.intermediate_stops({**ride, "line": "110-A"}), {})
+        self.assertEqual(transit_stops.intermediate_stops({**ride, "stopCount": 3}), {})
+
+    def test_bundled_bus_stops_to_gwangjang_market(self):
+        ride = {
+            "vehicle": "BUS", "line": "150", "from": "Seoul Station Bus Transfer Center",
+            "to": "Jongno 5-ga Station. Gwangjang Market", "fromLocation": [37.555411, 126.972926],
+            "toLocation": [37.570786, 126.99906], "stopCount": 7,
+        }
+        result = transit_stops.intermediate_stops(ride)
+        self.assertEqual(result.get("stopSource"), "seoul_bus")
+        self.assertEqual((result["fromKorean"], result["toKorean"]),
+                         ("서울역버스환승센터.강우규의거터", "종로5가역.광장시장"))
+        self.assertEqual([stop["name"] for stop in result["intermediateStops"]], [
+            "북창동.소공동주민센터건너", "청계광장.광화문역5번출구", "종로1가.종각역", "종로2가",
+            "종로3가역.탑골공원", "종로4가.종묘",
+        ])
+
     def test_bundled_subway_stops_match_the_published_order(self):
         result = transit_stops.intermediate_stops(subway_ride(**{
             "line": "4호선", "from": "서울역", "to": "이촌역", "stopCount": 4,
@@ -38,6 +69,17 @@ class TransitStopsTests(unittest.TestCase):
             "line": "Line 4", "from": "Ichon", "to": "Seoul Station", "stopCount": 4,
         }))
         self.assertEqual([item["name"] for item in reverse["intermediateStops"]], ["신용산", "삼각지", "숙대입구"])
+
+    def test_numbered_english_station_name_matches_official_pronunciation(self):
+        ride = subway_ride(**{
+            "line": "1", "from": "Seoul Station", "to": "Jongno 5-ga", "stopCount": 4,
+            "fromLocation": [37.5556, 126.9724], "toLocation": [37.57097, 127.00192],
+        })
+        result = transit_stops.intermediate_stops(ride)
+        self.assertEqual(result.get("stopSource"), "seoul_subway")
+        self.assertEqual((result["fromKorean"], result["toKorean"]), ("서울역", "종로5가"))
+        self.assertEqual([stop["name"] for stop in result["intermediateStops"]], ["시청", "종각", "종로3가"])
+        self.assertEqual(transit_stops.intermediate_stops({**ride, "stopCount": 3}), {})
 
     def test_express_and_local_stop_counts_choose_the_published_sequences(self):
         board, arrive = station("김포공항", "Gimpo Airport"), station("당산", "Dangsan")

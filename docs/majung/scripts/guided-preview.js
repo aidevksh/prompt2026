@@ -29,14 +29,20 @@ if (new URLSearchParams(location.search).get("demo") === "guided-travel") {
       return { status: "ok", routes: [
         sampleRoute(21, 9, "14:41", {
           vehicle: "SUBWAY", line: "1", from: "Seoul Station", fromKorean: "서울역",
-          to: "Jongno 5-ga", toKorean: "종로5가역", stopCount: 4,
+          to: "Jongno 5-ga", toKorean: "종로5가역", stopCount: 4, stopSource: "seoul_subway",
+          intermediateStops: [
+            { name: "시청", englishName: "City Hall" }, { name: "종각", englishName: "Jonggak" },
+            { name: "종로3가", englishName: "Jongno 3-ga" },
+          ],
         }, { minutes: 3, instructions: [
           t("광장을 건너 서울역 건물 쪽으로 가세요.", "Cross the plaza toward the Seoul Station building."),
           t("‘지하철 1호선’ 표지판을 따라 타는 곳으로 가세요.", "Follow the signs for Subway Line 1 (지하철 1호선)."),
         ] }),
         sampleRoute(26, 4, "14:46", {
-          vehicle: "BUS", from: "Seoul Station Bus Center", fromKorean: "서울역 버스환승센터",
-          to: "Gwangjang Market", toKorean: "광장시장 정류장",
+          vehicle: "BUS", line: "150", from: "Seoul Station Bus Center", fromKorean: "서울역버스환승센터.강우규의거터",
+          to: "Gwangjang Market", toKorean: "종로5가역.광장시장", stopCount: 7, stopSource: "seoul_bus",
+          intermediateStops: ["북창동.소공동주민센터건너", "청계광장.광화문역5번출구", "종로1가.종각역",
+            "종로2가", "종로3가역.탑골공원", "종로4가.종묘"].map(name => ({ name })),
         }, { minutes: 1, instructions: [
           t("서울역 광장에서 ‘버스 환승센터’ 표지판을 따라가세요.", "Follow the bus transfer center signs from Seoul Station Plaza."),
           t("환승센터에서 버스를 타는 정류장을 찾으세요.", "Find the boarding stop inside the transfer center."),

@@ -42,9 +42,26 @@ def route_key(line, source):
     return match.group(1) if match else ""
 
 
+def line_patterns(source, line):
+    lines = patterns(source)
+    if source != "seoul_bus" or line in lines:
+        return lines.get(line, ())
+    if re.fullmatch(r"\d+[a-z]", line):
+        # Seoul publishes a branch as 110A고려대 while Routes can return 110A.
+        labels = (label for label in lines if label.startswith(line) and
+                  re.fullmatch(r"[가-힣]+", label[len(line):]))
+    else:
+        labels = (line + suffix for suffix in ("출근", "퇴근", "대", "소"))
+    return tuple(trip for label in labels for trip in lines.get(label, ()))
+
+
 def name_keys(text, subway):
     name = normalized(text)
     candidates = [name, name.split("(", 1)[0]]
+    if subway:
+        # Match official spellings like Jongno 5(o)ga to Jongno 5-ga.
+        plain = re.sub(r"(?<=[0-9])\s*\([a-z]{1,4}\)(?=\s*-?\s*ga\b)", "", name)
+        candidates.extend((plain, plain.split("(", 1)[0]))
     keys = {re.sub(r"[\W_]+", "", item) for item in candidates}
     if subway:
         keys |= {re.sub(r"(?:station|역)$", "", key) for key in keys}
@@ -83,7 +100,7 @@ def intermediate_stops(ride):
     origin_names, destination_names = name_keys(ride["from"], subway), name_keys(ride["to"], subway)
     selected = None
     boarding_aliases, alighting_aliases = set(), set()
-    for trip in patterns(source).get(line, ()):
+    for trip in line_patterns(source, line):
         for index, board in enumerate(trip[:-count]):
             if not stop_matches(board, origin_names, origin, subway):
                 continue

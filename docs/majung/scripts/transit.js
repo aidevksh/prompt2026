@@ -648,6 +648,18 @@ function transitFollowStopOrder(ride) {
     <p>${esc([countLabel, missing].filter(Boolean).join(" · "))}</p>${list}${credit}</section>`;
 }
 
+function transitRouteStopOrder(route) {
+  if (!route.rides.length) return "";
+  return `<section class="ma-transit-route-stop-order" aria-labelledby="transit-stop-order-heading">
+    <h3 id="transit-stop-order-heading">${esc(t("정차 순서", "Stop order"))}</h3>
+    ${route.rides.map((ride) => `<article class="ma-transit-route-stop-group">
+      <strong dir="auto">${esc([rideVehicle(ride.vehicle), transitRideLine(ride)].filter(Boolean).join(" · "))}</strong>
+      ${transitRideStop(ride, "from", t("타는 곳", "Board at"), false)}
+      ${transitFollowStopOrder(ride)}
+      ${transitRideStop(ride, "to", t("내리는 곳", "Get off at"), false)}
+    </article>`).join("")}</section>`;
+}
+
 function transitFollowPanel(route) {
   if (transitFollow.route !== route) return `<div class="ma-transit-follow-entry">
     ${button("transit-follow/start", t("이 경로로 이동", "Use this route"), "primary", "route")}
@@ -692,7 +704,7 @@ function transitFollowPanel(route) {
       ${step ? "" : arrivalControl}
     </div>
     ${step?.boardingRide ? transitJourneyMap(route, step, step.boardingRide, false, useLocation) : ""}
-    ${step?.mode === "alight" ? transitFollowStopOrder(step.ride) : ""}
+    ${step?.ride ? transitFollowStopOrder(step.ride) : ""}
     ${step?.ride ? transitBusStopMap(step.ride) : ""}
     ${step?.boardingRide ? transitBoardingWalkMap(route, step.boardingRide, step.previousRide) : ""}
     <div class="actions ma-transit-follow-actions">
@@ -983,8 +995,11 @@ function transitResults() {
   if (!route) return note(t("조회한 경로가 오래됐어요. 출발 전에 다시 조회하세요.", "Refresh the route before leaving.")) +
     button("transit-refresh", t("경로 다시 조회", "Refresh routes"), "chip", "route");
   const guide = transitFollowPanel(route);
+  const following = transitFollow.route === route;
+  const showStopOrder = !following || (transitFollow.index === null && !transitFollow.arrived);
   return `<div class="ma-transit-recommendation">
-    ${transitFollow.route === route ? guide : transitRouteOverview(route, result.routes) + guide}
+    ${following ? guide : transitRouteOverview(route, result.routes) + guide}
+    ${showStopOrder ? transitRouteStopOrder(route) : ""}
     ${state.stepfree ? note(t("엘리베이터 운행 상태는 확인되지 않았어요.", "Lift status not verified")) : ""}
     </div>
     ${activeTransitRoute() ? transitRouteComparison(result.routes) : ""}`;

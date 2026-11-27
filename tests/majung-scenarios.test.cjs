@@ -1185,6 +1185,9 @@ test('공유 시연 링크를 열면 일정 입력 없이 우천 경로와 한�
       assert.match(await keyStops.nth(0).innerText(), /Board at[\s\S]*Seoul Station/);
       assert.match(await keyStops.nth(1).innerText(), /Get off at[\s\S]*Jongno 5-ga/);
       assert.match(await routeSummary.innerText(), /Estimated travel time 21 min · Walk 9 min/);
+      const intermediate = page.locator('.ma-transit-route-stop-order .ma-transit-stop-list');
+      assert.ok(await intermediate.isVisible());
+      assert.deepEqual(await intermediate.locator('li [lang="ko"]').allTextContents(), ['시청', '종각', '종로3가']);
       const sampleMap = routeSummary.locator('.ma-transit-map');
       assert.equal(await sampleMap.locator('iframe').count(), 0);
       await sampleMap.locator('summary').tap();
@@ -1204,6 +1207,10 @@ test('공유 시연 링크를 열면 일정 입력 없이 우천 경로와 한�
       assert.match(await confirmed.innerText(), /First: walk to Seoul Station Bus Center · 1 min[\s\S]*Estimated travel time 26 min · Walk 4 min/);
       assert.match(await confirmed.locator('.ma-transit-key-stops > li').first().innerText(),
         /Board at[\s\S]*Seoul Station Bus Center/);
+      const busStops = ['북창동.소공동주민센터건너', '청계광장.광화문역5번출구', '종로1가.종각역',
+        '종로2가', '종로3가역.탑골공원', '종로4가.종묘'];
+      assert.ok(await intermediate.isVisible());
+      assert.deepEqual(await intermediate.locator('li [lang="ko"]').allTextContents(), busStops);
       await confirmed.locator('[data-action="transit-follow/steps"]').tap();
       const firstWalk = page.locator('.ma-transit-follow');
       await firstWalk.getByRole('heading', { name: 'Walk to Seoul Station Bus Center', exact: true }).waitFor();
@@ -1216,6 +1223,11 @@ test('공유 시연 링크를 열면 일정 입력 없이 우천 경로와 한�
       for (const name of ['I’m at the stop', 'I boarded', 'I got off', 'Finished walking']) {
         const step = page.getByRole('button', { name, exact: true });
         assert.equal(await page.locator('main .primary:visible').count(), 1);
+        if (name === 'I boarded') {
+          const busStopOrder = page.locator('.ma-transit-follow-stops .ma-transit-stop-list');
+          assert.ok(await busStopOrder.isVisible());
+          assert.deepEqual(await busStopOrder.locator('li [lang="ko"]').allTextContents(), busStops);
+        }
         await step.tap();
       }
       await tap('[data-action="transit-follow/arrive"]');
