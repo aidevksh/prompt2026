@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Majung · Mobile preview</title>
   <link rel="stylesheet" href="majung-demo/storyboard.css?v=station-map">
-  <script src="majung-demo/storyboard.js?v=station-map" defer></script>
+  <script src="majung-demo/storyboard.js?v=step-directions" defer></script>
 </head>
 <body>
   <main id="majung-journey">
@@ -50,15 +50,16 @@
             <strong>Walk to Seoul Station · 3 min</strong>
             <p class="sub">Cross the plaza toward the station entrance. Follow signs for Line 1.</p>
             <p class="sub" lang="ko">서울역 입구 · 지하철 1호선</p>
+            <button class="cta" type="button" data-testid="start-directions">Start step-by-step directions</button>
           </div>
+          <p class="weather-note">Rain near arrival</p>
+          <button class="quick-link" type="button" data-testid="show-rain">Compare routes in the rain</button>
           <figure class="station-map block">
             <iframe id="demo-station-map" title="Google map of the demo starting point at Seoul Station Plaza"
               data-src="https://www.google.com/maps/embed?pb=!1m4!3m2!1m1!2zMzfCsDMzJzE2LjYiTiAxMjbCsDU4JzE0LjMiRQ!5e0!3m2!1sko!2skr!4v1795703483168!5m2!1sko!2skr"
               loading="lazy" referrerpolicy="no-referrer" allowfullscreen></iframe>
-            <figcaption class="sub">Sample starting point on Google Maps</figcaption>
+            <figcaption class="sub">Fixed demo location on Google Maps</figcaption>
           </figure>
-          <p class="weather-note">Rain near arrival</p>
-          <button class="cta" type="button" data-testid="show-rain">Compare routes in the rain</button>
           <div class="route-overview block">
             <strong>21<small>min</small></strong>
             <p class="sub"><b>Arrive around 14:41</b>In time for your 15:00 stop</p>
@@ -71,32 +72,38 @@
         </div>
       </section>
 
-      <section class="view" data-step="3" aria-labelledby="demo-rain-title" hidden>
-        <div><p class="eyeline">Seoul Station to Gwangjang Market</p><h1 id="demo-rain-title" tabindex="-1">Walk less in the rain</h1></div>
-        <div class="weather-banner">
-          <p class="eyeline">At Gwangjang Market</p>
-          <h2>Rain expected near arrival</h2>
-          <p class="sub">14:40–15:00</p>
+      <section class="view" data-step="3" aria-labelledby="demo-travel-title" hidden>
+        <div><p class="eyeline">Seoul Station to Gwangjang Market</p><h1 id="demo-travel-title" tabindex="-1">Walk less in the rain</h1></div>
+        <div class="result-stack" id="demo-rain-options">
+          <div class="weather-banner">
+            <p class="eyeline">At Gwangjang Market</p>
+            <h2>Rain expected near arrival</h2>
+            <p class="sub">14:40–15:00</p>
+          </div>
+          <fieldset id="demo-route-picks">
+            <legend class="sr-only">Choose a route</legend>
+            <label class="block route-option">
+              <input type="radio" name="route" value="fast" checked>
+              <b>Fastest route</b><span class="duration">21 min</span>
+              <span class="option-meta">Subway · walk 9 min · arrive 14:41</span>
+            </label>
+            <label class="block route-option">
+              <input type="radio" name="route" value="less">
+              <b>Less walking</b><span class="duration">26 min</span>
+              <span class="option-meta">Bus · walk 4 min · arrive 14:46</span>
+            </label>
+          </fieldset>
+          <p class="tradeoff" id="demo-route-tradeoff" aria-live="polite">Walk 5 min less on the alternative route.</p>
+          <button class="cta" type="button" data-testid="use-route">Use this route</button>
         </div>
-        <fieldset id="demo-route-picks">
-          <legend class="sr-only">Choose a route</legend>
-          <label class="block route-option">
-            <input type="radio" name="route" value="fast" checked>
-            <b>Fastest route</b><span class="duration">21 min</span>
-            <span class="option-meta">Subway · walk 9 min · arrive 14:41</span>
-          </label>
-          <label class="block route-option">
-            <input type="radio" name="route" value="less">
-            <b>Less walking</b><span class="duration">26 min</span>
-            <span class="option-meta">Bus · walk 4 min · arrive 14:46</span>
-          </label>
-        </fieldset>
-        <p class="tradeoff" id="demo-route-tradeoff" aria-live="polite">Walk 5 min less on the alternative route.</p>
-        <button class="cta" type="button" data-testid="use-route">Use this route</button>
-        <div class="first-step" id="demo-trip-progress" hidden>
-          <h2 id="demo-confirmed-route" tabindex="-1">Route chosen</h2>
-          <p class="sub" id="demo-confirmed-summary"></p>
-          <button class="cta" type="button" data-testid="demo-arrive">I’ve arrived</button>
+        <div id="demo-trip-progress" class="result-stack" hidden>
+          <div class="first-step">
+            <p class="eyeline" id="demo-guide-progress"></p>
+            <h2 id="demo-guide-title" tabindex="-1"></h2>
+            <p id="demo-guide-instruction"></p>
+            <p class="sub" id="demo-guide-sign" lang="ko"></p>
+            <button class="cta" type="button" data-testid="next-direction"></button>
+          </div>
           <button class="quick-link" type="button" id="demo-change-route">Change route</button>
         </div>
       </section>
