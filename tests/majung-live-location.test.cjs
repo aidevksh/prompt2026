@@ -31,14 +31,41 @@ function makeRoute(bus, boarding) {
 }
 
 function installMapSdk() {
-  const probe = window.mapProbe = { positions: [], constructions: 0 };
+  const instances = [];
+  const probe = window.mapProbe = {
+    positions: [], constructions: 0, cameras: [],
+    emit(event) { instances.at(-1).listeners.get(event)?.(); },
+  };
   const libraries = {
     maps: {
       Map: class {
-        constructor() { probe.constructions++; }
-        fitBounds() {}
+        constructor(_host, { center, zoom }) {
+          this.camera = { center, zoom, moves: 0, fits: 0 };
+          this.listeners = new globalThis.Map();
+          instances.push(this);
+          probe.cameras.push(this.camera);
+          probe.constructions++;
+        }
+        fitBounds() {
+          this.camera.fits++;
+          this.camera.zoom = 12;
+        }
         getBounds() { return { contains: () => true }; }
-        addListener() { return { remove() {} }; }
+        getZoom() { return this.camera.zoom; }
+        setZoom(zoom) { this.camera.zoom = zoom; }
+        setCenter(center) {
+          this.camera.center = center;
+          this.camera.moves++;
+        }
+        panTo(center) { this.setCenter(center); }
+        moveCamera({ center, zoom }) {
+          if (center) this.setCenter(center);
+          if (zoom !== undefined) this.setZoom(zoom);
+        }
+        addListener(event, callback) {
+          this.listeners.set(event, callback);
+          return { remove: () => this.listeners.delete(event) };
+        }
       },
       Polyline: class {},
     },
@@ -62,7 +89,8 @@ function installMapSdk() {
   window.majungTransitMapsReady();
 }
 
-async function openGuide(t, { width = 320, rain = false, coordinates = true, browserKey = 'test-browser-key' } = {}) {
+async function openGuide(t, { width = 320, rain = false, coordinates = true, browserKey = 'test-browser-key',
+  overview = false } = {}) {
   const page = await browser.newPage({ locale: 'en-US', timezoneId: 'Asia/Seoul', isMobile: true, hasTouch: true,
     viewport: { width, height: width === 320 ? 800 : 844 } });
   t.after(() => page.close());
@@ -126,6 +154,11 @@ async function openGuide(t, { width = 320, rain = false, coordinates = true, bro
   await page.goto(new URL('/#home', app).href);
   const action = (name) => page.locator(`[data-action="${name}"]:visible`);
   await action('journeystop/market-trip').tap();
+  if (overview) {
+    await page.locator('[data-transit-place-choice="from"][value="서울역"]').tap();
+    await action('transit-follow/start').waitFor();
+    return page;
+  }
   await action('transit-location').tap();
   if (rain) {
     await page.locator('[data-transit-compare]').tap();
@@ -196,6 +229,79 @@ test('a fresh second read confirms arrival when the phone remains still', async 
   await page.clock.runFor(2500);
   await page.getByRole('heading', { name: 'Board here', exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.gpsProbe.oneShots), 2);
+});
+
+test('the guide keeps the GPS pin centered until the user pans and can resume at the latest position', async t => {
+  const page = await openGuide(t, { width: 390 });
+  const map = page.locator('.ma-transit-follow details[data-transit-live-map]');
+  const recenter = map.locator('[data-transit-map-recenter]');
+  const fit = map.locator('[data-transit-map-fit]');
+  const camera = () => page.evaluate(() => window.mapProbe.cameras.at(-1));
+  await map.locator('.ma-transit-map-frame').waitFor();
+
+  await sendFix(page, origin);
+  assert.deepEqual((await camera()).center, { lat: origin[0], lng: origin[1] });
+  assert.equal((await camera()).zoom, 18);
+  const middle = [37.5549, 126.9710];
+  await sendFix(page, middle);
+  const following = await camera();
+  assert.deepEqual(following.center, { lat: middle[0], lng: middle[1] });
+  assert.equal(following.zoom, 18);
+
+  await page.evaluate(() => window.mapProbe.emit('dragstart'));
+  const afterDrag = [37.5550, 126.9709];
+  await sendFix(page, afterDrag);
+  assert.deepEqual(await camera(), following);
+  assert.deepEqual(await page.evaluate(() => window.mapProbe.positions.filter(pin => pin.title === 'Your location').at(-1).position),
+    { lat: afterDrag[0], lng: afterDrag[1] });
+
+  await fit.tap();
+  assert.equal((await camera()).fits, following.fits + 1);
+  await recenter.tap();
+  assert.deepEqual((await camera()).center, { lat: afterDrag[0], lng: afterDrag[1] });
+  assert.equal((await camera()).zoom, 18);
+  const resumed = [37.5551, 126.9711];
+  await sendFix(page, resumed);
+  assert.deepEqual((await camera()).center, { lat: resumed[0], lng: resumed[1] });
+  assert.equal((await camera()).zoom, 18);
+
+  const beforeSecondDrag = await camera();
+  await page.evaluate(() => window.mapProbe.emit('dragstart'));
+  await sendFix(page, [37.5552, 126.9709]);
+  assert.deepEqual(await camera(), beforeSecondDrag);
+});
+
+test('the overview map gets GPS only on request and stops when closed or left', async t => {
+  const page = await openGuide(t, { width: 390, overview: true });
+  const map = page.locator('.ma-transit-route-glance details[data-transit-map]');
+  const summary = map.locator('summary');
+  const recenter = map.locator('[data-transit-map-recenter]');
+  await summary.tap();
+  await map.locator('.ma-transit-map-frame').waitFor();
+  assert.deepEqual(await page.evaluate(() => [window.gpsProbe.starts, window.gpsProbe.oneShots]), [0, 0]);
+
+  await recenter.tap();
+  assert.equal(await page.evaluate(() => window.gpsProbe.starts), 1);
+  await sendFix(page, origin);
+  assert.ok(await map.locator('[data-transit-map-live-pin]').isVisible());
+  assert.deepEqual(await page.evaluate(() => window.mapProbe.cameras.at(-1).center), { lat: origin[0], lng: origin[1] });
+
+  await Promise.all([
+    map.evaluate(element => new Promise(resolve => {
+      if (!element.open) resolve();
+      else element.addEventListener('toggle', () => resolve(), { once: true });
+    })),
+    summary.tap(),
+  ]);
+  assert.equal(await map.evaluate(element => element.open), false);
+  assert.deepEqual(await page.evaluate(() => window.gpsProbe.cleared), [0]);
+  await summary.tap();
+  assert.equal(await page.evaluate(() => window.gpsProbe.starts), 1);
+  await recenter.tap();
+  assert.equal(await page.evaluate(() => window.gpsProbe.starts), 2);
+  await page.evaluate(() => { location.hash = '#home'; });
+  await page.locator('.ma-home-flow').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.gpsProbe.cleared), [0, 1]);
 });
 
 test('a denied live location request and missing map key leave manual boarding available', async t => {

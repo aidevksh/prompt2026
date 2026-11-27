@@ -4,6 +4,7 @@ const startedTransitMaps = new WeakSet();
 const displayedTransitMaps = new WeakSet();
 const liveTransitMaps = new WeakMap();
 let transitMapLocation = null;
+let transitMapWatch = null;
 let transitMapsSdk;
 let transitMapsAuthFailed = false;
 
@@ -48,8 +49,12 @@ function transitInlineMap({ origin, destination, polylines, preview = false, sam
     ${caption ? `<p class="ma-transit-map-caption">${esc(caption)}</p>` : ""}
     <p class="ma-transit-map-status" role="status" data-transit-map-status></p>
     ${pins ? `<p class="ma-transit-map-caption" data-transit-map-pins hidden>${esc(pins)}</p>` : ""}
-    ${tracksLocation ? `<p class="ma-transit-map-caption" data-transit-map-live-pin hidden>${esc(t("파란 핀 · 현재 위치", "Blue pin · Your location"))}</p>` : ""}
-    ${preview ? "" : `<p class="ma-transit-map-caption" data-transit-map-pins-only hidden>${esc(t("지도에는 위치 핀이 표시돼요. 이동 방법은 화면의 안내에서 확인할 수 있어요.", "The map shows location pins. Follow the written directions for your route."))}</p>`}
+    ${preview ? "" : `<p class="ma-transit-map-caption" data-transit-map-live-pin hidden>${esc(t("파란 핀 · 현재 위치", "Blue pin · Your location"))}</p>
+    <p class="ma-transit-map-caption" data-transit-map-pins-only hidden>${esc(t("지도에는 위치 핀이 표시돼요. 이동 방법은 화면의 안내에서 확인할 수 있어요.", "The map shows location pins. Follow the written directions for your route."))}</p>
+    <div class="ma-transit-map-controls" data-transit-map-controls hidden>
+      <button class="light" type="button" data-transit-map-recenter aria-pressed="false">${icon("pin")}<span>${esc(t("현재 위치", "Your location"))}</span></button>
+      <button class="light" type="button" data-transit-map-fit>${icon("route")}<span>${esc(t("경로 보기", "Show route"))}</span></button>
+    </div>`}
     <div class="ma-transit-map-frame" role="region" aria-label="${esc(title)}" hidden></div>
     ${fallback ? `<div data-transit-map-fallback hidden><a class="chip" href="${esc(fallback)}" target="_blank" rel="noopener noreferrer">${esc(t("Google 지도에서 길찾기", "Get directions in Google Maps"))}</a></div>` : ""}
   </details>`;
@@ -59,13 +64,16 @@ function transitMapFailure(details, preview) {
   const host = details.querySelector(".ma-transit-map-frame");
   const pins = details.querySelector("[data-transit-map-pins]");
   const pinsOnly = details.querySelector("[data-transit-map-pins-only]");
+  const controls = details.querySelector("[data-transit-map-controls]");
   const fallback = details.querySelector("[data-transit-map-fallback]");
+  if (transitMapWatch?.details === details) stopTransitMapWatch();
   liveTransitMaps.get(details)?.(null);
   liveTransitMaps.delete(details);
   host.hidden = true;
   host.replaceChildren();
   if (pins) pins.hidden = true;
   if (pinsOnly) pinsOnly.hidden = true;
+  if (controls) controls.hidden = true;
   if (fallback) fallback.hidden = false;
   details.querySelector("[data-transit-map-status]").textContent = preview
     ? t("시연 지도를 불러오지 못했어요. 화면의 도보 안내를 확인할 수 있어요.", "The sample map did not load. You can follow the written walking directions.")
@@ -79,6 +87,46 @@ function updateTransitMapLocation(point) {
   for (const details of document.querySelectorAll("details[data-transit-live-map]")) {
     if (details.open || !transitMapLocation) liveTransitMaps.get(details)?.(transitMapLocation);
   }
+}
+
+function stopTransitMapWatch() {
+  const watch = transitMapWatch;
+  transitMapWatch = null;
+  if (!watch) return;
+  watch.tracker.stop();
+  watch.setLocation(null);
+  watch.status.textContent = "";
+}
+
+function startTransitMapWatch(details, setLocation) {
+  stopTransitMapWatch();
+  const status = details.querySelector("[data-transit-map-status]");
+  const statusText = {
+    waiting: t("현재 위치를 확인하고 있어요.", "Finding your location…"),
+    inaccurate: t("위치 오차가 커요. 잠시 기다려 주세요.", "Your location is imprecise. Wait for a better signal."),
+    denied: t("브라우저에서 위치 권한을 허용해 주세요.", "Allow location in your browser settings."),
+    unavailable: t("현재 위치를 가져오지 못했어요. 다시 눌러 주세요.", "Could not find your location. Tap to try again."),
+    unsupported: t("이 브라우저에서는 현재 위치를 사용할 수 없어요.", "Location is unavailable in this browser."),
+  };
+  if (globalThis.isSecureContext === false || location.protocol === "file:") {
+    status.textContent = t("위치를 사용하려면 HTTPS 주소에서 열어 주세요.", "Open the app over HTTPS to use your location.");
+    return;
+  }
+  const tracker = createTransitLiveLocation();
+  const watch = { details, tracker, setLocation, status };
+  transitMapWatch = watch;
+  const started = tracker.start({
+    onPosition({ point }) {
+      if (!details.isConnected || !details.open || document.hidden) return stopTransitMapWatch();
+      setLocation(point);
+    },
+    onStatus(state) {
+      status.textContent = statusText[state] ?? "";
+      if (state === "unavailable" || state === "inaccurate" || state === "denied") setLocation(null);
+      if (state === "denied" || state === "unsupported") transitMapWatch = null;
+    },
+  });
+  if (!started && transitMapWatch === watch) transitMapWatch = null;
 }
 
 async function fetchTransitMapConfig() {
@@ -152,11 +200,12 @@ function loadTransitMaps() {
   return transitMapsSdk;
 }
 
-function drawTransitMap(host, config, sdk, livePinLabel) {
+function drawTransitMap(host, config, sdk, details) {
   const { Map, Polyline, LatLngBounds, AdvancedMarkerElement, PinElement, encoding } = sdk;
   const point = ([lat, lng]) => ({ lat, lng });
+  const followZoom = 18;
   const map = new Map(host, {
-    center: point(config.start || config.end), zoom: 17, maxZoom: 18, mapId: "DEMO_MAP_ID",
+    center: point(config.start || config.end), zoom: 17, maxZoom: followZoom, mapId: "DEMO_MAP_ID",
     gestureHandling: "cooperative", streetViewControl: false, mapTypeControl: false, fullscreenControl: false,
   });
   const bounds = new LatLngBounds();
@@ -176,35 +225,65 @@ function drawTransitMap(host, config, sdk, livePinLabel) {
     drewPath = true;
     for (const position of points) bounds.extend(position);
   }
+  const livePinLabel = details.querySelector("[data-transit-map-live-pin]");
+  const recenter = details.querySelector("[data-transit-map-recenter]");
+  const showRoute = details.querySelector("[data-transit-map-fit]");
+  const motion = globalThis.matchMedia("(prefers-reduced-motion: reduce)");
   let locationMarker;
-  let followLocation = true;
-  const setLocation = (coordinate, pan = true) => {
-    livePinLabel.hidden = !coordinate;
-    if (!coordinate) {
+  let userPosition = null;
+  let following = config.liveLocation;
+
+  function setFollowing(active) {
+    following = active;
+    recenter.setAttribute("aria-pressed", String(following && userPosition !== null));
+  }
+
+  function setLocation(coordinate) {
+    const previous = userPosition;
+    userPosition = coordinate ? point(coordinate) : null;
+    livePinLabel.hidden = !userPosition;
+    setFollowing(following);
+    if (!userPosition) {
       if (locationMarker) locationMarker.map = null;
       return;
     }
-    const position = point(coordinate);
     if (!locationMarker) {
-      locationMarker = new AdvancedMarkerElement({ map, position, title: t("현재 위치", "Your location"), zIndex: 10 });
+      locationMarker = new AdvancedMarkerElement({ map, position: userPosition, title: t("현재 위치", "Your location"), zIndex: 10 });
       locationMarker.append(new PinElement({ glyphText: "•", background: "#1459d9", borderColor: "#fff", glyphColor: "#fff", scale: 1.12 }));
     } else {
-      locationMarker.position = position;
+      locationMarker.position = userPosition;
       if (!locationMarker.map) locationMarker.map = map;
     }
-    const viewport = map.getBounds?.();
-    if (pan && followLocation && viewport && !viewport.contains(position)) map.panTo(position);
-  };
-  if (config.liveLocation) {
-    const stopFollowing = () => { followLocation = false; };
-    host.addEventListener("pointerdown", stopFollowing, { once: true });
-    host.addEventListener("keydown", stopFollowing, { once: true });
-    if (transitMapLocation) {
-      setLocation(transitMapLocation, false);
-      bounds.extend(point(transitMapLocation));
+    if (!following) return;
+    if (!previous) {
+      map.moveCamera({ center: userPosition, zoom: followZoom });
+    } else if (userPosition.lat !== previous.lat || userPosition.lng !== previous.lng) {
+      if (motion.matches) map.setCenter(userPosition);
+      else map.panTo(userPosition);
     }
   }
-  map.fitBounds(bounds, 34);
+
+  recenter.addEventListener("click", () => {
+    setFollowing(true);
+    if (userPosition) {
+      map.moveCamera({ center: userPosition, zoom: followZoom });
+    } else if (!config.liveLocation) {
+      startTransitMapWatch(details, setLocation);
+    } else if (!transitLiveGuide.enabled) {
+      changeTransitFollow("location");
+    }
+  });
+  showRoute.addEventListener("click", () => {
+    setFollowing(false);
+    map.fitBounds(bounds, 34);
+  });
+  map.addListener("dragstart", () => setFollowing(false));
+  host.addEventListener("keydown", ({ key }) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) setFollowing(false);
+  }, true);
+  if (config.liveLocation && transitMapLocation) setLocation(transitMapLocation);
+  else if (!config.liveLocation || !transitLiveGuide.enabled) map.fitBounds(bounds, 34);
+  details.querySelector("[data-transit-map-controls]").hidden = false;
   return { drewPath, setLocation };
 }
 
@@ -217,6 +296,7 @@ function drawTransitSampleMap(host, embed, title) {
 }
 
 document.addEventListener("toggle", async ({ target: details }) => {
+  if (!details.open && transitMapWatch && details.contains?.(transitMapWatch.details)) stopTransitMapWatch();
   if (!details.isConnected || !details.matches?.("details[data-transit-map]") || !details.open || startedTransitMaps.has(details)) return;
   const config = JSON.parse(details.dataset.transitMap);
   if (!config.preview && transitMapsAuthFailed) {
@@ -239,7 +319,7 @@ document.addEventListener("toggle", async ({ target: details }) => {
     host.hidden = false;
     if (config.preview) drawTransitSampleMap(host, config.embed, host.getAttribute("aria-label"));
     else {
-      const { drewPath, setLocation } = drawTransitMap(host, config, sdk, details.querySelector("[data-transit-map-live-pin]"));
+      const { drewPath, setLocation } = drawTransitMap(host, config, sdk, details);
       if (config.liveLocation) liveTransitMaps.set(details, setLocation);
       if (transitMapsAuthFailed) throw new Error("Map authentication failed");
       details.querySelector("[data-transit-map-pins-only]").hidden = drewPath;
@@ -256,3 +336,8 @@ document.addEventListener("toggle", async ({ target: details }) => {
     startedTransitMaps.delete(details);
   }
 }, true);
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopTransitMapWatch();
+});
+window.addEventListener("pagehide", stopTransitMapWatch);

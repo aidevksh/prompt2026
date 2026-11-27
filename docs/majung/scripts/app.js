@@ -95,6 +95,7 @@ function applyDisplayPreferences() {
 }
 
 function render(focus = false) {
+  stopTransitMapWatch();
   if (transitLiveGuide.hash !== null) syncTransitLiveGuide();
   const activeCommand = document.activeElement?.dataset.action;
   if (!state.contextManualStage) state.stage = inferTravelStage();
