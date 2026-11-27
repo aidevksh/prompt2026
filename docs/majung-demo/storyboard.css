@@ -51,6 +51,9 @@ h2 { font-size: 1rem; }
 .homebar { margin: auto auto 9px; width: 93px; height: 4px; background: #251c3780; border-radius: 4px; flex-shrink: 0; }
 .location { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; color: var(--mint-ink); background: var(--mint); border-radius: 17px; font-size: .78rem; font-weight: 700; }
 .location::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #3b7954; }
+.station-map { margin: 0; min-inline-size: 0; overflow: hidden; }
+.station-map iframe { display: block; inline-size: 100%; block-size: clamp(200px, 28vh, 230px); border: 0; background: var(--soft); }
+.station-map figcaption { padding: 7px 10px; }
 .route-overview { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 11px 12px; align-items: center; }
 .route-overview strong { font-size: 1.85rem; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.045em; }
 .route-overview strong small { margin-left: 4px; font-size: .8rem; letter-spacing: 0; }

@@ -81,6 +81,8 @@ action("direct-menu").addEventListener("click", () => go(4));
 action("demo-location").addEventListener("click", () => {
   locationPanel.hidden = true;
   routeResult.hidden = false;
+  const map = byId("demo-station-map");
+  if (!map.hasAttribute("src")) map.src = map.dataset.src;
   byId("demo-location-found").focus();
 });
 action("show-rain").addEventListener("click", () => go(3));

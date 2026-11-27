@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Majung · Mobile preview</title>
-  <link rel="stylesheet" href="majung-demo/storyboard.css">
-  <script src="majung-demo/storyboard.js" defer></script>
+  <link rel="stylesheet" href="majung-demo/storyboard.css?v=station-map">
+  <script src="majung-demo/storyboard.js?v=station-map" defer></script>
 </head>
 <body>
   <main id="majung-journey">
@@ -51,6 +51,14 @@
             <p class="sub">Cross the plaza toward the station entrance. Follow signs for Line 1.</p>
             <p class="sub" lang="ko">서울역 입구 · 지하철 1호선</p>
           </div>
+          <figure class="station-map block">
+            <iframe id="demo-station-map" title="Google map of the demo starting point at Seoul Station Plaza"
+              data-src="https://www.google.com/maps/embed?pb=!1m4!3m2!1m1!2zMzfCsDMzJzE2LjYiTiAxMjbCsDU4JzE0LjMiRQ!5e0!3m2!1sko!2skr!4v1795703483168!5m2!1sko!2skr"
+              loading="lazy" referrerpolicy="no-referrer" allowfullscreen></iframe>
+            <figcaption class="sub">Sample starting point on Google Maps</figcaption>
+          </figure>
+          <p class="weather-note">Rain near arrival</p>
+          <button class="cta" type="button" data-testid="show-rain">Compare routes in the rain</button>
           <div class="route-overview block">
             <strong>21<small>min</small></strong>
             <p class="sub"><b>Arrive around 14:41</b>In time for your 15:00 stop</p>
@@ -60,8 +68,6 @@
             <li><span class="node"></span><div><b>Line 1 toward City Hall</b><span class="sub">Get off at Jongno 5-ga <span lang="ko">종로5가역</span></span></div></li>
             <li><span class="node"></span><div><b>Walk to the market · 6 min</b><span class="sub">9 min total walking</span></div></li>
           </ol>
-          <p class="weather-note">Rain near arrival</p>
-          <button class="cta" type="button" data-testid="show-rain">Compare routes in the rain</button>
         </div>
       </section>
 
