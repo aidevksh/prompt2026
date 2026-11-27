@@ -72,7 +72,11 @@ python docs/majung/serve.py
 2. `MAJUNG_GOOGLE_ROUTES_KEY`에 기존 Demo Key나 Routes API 키를 Render의 비밀 입력란에 넣습니다. Render가 `MAJUNG_PREVIEW_PASSWORD`를 생성하고, 배포 후 서비스의 **Environment**에서 확인할 수 있습니다. 브라우저 로그인에는 사용자 이름 `majung`과 이 비밀번호를 사용합니다. [Render 환경 변수](https://render.com/docs/configure-environment-variables)
 3. 배포가 **Live**가 되면 서비스에 표시된 `onrender.com` HTTPS 주소를 휴대폰으로 엽니다. `/#transit?compare=1`에서 목적지와 출발지를 확인하고 **날씨 자세히**를 펼쳐 예보를 확인합니다. Render는 `/healthz`에서 서버 상태를 확인합니다. [Render 웹 서비스](https://render.com/docs/web-services) · [Render 상태 점검](https://render.com/docs/health-checks)
 
-앱 안에서 GPS 출발점과 승차 지점을 지도에 표시하려면 **Environment**에 `MAJUNG_GOOGLE_MAPS_BROWSER_KEY`를 추가합니다. Google Cloud에서 Maps JavaScript API용 브라우저 키를 별도로 만들고, 애플리케이션 제한은 **웹사이트**, 허용 사이트는 경로를 제외한 `https://majung-mobility-preview.onrender.com`으로 지정합니다. API 제한은 **Maps JavaScript API**로 설정합니다. 이 키는 지도 로딩 시 브라우저에 전달됩니다. 서버용 `MAJUNG_GOOGLE_ROUTES_KEY`는 별도로 보관합니다. [Google Maps JavaScript API 키 설정](https://developers.google.com/maps/documentation/javascript/get-api-key) · [지도 요청의 출처 제한](https://developers.google.com/maps/documentation/javascript/load-maps-js-api#direct-script-loading-url-parameters)
+### 지도와 GPS 설정
+
+마중 서버를 실행하는 환경의 `MAJUNG_GOOGLE_MAPS_BROWSER_KEY`에 Maps JavaScript API용 키를 설정합니다. `MAJUNG_GOOGLE_ROUTES_KEY`에도 같은 값이 설정되면 서버가 키 노출을 막기 위해 지도 설정을 비웁니다. Git에서 코드를 받아 새로 실행하거나 배포할 때에는 그 환경에 두 설정을 각각 등록합니다. Google의 별도 데모키로 지도 로딩을 시험할 수도 있습니다. [Maps Demo Key](https://developers.google.com/maps/documentation/javascript/demo-key)
+
+일반 브라우저 키의 애플리케이션 제한은 **웹사이트**, API 제한은 **Maps JavaScript API**로 지정합니다. 허용 사이트에는 실제 접속 주소의 출처만 등록합니다. 기존 Render 미리보기라면 `https://majung-mobility-preview.onrender.com`입니다. Render에서는 **Environment**에 변수를 저장하고 새로 배포해 적용합니다. [Google Maps JavaScript API 키 설정](https://developers.google.com/maps/documentation/javascript/get-api-key) · [지도 요청의 출처 제한](https://developers.google.com/maps/documentation/javascript/load-maps-js-api#direct-script-loading-url-parameters)
 
 휴대폰에서 **현재 위치를 출발지로 → 이 경로로 이동 → 단계별 길 안내**를 누르고 위치를 허용합니다. 첫 승차 지점이나 환승 정류장까지 걷는 동안 파란 핀이 GPS 위치를 따라 움직입니다. 승차 지점 근처에서 충분히 정확한 위치가 두 번 확인되면 승차 안내가 열립니다. **탔어요**로 승차를 확인하고, GPS 오차가 크거나 권한이 꺼진 경우 **타는 곳에 도착했어요**로 진행합니다. **GPS 추적 끄기**를 누르거나 안내 화면을 벗어나면 위치 구독을 해제합니다.
 

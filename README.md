@@ -98,6 +98,7 @@ HTML 자료는 저장소를 내려받은 뒤 브라우저로 열어요. 가이�
 **이동 안내**에서 도착 예보를 보고 **날씨 자세히**를 펼치면 지금·출발·도착 시간대의 예보를 확인합니다. 비 예보가 있으면 도보가 적은 경로와 늦게 출발할 수 있는 경로를 비교할 수 있습니다.
 
 - `MAJUNG_GOOGLE_ROUTES_KEY`가 설정되어 있으면 대중교통 추천 경로와 대안을 요청합니다. Google이 제공하는 지하철·버스·시외 및 고속버스 등 혼합 구간을 탑승 순서대로 표시합니다. 경로마다 이동 시간·도보·환승·제공된 요금을 비교할 수 있고, 조회하지 못하면 Google 지도 링크를 엽니다. **엘리베이터·출구 확인**에서 구간별 확인 항목과 시설 정보를 볼 수 있습니다. [Google Routes API](https://developers.google.com/maps/documentation/routes/transit-route)
+- **단계별 길 안내**의 지도와 GPS 이동 핀을 사용하려면 `MAJUNG_GOOGLE_MAPS_BROWSER_KEY`에 별도의 Maps JavaScript API 키를 설정합니다. 휴대폰에서는 HTTPS 주소로 접속해 위치를 허용합니다. [지도와 GPS 설정](docs/majung-feature-guide.md#지도와-gps-설정)
 - `MAJUNG_KMA_SERVICE_KEY`가 설정된 서버는 해당 지역과 시간의 기상청 단기예보를 우선 조회합니다. 사용할 수 있는 기상청 예보가 없으면 ECMWF IFS 예보를 출처와 함께 표시합니다. 경로가 있으면 **지금·출발·도착**을 비교할 수 있으며, 먼 일정에는 예보가 아직 없다고 안내합니다. 특보는 기상청의 공식 화면에서 확인합니다. [기상청 단기예보](https://www.data.go.kr/data/15084084/openapi.do) · [ECMWF IFS](https://open-meteo.com/en/docs/ecmwf-api)
 
 API 키 발급, HTTPS 환경과 위치 권한 설정은 [실제 API와 휴대폰 위치 사용](docs/majung-feature-guide.md#실제-api와-휴대폰-위치-사용)을 참고하세요.
