@@ -74,7 +74,7 @@ python docs/majung/serve.py
 2. 현재 배포에 새 값만 적용하려면 **Save and deploy**를 선택합니다. `main`의 최신 코드를 배포할 때는 **Manual Deploy → Deploy latest commit**을 선택합니다. 배포가 **Live**가 되면 `/healthz`가 200인지 확인합니다. [환경 변수 저장 옵션](https://render.com/docs/configure-environment-variables) · [공용 서비스 배포 기록](https://dashboard.render.com/web/srv-dc37aqm8bjmc73er0u6g/deploys)
 3. **이동 안내**에서 목적지로 **광장시장**, 출발지로 **서울역**을 선택해 실제 경로를 확인합니다. **날씨 자세히**에서 예보 출처와 시각을 확인합니다. GPS는 아래 절차로 휴대폰에서 검증합니다.
 
-첫 `main` 배포 `28355d5`에서 서울역 → 광장시장 1호선 경로를 확인했습니다. 지도와 실제 휴대폰의 GPS 핀은 별도 브라우저 지도 키를 적용한 뒤 검증합니다. [첫 main 배포 기록](https://dashboard.render.com/web/srv-dc37aqm8bjmc73er0u6g/deploys/dep-dc4j4rm1egvs738khs8g)
+첫 `main` 배포 `28355d5`에서 서울역 → 광장시장 1호선 경로를 확인했습니다. 별도 브라우저 키를 저장한 뒤 커밋 `6852da1`을 재배포했고, 공용 주소의 `/healthz`가 200인 것을 확인했습니다. 실제 지도 표시와 휴대폰 GPS 핀 이동은 아래 절차로 확인합니다. [첫 main 배포](https://dashboard.render.com/web/srv-dc37aqm8bjmc73er0u6g/deploys/dep-dc4j4rm1egvs738khs8g) · [브라우저 키 설정 후 재배포](https://dashboard.render.com/web/srv-dc37aqm8bjmc73er0u6g/deploys/dep-dc4jrhd6e07s73fhhisg)
 
 ### 지도와 GPS 설정
 
@@ -98,22 +98,21 @@ Routes가 도보 경로 좌표를 제공하면 지도에 경로선을 표시합�
 ### 임시 주소로 다른 네트워크의 휴대폰에서 테스트
 
 1. 개인 Google 계정으로 **Get a Demo Key**를 누르고 테스트 키를 발급받습니다. Google의 데모 키는 결제 정보 없이 Routes의 `computeRoutes`를 쓸 수 있고 하루 사용 한도가 있습니다. 결제 연결 프로젝트가 있다면 **Routes API**를 활성화하고 API 제한에서 **Routes API**만 선택한 일반 키를 사용할 수 있습니다. [Maps Demo Key](https://developers.google.com/maps/demo-key) · [Routes API 활성화](https://console.cloud.google.com/apis/library/routes.googleapis.com) · [키 발급 화면](https://console.cloud.google.com/apis/credentials)
-2. 마중 프로젝트 폴더에서 아래를 실행합니다. `--cloudflared`에는 이 PC에 설치한 실행 파일 경로를 넣고, 화면에 표시되지 않는 입력창에 키를 붙여넣습니다. 실행기는 프로세스 안에만 `MAJUNG_GOOGLE_ROUTES_KEY`를 설정합니다. 환경 변수가 이미 설정됐으면 그 값을 사용합니다.
+2. `cloudflared`를 설치해 `PATH`에 등록한 뒤 저장소 루트에서 아래 명령을 실행합니다. macOS·Linux에서는 `python3`를 사용합니다. `cloudflared`가 `PATH`에 없다면 `--cloudflared` 옵션으로 실행 파일 경로를 지정합니다. `MAJUNG_GOOGLE_ROUTES_KEY`가 이미 설정되어 있으면 그 값을 사용하고, 값이 없으면 입력창에 키를 붙여넣습니다. 입력한 키는 실행 중인 프로세스에서만 사용합니다.
 
    ```powershell
-   Set-Location 'D:\workspace\prompt2026'
-   & "$env:LOCALAPPDATA\Python\pythoncore-3.14-64\python.exe" -B .\docs\majung\phone_preview.py --cloudflared 'D:\workspace\majung-mobile-preview\cloudflared.exe'
+   python -B docs/majung/phone_preview.py
    ```
 
 3. 서울역에서 국립중앙박물관까지의 Google 요청을 확인한 뒤, 실행기가 비밀번호로 보호된 임시 HTTPS 주소와 로그인 정보를 출력합니다. PowerShell 창을 열어 둡니다. 기본 테스트 시간은 30분이며 `Ctrl+C`로 일찍 종료할 수 있습니다. [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 4. 휴대폰에서 Wi-Fi를 끄고 LTE 또는 5G로 전환합니다. Safari나 Chrome에서 **휴대폰 주소**를 열고 출력된 계정으로 들어갑니다. 목적지를 등록한 일정 또는 직접 입력에서 고르고 **현재 위치를 출발지로**를 누릅니다. 위치를 허용한 뒤 노선과 환승이 표시되는지 확인합니다. 실제 위치에서 추천 경로가 나오지 않으면 서울역과 국립중앙박물관도 직접 입력해 공급자 응답을 확인합니다.
 5. **이동 날씨 바로가기**에서 출발지와 목적지의 예보 시각과 공급자를 확인합니다. 위치를 거부한 상태에서도 등록한 일정이나 장소를 이용할 수 있습니다.
 
-이 PC에 로그인된 Codex로 휴대폰 사진을 테스트하려면 아래 명령을 사용합니다. **이미지 바로가기**에서 로그인한 뒤 사진을 선택합니다. 분석 중에는 사진 미리보기와 취소 버튼이 표시되고, 연결 오류 뒤에는 같은 사진으로 다시 시도할 수 있습니다. Google 키를 생략하면 사진과 날씨를 쓸 수 있으며, 교통에서 Google 지도를 직접 열 수 있습니다.
+Codex CLI에 로그인된 PC에서 휴대폰 사진을 테스트하려면 저장소 루트의 PowerShell에서 아래 명령을 실행합니다. **이미지 바로가기**에서 로그인한 뒤 사진을 선택합니다. 분석 중에는 사진 미리보기와 취소 버튼이 표시되고, 연결 오류 뒤에는 같은 사진으로 다시 시도할 수 있습니다. Google 키를 생략하면 사진과 날씨를 쓸 수 있으며, 교통에서 Google 지도를 직접 열 수 있습니다.
 
 ```powershell
 $env:MAJUNG_IMAGE_PROVIDER = 'codex'
-& "$env:LOCALAPPDATA\Python\pythoncore-3.14-64\python.exe" -B .\docs\majung\phone_preview.py --images --minutes 60 --cloudflared 'D:\workspace\majung-mobile-preview\cloudflared.exe'
+python -B docs/majung/phone_preview.py --images --minutes 60
 ```
 
 ### 모바일 웹에서 GPS를 사용하는 흐름

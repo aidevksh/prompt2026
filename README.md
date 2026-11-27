@@ -6,11 +6,11 @@
 
 GitHub `main`을 배포하는 공용 주소입니다. 휴대폰이나 PC에서 열고 사용자 이름 `majung`과 운영자가 전달한 미리보기 비밀번호로 로그인합니다. 공용 주소를 사용하는 팀원은 각자 API 키를 준비할 필요가 없습니다. [마중 열기](https://majung-mobility-preview.onrender.com/) · [이동 안내](https://majung-mobility-preview.onrender.com/#transit?compare=1) · [사진 도구](https://majung-mobility-preview.onrender.com/#images)
 
-**이동 안내**에서 목적지와 출발지를 고르면 실제 대중교통 경로와 이동 날씨를 확인할 수 있습니다. 앱 안의 지도와 GPS 핀은 운영자가 별도 브라우저 키를 적용한 뒤 확인할 수 있습니다. 메뉴판·영수증·도슨트의 실제 사진 분석은 공용 서버에서 GPT 분석을 켜면 사용할 수 있습니다. [공용 서비스 운영과 검증 절차](docs/majung-feature-guide.md#render-팀-공용-미리보기)
+**이동 안내**에서 목적지와 출발지를 고르면 실제 대중교통 경로와 이동 날씨를 확인할 수 있습니다. 공용 서버는 별도 브라우저 키를 저장한 뒤 재배포했습니다. 실제 지도 표시와 GPS 핀 이동은 아래 휴대폰 절차로 확인합니다. 메뉴판·영수증·도슨트의 실제 사진 분석은 공용 서버에서 GPT 분석을 켜면 사용할 수 있습니다. [공용 서비스 운영과 검증 절차](docs/majung-feature-guide.md#render-팀-공용-미리보기)
 
 ## 팀원이 `main`에서 실행하기
 
-처음 받는 팀원은 아래 명령으로 `main`을 내려받습니다. 이미 작업 폴더가 있다면 `git switch main` 후 `git pull --ff-only origin main`으로 업데이트합니다.
+처음 받는 팀원은 Git을 설치한 뒤 아래 명령으로 `main`을 내려받습니다. 이미 작업 폴더가 있다면 `git switch main` 후 `git pull --ff-only origin main`으로 업데이트합니다.
 
 ```sh
 git clone --branch main https://github.com/aidevksh/prompt2026.git
@@ -47,6 +47,8 @@ python3 -B docs/majung/serve.py
 1. 휴대폰의 Safari나 Chrome에서 HTTPS 앱 주소를 엽니다. 팀 미리보기를 이용하려면 기존 계정으로 로그인합니다. [팀 미리보기 길찾기](https://majung-mobility-preview.onrender.com/#transit?compare=1)
 2. **이동 안내**에서 다음 일정이나 추천 장소를 고르고 **현재 위치를 출발지로**를 눌러 위치를 허용합니다.
 3. **이 경로로 이동 → 단계별 길 안내**를 엽니다. 첫 승차 지점까지 걷는 동안 지도에서 파란 핀이 움직이는지 확인합니다. 역이나 정류장에 가까워지면 승차 안내가 열립니다. 위치를 잡기 어렵다면 **타는 곳에 도착했어요**로 넘어갈 수 있습니다.
+
+휴대폰에서 위치를 차단했다면 해당 사이트의 위치 권한을 켜고 **현재 위치를 출발지로**를 다시 누릅니다.
 
 ### `main`에서 별도 Render 서비스 배포하기
 
