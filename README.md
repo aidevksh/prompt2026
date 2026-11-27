@@ -2,18 +2,60 @@
 
 한국 여행의 준비부터 귀국 후 정리까지, 화면을 오가며 찾아볼 일을 하나의 대화에서 시작하는 여행 비서 시안입니다. 문자·음성·버튼으로 같은 작업에 접근할 수 있고, 결과와 저장한 정보는 앱의 **탐색**과 **내 여행**에서 확인할 수 있습니다.
 
-## 시안 열기
+## 팀원이 `main`에서 실행하기
 
-브라우저에서 [docs/majung/index.html](docs/majung/index.html)을 열면 설치나 빌드 없이 체험할 수 있습니다. 공유 후기, 사진 읽기, 로컬 LLM 연결도 체험하려면 저장소 루트에서 서버를 실행한 뒤 `http://127.0.0.1:8765/`를 엽니다.
+처음 받는 팀원은 아래 명령으로 `main`을 내려받습니다. 이미 작업 폴더가 있다면 `git switch main` 후 `git pull --ff-only origin main`으로 업데이트합니다.
 
 ```sh
-python3 docs/majung/serve.py
+git clone --branch main https://github.com/aidevksh/prompt2026.git
+cd prompt2026
 ```
 
+브라우저에서 [docs/majung/index.html](docs/majung/index.html)을 열면 설치나 빌드 없이 시안을 체험할 수 있습니다. 공유 후기, 실제 교통·날씨 조회, 사진 분석, 로컬 LLM 연결은 저장소 루트에서 Python 서버를 실행한 뒤 [마중 로컬 앱](http://127.0.0.1:8765/)을 엽니다.
+
+Windows PowerShell
+
+```powershell
+python -B docs/majung/serve.py
+```
+
+macOS·Linux
+
+```sh
+python3 -B docs/majung/serve.py
+```
+
+### 실제 기능에 필요한 설정
+
+변수는 로컬 서버를 시작하는 터미널이나 배포 서비스의 **Environment**에 등록합니다. 키 값은 환경마다 관리하며 Git에 저장하지 않습니다.
+
+| 기능 | 환경 변수와 설정 |
+| --- | --- |
+| 실제 대중교통 경로 | `MAJUNG_GOOGLE_ROUTES_KEY`에 Google Routes 키를 등록합니다. |
+| 인앱 지도와 GPS 핀 | `MAJUNG_GOOGLE_MAPS_BROWSER_KEY`에 Maps JavaScript API를 지원하는 **별도의 키**를 등록합니다. 두 Google 키가 같으면 서버가 지도 설정을 비웁니다. 일반 브라우저 키는 실제 접속 출처로 제한합니다. [Google 지도 키 발급·제한 설정](docs/majung-feature-guide.md#지도와-gps-설정) |
+| 이동 중 날씨 | `MAJUNG_KMA_SERVICE_KEY`는 선택입니다. 기상청 응답을 사용할 수 없으면 ECMWF 예보를 조회합니다. |
+| 메뉴판·영수증·도슨트 사진 | 로컬에서 `MAJUNG_OPENAI_API_KEY`를 설정하거나, 로그인된 Codex CLI와 `MAJUNG_IMAGE_PROVIDER=codex`를 사용합니다. Render에서 사진을 켤 때는 `MAJUNG_ENABLE_PHOTOS=1`과 `MAJUNG_OPENAI_API_KEY`를 설정합니다. [사진 분석 설정](docs/majung-feature-guide.md#main-배포-시-실제-사진-분석-설정) |
+
+### 휴대폰에서 GPS 길 안내 확인하기
+
+1. 휴대폰의 Safari나 Chrome에서 HTTPS 앱 주소를 엽니다. 팀 미리보기를 이용하려면 기존 계정으로 로그인합니다. [팀 미리보기 길찾기](https://majung-mobility-preview.onrender.com/#transit?compare=1)
+2. **이동 안내**에서 다음 일정이나 추천 장소를 고르고 **현재 위치를 출발지로**를 눌러 위치를 허용합니다.
+3. **이 경로로 이동 → 단계별 길 안내**를 엽니다. 첫 승차 지점까지 걷는 동안 지도에서 파란 핀이 움직이는지 확인합니다. 역이나 정류장에 가까워지면 승차 안내가 열립니다. 위치를 잡기 어렵다면 **타는 곳에 도착했어요**로 넘어갈 수 있습니다.
+
+팀 미리보기는 `codex/majung-feature`에 연결된 서비스입니다. 팀원이 `main`에서 새 Render Web Service를 만들 때는 저장소의 **Branch**를 `main`으로 지정하고 아래 값으로 설정합니다. 각 키와 `MAJUNG_PREVIEW_PASSWORD`는 새 서비스의 **Environment**에 저장한 뒤 배포합니다. 브라우저 키의 허용 출처에는 새 서비스의 HTTPS 주소를 사용합니다. [Render 웹 서비스 설정](https://render.com/docs/web-services)
+
+| Render 항목 | 값 |
+| --- | --- |
+| Runtime | Python |
+| Build Command | `python3 -m py_compile docs/majung/render_preview.py` |
+| Start Command | `python3 -B docs/majung/render_preview.py` |
+| Health Check Path | `/healthz` |
+
+배포가 **Live**가 되면 새 HTTPS 주소에서 사용자 이름 `majung`과 설정한 미리보기 비밀번호로 로그인합니다. 다른 네트워크의 휴대폰에서도 같은 주소를 사용합니다. [임시 HTTPS 주소로 테스트하는 방법](docs/majung-feature-guide.md#임시-주소로-다른-네트워크의-휴대폰에서-테스트)
 
 ### 같은 Wi-Fi의 아이폰에서 열기
 
-Mac과 아이폰을 같은 Wi-Fi에 연결해요. 이 Mac에서는 저장소 루트에서 아래 명령을 실행한 뒤, 터미널에 뜨는 주소를 아이폰 Safari에서 열어요. Mac이 켜져 있고 서버가 실행 중이어야 해요.
+Mac과 아이폰을 같은 Wi-Fi에 연결하면 화면을 확인할 수 있어요. Mac의 저장소 루트에서 아래 명령을 실행한 뒤, 터미널에 뜨는 주소를 아이폰 Safari에서 열어요. 휴대폰 GPS는 위의 HTTPS 주소에서 확인해요.
 
 ```sh
 MAJUNG_BIND="$(ipconfig getifaddr en0)" python3 docs/majung/serve.py
