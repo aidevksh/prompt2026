@@ -743,7 +743,12 @@ function chatMenuCard(row, saved) {
   const relanguage = chatPhotoActive?.id === row.id && chatPhotoActive.photo ? '<details class="ma-photo-language"><summary>' +
     esc(t("다른 언어로 번역", "Translate into another language")) + '</summary>' +
     photoLanguageField("chat-photo-language", language, t("번역 언어", "Translation language")) + '</details>' : '';
-  return '<div class="ma-photo-head">' + chatPhotoThumb(row) + '<p class="ma-photo-eyebrow">' + esc(t("메뉴 · 번역", "Menu · translated")) + '</p>' +
+  const source = row.judgeSample ? t("예시 메뉴", "Sample menu") : t("메뉴 · 번역", "Menu · translated");
+  const hint = row.judgeSample ? t("메뉴를 누르면 주문에 담겨요.", "Tap a dish to add it to your order.") :
+    hasDiet ? t("사진에서 읽음 · 메뉴에 적힌 단어만 표시해요. 표시가 없어도 안전하다는 뜻은 아니니 꼭 물어보세요.",
+      "Read from your photo · only words printed on the menu are marked. No mark doesn’t mean it’s safe — always ask.") :
+      t("사진에서 읽음 · 메뉴를 누르면 주문에 담겨요.", "Read from your photo · tap a dish to add it to your order.");
+  return '<div class="ma-photo-head">' + chatPhotoThumb(row) + '<p class="ma-photo-eyebrow">' + esc(source) + '</p>' +
     (hasDiet ? '<button type="button" class="ma-photo-badge" data-action="chat-photo-diet-edit/' + esc(row.id) + '" aria-expanded="' + changing + '">' +
       esc(t("내 식단", "Your diet") + ": " + chatDietLabel(diet)) + '</button>' : '') + '</div>' + partial +
     '<ul class="ma-photo-dishes">' + dishes + '</ul>' +
@@ -751,10 +756,7 @@ function chatMenuCard(row, saved) {
       '<div class="actions">' + button("chat-photo-say/" + row.id + "/diet", t("한국어로 묻기", "Ask in Korean"), "primary", "sound") +
       button("chat-photo-staff/" + row.id + "/diet", t("크게 보여주기", "Show staff"), "light") + '</div>' : '') +
     (!hasDiet || changing ? chatDietChips(row) : '') +
-    '<p class="ma-photo-src">' + esc(hasDiet
-      ? t("사진에서 읽음 · 메뉴에 적힌 단어만 표시해요. 표시가 없어도 안전하다는 뜻은 아니니 꼭 물어보세요.",
-        "Read from your photo · only words printed on the menu are marked. No mark doesn’t mean it’s safe — always ask.")
-      : t("사진에서 읽음 · 메뉴를 누르면 주문에 담겨요.", "Read from your photo · tap a dish to add it to your order.")) + '</p>' + relanguage;
+    '<p class="ma-photo-src">' + esc(hint) + '</p>' + relanguage;
 }
 
 function chatDietCard(row) {

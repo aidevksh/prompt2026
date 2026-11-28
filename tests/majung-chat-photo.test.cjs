@@ -26,19 +26,11 @@ const picture = { name: 'menu.png', mimeType: 'image/png',
   buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=', 'base64') };
 
 let browser;
-before(async () => {
-  browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER,
-    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
-});
+before(async () => { browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER }); });
 after(async () => { await browser?.close(); });
 
 async function phone(t, { locale = 'en-US', width = 375, large = false, camera = true, photo } = {}) {
   const context = await browser.newContext({ locale, timezoneId: 'Asia/Seoul', isMobile: true, hasTouch: true, viewport: { width, height: 740 } });
-  if (camera) await context.grantPermissions(['camera'], { origin: app.origin });
-  // The fake media UI accepts every prompt, so a traveler who blocked the camera is simulated directly.
-  else await context.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));
-  });
   t.after(() => context.close());
   const page = await context.newPage();
   page.setDefaultTimeout(6000);
@@ -46,13 +38,34 @@ async function phone(t, { locale = 'en-US', width = 375, large = false, camera =
   page.on('pageerror', error => errors.push(error.message));
   t.after(() => assert.deepEqual(errors, []));
   await page.clock.setFixedTime(new Date(date + 'T14:50:00+09:00'));
-  await page.addInitScript(({ large, market }) => {
+  await page.addInitScript(({ large, market, camera }) => {
     if (!localStorage.getItem('majung.travel.v1'))
       localStorage.setItem('majung.travel.v1', JSON.stringify({ version: 1, itinerary: [market], large }));
     window.speech = [];
     Object.defineProperty(window, 'speechSynthesis', { value: { getVoices: () => [], cancel() {}, speaking: false,
       speak: utterance => window.speech.push(utterance.text) } });
-  }, { large, market });
+    // Supply real video frames to the camera UI without opening the host's webcam.
+    navigator.mediaDevices.getUserMedia = async () => {
+      if (!camera) throw new DOMException('Permission denied', 'NotAllowedError');
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = 360;
+      const pen = canvas.getContext('2d');
+      const stream = canvas.captureStream(10);
+      const track = stream.getVideoTracks()[0];
+      const draw = () => {
+        if (track.readyState !== 'live') return;
+        pen.fillStyle = 'white';
+        pen.fillRect(0, 0, canvas.width, canvas.height);
+        pen.fillStyle = 'black';
+        pen.font = '32px sans-serif';
+        pen.fillText('Test menu', 32, 60);
+        setTimeout(draw, 100);
+      };
+      draw();
+      return stream;
+    };
+  }, { large, market, camera });
   const kinds = [];
   await page.route('**/*', request => {
     const target = new URL(request.request().url());

@@ -1103,6 +1103,8 @@ localePacks["ja"] = {
   "Matches your order": "注文どおり",
   "Menu says": "メニューの表記",
   "Menu · translated": "メニュー · 翻訳",
+  "Sample menu": "サンプルメニュー",
+  "{n} min walk to the boarding point.": "乗り場まで徒歩{n}分。",
   "Milk allergy": "乳アレルギー",
   "Move closer, avoid glare and hold still for a second.": "もう少し近づき、光の反射を避けて、1秒ほど止めて撮ってください。",
   "Needs checking": "要確認",

@@ -1103,6 +1103,8 @@ localePacks["zh"] = {
   "Matches your order": "与点单一致",
   "Menu says": "菜单写着",
   "Menu · translated": "菜单 · 翻译",
+  "Sample menu": "示例菜单",
+  "{n} min walk to the boarding point.": "步行{n}分钟到上车点。",
   "Milk allergy": "牛奶过敏",
   "Move closer, avoid glare and hold still for a second.": "请靠近一点，避开反光，并稳住一秒再拍。",
   "Needs checking": "需要核对",

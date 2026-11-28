@@ -40,7 +40,8 @@
 .ma-judge-stops { display: grid; gap: .5rem; }
 .ma-judge-stops > div { align-items: baseline; padding-inline-start: .65rem; border-inline-start: 3px solid var(--accent); }
 .ma-judge-stops dt { flex: none; color: var(--muted); font-size: .875rem; }
-.ma-judge-stops dd { font-weight: 650; }
+.ma-judge-stops dd { min-inline-size: 0; overflow-wrap: anywhere; font-weight: 650; }
+.ma-judge-stops .ma-transit-stop-row > div { display: grid; gap: 0; }
 .ma-judge-toolbar { margin-inline-start: auto; flex-wrap: wrap; justify-content: end; }
 .ma-judge-toolbar a { display: inline-flex; align-items: center; padding-inline: .4rem; color: var(--accent); }
 .ma-judge-finish { margin-block-start: .75rem; inline-size: 100%; }

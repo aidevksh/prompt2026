@@ -28,7 +28,8 @@ before(async () => { browser = await chromium.launch({ channel: process.env.MAJU
 after(async () => { await browser?.close(); });
 
 async function phone(t, { locale = 'en-US', width = 390, large = false, itinerary = [market], entry = '',
-  gpsAllowed = true, photoKind = 'menu', photoAutoAvailable = true, photoService = 'on', status = 'ok' } = {}) {
+  gpsAllowed = true, cameraError = 'NotAllowedError', photoKind = 'menu', photoAutoAvailable = true,
+  photoService = 'on', status = 'ok' } = {}) {
   const context = await browser.newContext({ locale, timezoneId: 'Asia/Seoul', isMobile: true, hasTouch: true,
     viewport: { width, height: 800 } });
   t.after(() => context.close());
@@ -38,12 +39,13 @@ async function phone(t, { locale = 'en-US', width = 390, large = false, itinerar
   page.on('pageerror', error => errors.push(error.message));
   t.after(() => assert.deepEqual(errors, []));
   await page.clock.setFixedTime(new Date(date + 'T14:20:00+09:00'));
-  await page.addInitScript(({ coordinates, itinerary, large, gpsAllowed }) => {
+  await page.addInitScript(({ coordinates, itinerary, large, gpsAllowed, cameraError }) => {
     if (!localStorage.getItem('majung.travel.v1'))
       localStorage.setItem('majung.travel.v1', JSON.stringify({ version: 1, itinerary, large }));
     window.keyboardFocus = [];
     window.gpsCalls = 0;
     window.speech = [];
+    navigator.mediaDevices.getUserMedia = async () => { throw new DOMException(cameraError, cameraError); };
     document.addEventListener('focusin', event => {
       if (event.target.matches('textarea, input:not([type]), input[type=text]')) window.keyboardFocus.push(event.target.name);
     });
@@ -54,7 +56,7 @@ async function phone(t, { locale = 'en-US', width = 390, large = false, itinerar
     };
     Object.defineProperty(window, 'speechSynthesis', { value: { getVoices: () => [], cancel() {},
       speak: utterance => window.speech.push({ text: utterance.text, language: utterance.lang }) } });
-  }, { coordinates, itinerary, large, gpsAllowed });
+  }, { coordinates, itinerary, large, gpsAllowed, cameraError });
   await page.route('**/*', request => {
     const target = new URL(request.request().url());
     if (target.origin !== app.origin) return request.abort();
@@ -132,6 +134,22 @@ test('a menu read in the app language can be re-read in another language and a f
   assert.equal(submitted.lang, 'ja');
   await failed.locator('[data-action=chat-photo-quick-order]').tap();
   assert.equal(await page.locator('dialog[open] strong').innerText(), '이거 하나 주세요.');
+});
+
+test('a missing camera offers the photo library and reads the selected menu', async t => {
+  const { page, requests } = await phone(t, { cameraError: 'NotFoundError' });
+  await action(page, 'chat-photo').tap();
+  const problem = page.locator('[data-photo-problem="camera"]');
+  await problem.getByText('Camera unavailable', { exact: true }).waitFor();
+  assert.equal(await page.locator('dialog.ma-camera').count(), 0);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'),
+    problem.getByRole('button', { name: 'Choose from photos' }).tap()]);
+  assert.equal(await chooser.element().getAttribute('capture'), null);
+  assert.equal(requests.filter(req => req.path === '/api/photo').length, 0);
+  await chooser.setFiles(picture);
+  await actionPrefix(page, 'chat-photo-dish/').waitFor();
+  assert.equal(requests.filter(req => req.path === '/api/photo').length, 1);
+  await checkNoKeyboard(page);
 });
 
 test('home and the shared assistant link open the same usable mobile conversation', async t => {
@@ -261,14 +279,18 @@ test('judge walk on a small phone resumes a rainy route and rehearses an order w
   assert.match(await action(page, 'judge-route/dry').innerText(), /4분/);
   await action(page, 'judge-route/fast').tap();
   assert.match(await page.locator('#judge-step-title').innerText(), /1호선/);
+  assert.match(await page.locator('[data-judge-step="ride"]').innerText(), /타는 곳까지 도보 3분/);
   await action(page, 'judge-directions').tap();
   await action(page, 'judge-route/dry').tap();
   await page.reload();
   await page.locator('[data-judge-step="ride"]').waitFor();
   assert.match(await page.locator('#judge-step-title').innerText(), /150/);
+  assert.match(await page.locator('[data-judge-step="ride"]').innerText(), /타는 곳까지 도보 1분/);
   assert.match(await page.locator('.ma-judge-stops').innerText(), /서울역버스환승센터/);
   await action(page, 'judge-arrive').tap();
   await action(page, 'judge-sample').tap();
+  assert.equal(await page.locator('[data-photo-kind="menu"] .ma-photo-eyebrow').innerText(), '예시 메뉴');
+  assert.doesNotMatch(await page.locator('[data-photo-kind="menu"] .ma-photo-src').innerText(), /사진에서 읽음/);
   const dishes = page.locator('[data-action^="chat-photo-dish/"]');
   assert.match(await dishes.first().innerText(), /빈대떡/);
   await page.evaluate(() => {
@@ -312,11 +334,17 @@ test('judge walk on a small phone resumes a rainy route and rehearses an order w
 
 test('judge walk uses the real menu upload and Korean order flow when photo analysis is configured', async t => {
   const { page, requests } = await phone(t, { entry: '?judge=market#home', gpsAllowed: false });
-  for (const id of ['judge-directions', 'judge-route/dry', 'judge-arrive', 'chat-photo-menu']) await action(page, id).tap();
+  for (const id of ['judge-directions', 'judge-route/dry']) await action(page, id).tap();
+  assert.match(await page.locator('[data-judge-step="ride"]').innerText(), /1 min walk to the boarding point/);
+  const board = page.locator('.ma-judge-stops dd').first();
+  assert.match(await board.locator('[lang="en"]').innerText(), /Seoul Station Bus Center/);
+  assert.match(await board.locator('[lang="ko"]').innerText(), /서울역버스환승센터/);
+  for (const id of ['judge-arrive', 'chat-photo-menu']) await action(page, id).tap();
   assert.equal(requests.filter(req => req.path === '/api/menu').length, 0);
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), actionPrefix(page, 'chat-photo-file/').tap()]);
   await chooser.setFiles(picture);
   await actionPrefix(page, 'chat-photo-dish/').tap();
+  assert.match(await page.locator('[data-photo-kind="menu"] .ma-photo-src').innerText(), /Read from your photo/);
   assert.equal(await page.locator('[data-action^="chat-photo-dish/"]').count(), 1);
   await actionPrefix(page, 'chat-photo-say/').tap();
   assert.deepEqual(await page.evaluate(() => window.speech), [{ language: 'ko-KR', text: '김밥 한 개 주세요.' }]);

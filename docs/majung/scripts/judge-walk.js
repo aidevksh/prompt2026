@@ -17,6 +17,12 @@ if (judgeQuery.get("judge") === "market" && !judgeQuery.has("demo")) {
     return '<h1 id="judge-step-title" tabindex="-1">' + esc(title) + '</h1><p>' + esc(detail) + '</p>';
   }
 
+  function stopNames(ride, key) {
+    const name = transitStopName(ride, key);
+    const korean = ride[key + "Korean"];
+    return transitStop("", name, null, null, korean, { nameLang: name === korean ? "ko" : "en" });
+  }
+
   function routeChoice(route, lessWalking) {
     const name = lessWalking ? t("덜 걷는 길", "Less walking") : t("빠른 길", "Fastest");
     const line = lessWalking ? t("버스 150", "Bus 150") : t("지하철 1호선", "Subway Line 1");
@@ -50,12 +56,13 @@ if (judgeQuery.get("judge") === "market" && !judgeQuery.has("demo")) {
       const dry = state.judgeRoute === "dry";
       const route = routes()[dry ? 1 : 0];
       const ride = route.rides[0];
-      const board = state.lang === "ko" ? ride.fromKorean : ride.from;
-      const alight = state.lang === "ko" ? ride.toKorean : ride.to;
+      const approach = route.steps[0];
+      const walk = t("타는 곳까지 도보 {n}분.", "{n} min walk to the boarding point.")
+        .replace("{n}", new Intl.NumberFormat(state.lang).format(approach.minutes));
       return heading(dry ? t("150번 버스를 타세요", "Take bus 150") : t("지하철 1호선을 타세요", "Take Subway Line 1"),
-        route.steps[0].instructions[0]) +
-        '<dl class="ma-judge-stops"><div><dt>' + esc(t("타는 곳", "Board at")) + '</dt><dd>' + esc(board) +
-        '</dd></div><div><dt>' + esc(t("내리는 곳", "Get off at")) + '</dt><dd>' + esc(alight) + '</dd></div></dl>' +
+        walk + " " + approach.instructions[0]) +
+        '<dl class="ma-judge-stops"><div><dt>' + esc(t("타는 곳", "Board at")) + '</dt><dd>' + stopNames(ride, "from") +
+        '</dd></div><div><dt>' + esc(t("내리는 곳", "Get off at")) + '</dt><dd>' + stopNames(ride, "to") + '</dd></div></dl>' +
         button("judge-arrive", t("시장 도착 체험", "Simulate arrival"), "primary", "pin") +
         button("judge-directions", t("다른 길 보기", "Compare routes"), "light");
     }
