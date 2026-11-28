@@ -166,7 +166,9 @@ function plannerRequest(q) {
   // "27일부터 사흘 서울 여행" ends on the trip itself, so the itinerary is the answer.
   const trip = /여행(?:\s*(?:일정|코스|계획))?\s*(?:이야|이에요|예요|입니다|이요|요|해|해요|가|가요|갈래|갈\s*거야|갈\s*거예요|가려고(?:\s*해(?:요)?)?)?$/
     .test(words.slice(period.index + period[0].length));
-  if (!asks && !trip) return null;
+  // "4일부터 4일간 서울, 짜 줘": the period plus a bare "plan it" is enough.
+  const bare = /(?:짜|세워)\s*(?:줘|주세요|줄래|봐)/.test(words.slice(period.index + period[0].length));
+  if (!asks && !trip && !bare) return null;
   const month = Number(period[1]), day = Number(period[2]);
   // A written count keeps its value, so "0일" is rejected below instead of falling through.
   const count = period[3] !== undefined ? Number(period[3]) :
@@ -227,10 +229,13 @@ function plannerDrawResult(focusStatus = false) {
     plannerSession.earlier = !!host.querySelector(".planner-earlier[open]");
     const status = host.querySelector('[role="status"]');
     const keepFocus = status && status === document.activeElement;
+    // A redraw must not drop focus from the quick choice the traveler just used.
+    const quick = host.contains(document.activeElement) && document.activeElement.dataset?.group;
     host.innerHTML = plannerResult(plannerSession);
     if (focusStatus || keepFocus) host.querySelector('[role="status"]')?.focus({ preventScroll: !focusStatus });
+    else if (quick) host.querySelector('[data-planner="quick"][data-group="' + quick + '"]')?.focus({ preventScroll: true });
     const change = shell.querySelector(".planner-companion-change");
-    if (change) change.textContent = plannerChange(plannerSession.previous, plannerSession.preview.days);
+    if (change) change.textContent = plannerChange(plannerSession.previous, plannerSession.preview.days, plannerSession.undo?.group);
   }
 }
 
@@ -363,7 +368,7 @@ function plannerControls(session) {
   return plannerGroup(t("누구와 가세요?", "Who's coming?"), companions.map(([v, words]) =>
       plannerChoice("companion", v, pair(words), v === plannerPreferences.companion))) +
     '<p class="planner-hint">' + esc(t(selected[2], selected[3])) + '</p>' +
-    '<output class="planner-companion-change">' + esc(plannerChange(session.previous, session.preview.days)) + '</output>' +
+    '<output class="planner-companion-change">' + esc(plannerChange(session.previous, session.preview.days, session.undo?.group)) + '</output>' +
     '<details class="planner-details"' + (session.details ? ' open' : '') + '><summary>' +
     esc(t("속도 · 취향 · 시연 설정", "Pace, interests & demo settings")) + '</summary>' +
     plannerGroup(t("여행 속도", "Pace"), [["easy", t("여유", "Relaxed")], ["full", t("알참", "Full")]].map(([v, label]) =>
@@ -388,7 +393,7 @@ function plannerControls(session) {
 function plannerStopName(id) {
   return pair(plannerPlaceNames(id));
 }
-function plannerChange(previous, days) {
+function plannerChange(previous, days, group = "companion") {
   if (!previous) return "";
   for (const [i, day] of days.entries()) {
     const before = previous.days[i]?.stops || [];
@@ -401,8 +406,10 @@ function plannerChange(previous, days) {
         t("빠진 방문", "Removed visit") + " · " + describe(old);
     }
   }
-  if (!days.some(day => day.stops.length)) return t("새 동행 조건에서도 가능한 방문지가 없어요.", "No visits fit the new companion choice either.");
-  return t("동행을 바꿔도 방문 장소와 시간은 같아요.", "The stops and times also fit this companion choice.");
+  if (!days.some(day => day.stops.length)) return group === "pace" ? t("이 속도로는 가능한 방문지가 없어요.", "No visits fit this pace.")
+    : t("새 동행 조건에서도 가능한 방문지가 없어요.", "No visits fit the new companion choice either.");
+  return group === "pace" ? t("속도를 바꿔도 방문 장소와 시간은 같아요.", "The stops and times stay the same at this pace.")
+    : t("동행을 바꿔도 방문 장소와 시간은 같아요.", "The stops and times also fit this companion choice.");
 }
 
 function plannerEvidence(session) {
@@ -491,7 +498,7 @@ function plannerActions(session) {
   const result = session.saveResult;
   let feedback = "";
   if (result) {
-    const link = result.ok ? ' · <a href="#plan">' + esc(t("내 일정 보기", "View saved itinerary")) + '</a>' : "";
+    const link = result.ok ? ' <a href="#plan">' + esc(t("내 일정 보기", "View saved itinerary")) + '</a>' : "";
     feedback = '<p role="status" tabindex="-1">' + esc(result.message) + link + '</p>';
     if (result.reload) feedback += '<button type="button" data-planner="reload">' + esc(t("새로고침", "Refresh")) + '</button>';
   }
@@ -499,10 +506,50 @@ function plannerActions(session) {
   const saveText = session.replan ? t("변경안 적용", "Apply changes") :
     session.context.saveTripDates ? t("여행 날짜와 일정 저장", "Save trip dates and itinerary") :
     t("이 일정 저장", "Save this itinerary");
+  // Undo returns to the draft before the last companion or pace tap.
+  const undo = session.undo && session.previous && !result?.ok ? '<button type="button" class="planner-undo" data-planner="undo" data-group="' +
+    esc(session.undo.group) + '" data-value="' + esc(session.undo.value) + '">' + esc(t("바꾸기 전으로", "Undo change")) + '</button>' : "";
   return '<div class="planner-primary">' +
     (hasStops ? '<button type="button" class="planner-save" data-planner="save"' +
       (session.awaitingConditions || result?.ok || result?.reload ? ' disabled' : '') + '>' + esc(saveText) + '</button>' : '') +
-    feedback + '</div>';
+    undo + (session.replan && hasStops && !result?.ok ? '<button type="button" class="planner-keep" data-planner="keep">' +
+      esc(t("원래대로 둘래", "Keep my plan")) + '</button>' : '') + feedback + '</div>';
+}
+
+// The conversation keeps what was saved or applied, so the chat shows the result after the preview.
+function plannerChatRecord(text) {
+  if (!text || typeof turn !== "function") return;
+  turn("assistant", "text", { text });
+  persist();
+}
+
+function plannerSavedLine(session) {
+  const stops = session.preview.days.flatMap(day => day.stops.map(s => ({ ...s, date: day.date })));
+  if (!session.replan) {
+    const dates = session.displayDates?.length ? session.displayDates : session.input.dates;
+    return [t("일정을 저장했어요", "Itinerary saved"), dates.length && plannerDatesLabel(dates),
+      t("방문 {n}곳", "{n} visits").replace("{n}", new Intl.NumberFormat(state.lang).format(stops.length))].filter(Boolean).join(" · ");
+  }
+  const places = new Set(stops.map(s => s.id));
+  const before = new Set(session.replacing.map(a => a.place));
+  const removed = session.replacing.filter(a => !places.has(a.place)).map(a => nameOf(a) + " " + t("빠짐", "Removed"));
+  const added = stops.filter(s => !before.has(s.id)).map(s => s.time + " " + plannerStopName(s.id));
+  const kept = session.input.anchors.filter(a => a.locked && session.input.dates.includes(a.date))
+    .map(a => a.time + " " + nameOf(a) + " " + t("그대로", "Unchanged"));
+  return [t("변경안을 적용했어요", "Changes applied"), ...removed, ...added, ...kept].slice(0, 5).join(" · ");
+}
+
+// The first draft is tuned with one tap, like saying "with my parents"; the card updates in place.
+function plannerQuickChoices(session) {
+  if (session.replan || session.report || session.scope === "today" || session.saveResult?.ok ||
+      !session.preview.days.some(day => day.stops.length)) return "";
+  const quick = (group, value, label, active) => '<button type="button" data-planner="quick" data-group="' + group +
+    '" data-value="' + value + '" aria-pressed="' + active + '">' + esc(label) + '</button>';
+  const relaxed = plannerPreferences.pace === "easy";
+  return '<div class="planner-options planner-quick" role="group" aria-label="' + esc(t("코스 고치기", "Adjust the plan")) + '">' +
+    quick("companion", "parents", t("부모님과", "With parents"), plannerPreferences.companion === "parents") +
+    quick("companion", "kids", t("아이와", "With kids"), plannerPreferences.companion === "kids") +
+    quick("pace", relaxed ? "full" : "easy", relaxed ? t("더 알차게", "Fit more in") : t("더 여유롭게", "Slower pace"), false) + '</div>';
 }
 
 // A day note can mix a hard limit ("leave for the airport at 20:35") with guesses
@@ -528,12 +575,24 @@ function plannerDayNotes(day, hasEntries) {
   return { shown, folded };
 }
 
+// After a companion or pace tap, the same card marks what moved against the draft before it.
+function plannerPreviousStops(session, date) {
+  return (session.previous?.days.find(day => day.date === date)?.stops || [])
+    .map((s, i) => ({ id: "previous-" + i, place: s.id, time: s.time, end: s.end, date, name: plannerStopName(s.id) }));
+}
+
+function plannerDayChanged(session, day) {
+  const key = stops => JSON.stringify(stops.map(s => [s.place ?? s.id, s.time, s.end]));
+  return !session.replan && !!session.previous && key(plannerPreviousStops(session, day.date)) !== key(day.stops);
+}
+
 function plannerDayResult(session, day, { heading = true, notes = [] } = {}) {
   const byTime = (a, b) => (a.time || "").localeCompare(b.time || "");
-  const old = session.replacing.filter(a => a.date === day.date).sort(byTime);
+  const compare = plannerDayChanged(session, day);
+  const old = (compare ? plannerPreviousStops(session, day.date) : session.replacing.filter(a => a.date === day.date)).sort(byTime);
   const saved = session.input.anchors.filter(a => a.date === day.date);
   // A replan marks each row only when something on that day stays or goes.
-  const diff = session.replan && day.stops.length > 0 && old.length + saved.length > 0;
+  const diff = compare || (session.replan && day.stops.length > 0 && old.length + saved.length > 0);
   const reused = new Set();
   const unchanged = t("그대로", "Unchanged");
   const entries = day.stops.map(s => {
@@ -551,6 +610,7 @@ function plannerDayResult(session, day, { heading = true, notes = [] } = {}) {
   if (diff) for (const a of old.filter(a => !reused.has(a.id)))
     entries.push({ at: a.time || "", time: a.time || "", text: nameOf(a), tag: t("빠짐", "Removed"), removed: true });
   entries.sort((a, b) => a.at.localeCompare(b.at) || !!b.removed - !!a.removed);
+  const gap = session.replan && plannerFreeGap(session, day, entries);
   const label = plannerDatesLabel([day.date]);
   const { shown, folded } = plannerDayNotes(day, entries.length > 0);
   if (folded.length) notes.push(label + ' · ' + folded.join(' · '));
@@ -559,7 +619,21 @@ function plannerDayResult(session, day, { heading = true, notes = [] } = {}) {
     (entries.length ? '<ol>' + entries.map(s => '<li' + (s.removed ? ' class="planner-removed"' : '') +
       '><div class="planner-when">' + (s.tag ? '<b class="planner-tag">' + esc(s.tag) + '</b>' : '') +
       '<time>' + esc(s.time) + '</time></div><span>' + (s.removed ? '<del>' + esc(s.text) + '</del>' : esc(s.text)) +
-      (s.label ? ' <small>' + esc(s.label) + '</small>' : '') + '</span></li>').join("") + '</ol>' : '') + '</section>';
+      (s.label ? ' <small>' + esc(s.label) + '</small>' : '') + '</span></li>').join("") + '</ol>' : '') +
+    (gap ? '<p class="planner-gap">' + esc(gap) + '</p>' + button("go/explore", t("실내 장소 찾기", "Find indoor places"), "chip", "compass") : '') +
+    '</section>';
+}
+
+// Only verified indoor places are suggested. When none is left, the freed hours are named instead.
+function plannerFreeGap(session, day, entries) {
+  const removed = entries.find(s => s.removed);
+  if (!removed || entries.some(s => s.tag === t("새 일정", "New stop"))) return "";
+  const { now } = session.input;
+  const start = day.date === now.date && now.time > removed.at ? now.time : removed.at;
+  const next = entries.find(s => !s.removed && s.at > start);
+  const hours = next ? start + "–" + next.at : t("{time}부터", "from {time}").replace("{time}", start);
+  return t("실내로 바꿀 곳이 남아 있지 않아요 · {hours} 비어 있어요", "No indoor stop is left to swap in · {hours} is free")
+    .replace("{hours}", hours);
 }
 
 function plannerEarlierDays(session, days, notes) {
@@ -582,6 +656,13 @@ function plannerDatesLabel(dates) {
   const day = date => new Date(date + "T12:00:00Z");
   try {
     const format = new Intl.DateTimeFormat(state.lang, options);
+    if (dates.length > 1 && ["ja", "zh"].includes(state.lang)) {
+      // Intl writes ja/zh ranges as "11/27(金)～11/29(日)"; keep the day headings' "11月27日(金)" style.
+      const [first, last] = [dates[0], dates.at(-1)];
+      const end = first.slice(0, 7) === last.slice(0, 7)
+        ? new Intl.DateTimeFormat(state.lang, { day: "numeric", weekday: "short", timeZone: "UTC" }).format(day(last)) : format.format(day(last));
+      return format.format(day(first)) + (state.lang === "ja" ? "～" : "至") + end;
+    }
     return dates.length > 1 ? format.formatRange(day(dates[0]), day(dates.at(-1))) : format.format(day(dates[0]));
   } catch {
     return dates.length > 1 ? dates[0] + " – " + dates.at(-1) : dates[0];
@@ -612,7 +693,7 @@ function plannerResult(session) {
   if (scope === "trip" && state.trip.sampleDates) period = t("예시 여행 기간", "Sample trip dates");
   if (scope === "request" && requested.fromArrival) period = state.trip.sampleDates ?
     t("예시 도착일부터", "From the sample arrival date") : t("저장된 도착일부터", "From your saved arrival date");
-  const when = !dates.length ? "" : scope === "today" ? t("오늘", "Today") + " " + plannerDatesLabel(dates) :
+  const when = !dates.length ? "" : scope === "today" ? t("오늘", "Today") + (state.lang === "ko" ? " " : " · ") + plannerDatesLabel(dates) :
     plannerDatesLabel(dates) + (dates.length > 1 ? " · " + plannerDayCount(dates.length) : "");
   const title = [period, when, pair(plannerCities[input.city])].filter(Boolean).join(" · ");
   const conditions = session.conditions;
@@ -622,7 +703,9 @@ function plannerResult(session) {
     "Rain reported by you · indoors first") + (session.afternoon && showReport ? " · 12:00–18:00" : "")));
   if (input.city !== "seoul") situation.push(esc(t("지역 시연 예시 · 당일 운영 미확인", "Regional demo · same-day hours unverified")));
   if (session.pending) situation.push(esc(t("추천 갱신 중…", "Updating…")));
-  const change = plannerChange(session.previous, preview.days);
+  // Rows carry the change tags; the sentence stays only when nothing on the card moved.
+  const change = preview.days.some(day => plannerDayChanged(session, day)) ? ""
+    : plannerChange(session.previous, preview.days, session.undo?.group);
   const emptyToday = scope === "today" && input.dates.length > 0 && !preview.days.some(d => d.stops.length);
   const firstVisitDay = Math.max(0, days.findIndex(day => day.stops.length));
   const firstShown = scope === "request" && requested.lateArrival ? 0 : firstVisitDay;
@@ -641,7 +724,7 @@ function plannerResult(session) {
     shown +
     (emptyToday ? '<div class="planner-options">' + plannerChoice("scope", "trip", t("전체 여행 보기", "See the whole trip"), false) +
       (!session.demo ? plannerChoice("demo", "clock", t("낮 시간으로 시연", "Try a daytime demo"), false) : '') + '</div>' : '') +
-    plannerActions(session) + earlier + plannerSources(session, notes);
+    plannerQuickChoices(session) + plannerActions(session) + earlier + plannerSources(session, notes);
 }
 
 function plannerControlPanel(session) {
@@ -670,7 +753,11 @@ document.addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-planner]");
   if (!btn || !plannerSession) return;
   const session = plannerSession;
-  const { planner: group, value } = btn.dataset;
+  // Quick choices and undo in the result card act like the same option in Route options.
+  const tuned = btn.dataset.planner === "quick" || btn.dataset.planner === "undo";
+  const undoing = btn.dataset.planner === "undo";
+  const group = tuned ? btn.dataset.group : btn.dataset.planner;
+  const { value } = btn.dataset;
   if (group === "confirm-rain") {
     const params = { scope: "today", replan: "1", report: "rain", reportDate: itineraryClock().date, city: plannerPreferences.city };
     if (session.afternoon) params.window = "afternoon";
@@ -689,6 +776,11 @@ document.addEventListener("click", async (e) => {
     location.reload();
     return;
   }
+  if (group === "keep") {
+    plannerChatRecord(t("원래 일정을 유지했어요.", "I kept your original plan."));
+    route("home");
+    return;
+  }
   if (group === "save") {
     if (session.awaitingConditions || session.saveResult?.ok) return;
     if (plannerPreviewExpired(session)) {
@@ -703,6 +795,7 @@ document.addEventListener("click", async (e) => {
     btn.disabled = true;
     const context = session.context;
     const result = await plannerCommitDraft(session.preview, context);
+    if (result.ok) plannerChatRecord(plannerSavedLine(session));
     if (plannerSession === session && session.context === context) {
       if (result.refresh) generatePlanner();
       session.saveResult = result;
@@ -712,7 +805,9 @@ document.addEventListener("click", async (e) => {
   }
   session.options = !!shell.querySelector(".planner-settings[open]");
   session.details = !!shell.querySelector(".planner-details[open]");
-  const previous = group === "companion" ? session.preview : null;
+  const tuning = group === "companion" || group === "pace";
+  const previous = tuning && !undoing ? session.preview : null;
+  if (tuning) session.undo = undoing ? null : { group, value: group === "companion" ? plannerPreferences.companion : plannerPreferences.pace };
   if (group === "scope") session.scope = value;
   if (group === "city") {
     plannerPreferences.city = value;
@@ -749,5 +844,7 @@ document.addEventListener("click", async (e) => {
   const controls = shell.querySelector(".planner-controls");
   controls.innerHTML = plannerControlPanel(session);
   if (group === "city") shell.querySelector("#planner-journey").outerHTML = plannerJourneyPanel();
-  controls.querySelector('[data-planner="' + group + '"][data-value="' + value + '"]')?.focus({ preventScroll: true });
+  if (tuned) (shell.querySelector('#planner-result [data-planner="quick"][data-group="' + group + '"]') ||
+    shell.querySelector("#planner-result"))?.focus({ preventScroll: true });
+  else controls.querySelector('[data-planner="' + group + '"][data-value="' + value + '"]')?.focus({ preventScroll: true });
 });

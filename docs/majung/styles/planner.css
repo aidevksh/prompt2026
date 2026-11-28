@@ -139,3 +139,9 @@
   .planner > .planner-journey:first-child .planner-group legend { padding-block: 0 }
   .planner > .planner-journey:first-child :is(h2, h3, p) { margin-block: .2rem }
 }
+/* Draft tweaks sit under the stops; undo and keep sit under the one primary action. */
+.planner-quick { margin-top: .5rem }
+.planner-primary :is(.planner-undo, .planner-keep) { width: 100%; margin-top: .4rem; min-height: 44px }
+.planner-gap { margin: .35rem 0; color: var(--ink) }
+.planner-day > .chip { min-height: 44px; margin-top: .2rem }
+.ma-day-why { margin: .35rem 0 0; color: var(--muted); font-size: .85rem }
