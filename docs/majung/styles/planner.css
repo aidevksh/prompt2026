@@ -145,3 +145,5 @@
 .planner-gap { margin: .35rem 0; color: var(--ink) }
 .planner-day > .chip { min-height: 44px; margin-top: .2rem }
 .ma-day-why { margin: .35rem 0 0; color: var(--muted); font-size: .85rem }
+/* A chosen draft tweak says so with a check mark, not only with its fill. */
+.planner-quick [aria-pressed=true]::before { content: "✓ "; }
