@@ -640,6 +640,12 @@ function starterReply(key) {
         state.reviews.length,
     };
 }
+// "the forest walk" names "Seoul Forest walk": every distinctive word of the stop is in the sentence.
+function itemWordsMatch(q, name) {
+  const words = (name || "").toLocaleLowerCase().split(/[\s·]+/).filter(word => word.length > 2 && word !== "seoul");
+  const said = q.toLocaleLowerCase();
+  return words.length > 0 && words.every(word => said.includes(word));
+}
 function translatedMatch(q, names) {
   return names.some(
     (n) => n && q.toLocaleLowerCase().includes(n.toLocaleLowerCase()),
@@ -762,7 +768,7 @@ function localAnswer(q, ctx) {
     ...state.expenses.map((r) => ["expense", r]),
     ...state.reviews.map((r) => ["review", r]),
   ]
-    .filter(([, r]) => translatedMatch(q, [r.text || nameOf(r)]))
+    .filter(([kind, r]) => translatedMatch(q, [r.text || nameOf(r)]) || (kind === "item" && itemWordsMatch(q, nameOf(r))))
     .sort(
       (a, b) =>
         (b[1].text || nameOf(b[1])).length - (a[1].text || nameOf(a[1])).length,
@@ -777,7 +783,9 @@ function localAnswer(q, ctx) {
   if (record && /변경|바꿔|수정|옮겨|move|change|edit/i.test(q)) {
     const time = requestedTime(q);
     const amount = readAmount(q);
-    const fields = time && record[0] === "item" ? { time } : {};
+    // "내일 10시로 옮겨줘" moves the day as well as the time.
+    const date = record[0] === "item" ? spokenDate(q, record[1].date) : "";
+    const fields = record[0] === "item" ? { ...(time ? { time } : {}), ...(date && date !== record[1].date ? { date } : {}) } : {};
     if (record[0] === "expense" && amount) fields.cost = amount.value;
     return formReply(record[0], fields, { edit: record[1].id });
   }

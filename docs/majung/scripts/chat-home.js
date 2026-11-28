@@ -270,7 +270,7 @@ async function chatAsk(kind, id) {
     const conflict = plannerStorageConflict();
     if (conflict) return { ok: false, message: conflict };
     turn("user", "text", { text: chatAskLabel("swap", stop) });
-    postChatReply(afternoonChange(stop.id));
+    postChatReply(afternoonChange(stop.id, "forecast"));
     return { ok: true };
   });
   if (!result.ok) notify(result.message);

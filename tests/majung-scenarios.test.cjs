@@ -119,7 +119,7 @@ test('a stale itinerary preview preserves the airport calculation from another t
   assert.equal(await status.locator('a[href="#plan"]').count(), 0);
   await page.locator('[data-planner=reload]').tap();
   // Refresh reloads the page, so wait for the new document's planner before reading it.
-  await page.waitForFunction(() => typeof plannerSession !== 'undefined' && !plannerSession.pending);
+  await page.waitForFunction(() => typeof plannerSession !== 'undefined' && plannerSession && !plannerSession.pending);
   await save.waitFor();
   await page.clock.setFixedTime(new Date(days[0] + 'T00:05:00+09:00'));
   await save.tap();

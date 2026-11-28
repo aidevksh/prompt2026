@@ -1339,5 +1339,25 @@ localePacks["zh"] = {
   "Your menu photo was not sent.": "菜单照片尚未发送。",
   "Point at a menu": "请将镜头对准菜单",
   "Review your menu photo before sending.": "发送前请确认菜单照片。",
-  "The photo service changed.": "照片识别服务已更改。"
+  "The photo service changed.": "照片识别服务已更改。",
+  // Itinerary mockup
+  "No visits fit this pace.": "按这个节奏没有可安排的地点。",
+  "The stops and times stay the same at this pace.": "调整节奏后，地点和时间不变。",
+  "Undo change": "撤销更改",
+  "Itinerary saved": "已保存行程",
+  "{n} visits": "{n}个地点",
+  "Changes applied": "已应用更改",
+  "Adjust the plan": "调整行程",
+  "With parents": "和父母",
+  "With kids": "带孩子",
+  "Fit more in": "多安排一些",
+  "Slower pace": "放慢节奏",
+  "Find indoor places": "查找室内地点",
+  "from {time}": "{time}起",
+  "No indoor stop is left to swap in · {hours} is free": "没有可替换的室内地点 · {hours}空出",
+  "Keep your {time} booking, go indoors": "保留{time}的预约，改去室内",
+  "Replan": "重新安排",
+  "Why: rain you reported at {time} · only today changes": "原因：您在{time}报告下雨 · 只改今天的行程",
+  "Why: rain in the forecast · only today changes": "原因：预报有雨 · 只改今天的行程",
+  "{name} to {time}": "{name}改到{time}"
 };
