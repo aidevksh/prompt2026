@@ -61,8 +61,9 @@ test('처음 열린 일정은 날짜·시간·장소와 저장 버튼 하나만 
     assert.match(await result.locator('.planner-range').innerText(), /^11월 27일 \(금\)\s*~\s*29일 \(일\) · 3일 · 서울$/);
     for (const hidden of ['한국 시각 기준', '규칙 기반 초안', '정규시간', '도착 시각 미정', '시연', '계획 다시 짜기'])
       assert.doesNotMatch(text, new RegExp(hidden), hidden);
-    const buttons = await result.locator('button:visible').allInnerTexts();
-    assert.deepEqual(buttons, ['여행 날짜와 일정 저장']);
+    // One primary action; the draft is tuned with three choices under the stops (mockup 6-1).
+    assert.deepEqual(await result.locator('.planner-primary button:visible').allInnerTexts(), ['여행 날짜와 일정 저장']);
+    assert.deepEqual(await result.locator('.planner-quick button').allInnerTexts(), ['부모님과', '아이와', '더 알차게']);
     assert.equal(await page.locator('.planner-journey-fold[open]').count(), 0);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
@@ -116,7 +117,7 @@ test('비 변경안은 빠지는 방문, 새 방문, 그대로인 예약을 글�
   const starts = rows.map(row => (row.includes('→') ? row.split('→')[1] : row).match(/\d\d:\d\d/)[0]);
   assert.deepEqual(starts, [...starts].sort());
   assert.equal(await result.locator('.planner-change').count(), 0);
-  assert.deepEqual(await result.locator('button:visible').allInnerTexts(), ['변경안 적용']);
+  assert.deepEqual(await result.locator('button:visible').allInnerTexts(), ['변경안 적용', '원래대로 둘래']);
 
   await result.locator('[data-planner=save]').tap();
   await result.locator('[role=status] a[href="#plan"]').tap();
@@ -143,7 +144,7 @@ test('영어·일본어·중국어도 같은 짧은 일정표와 번역된 펼�
     assert.equal(await page.locator('.planner-day').count(), 3, locale);
     assert.match(await result.locator('.planner-range').innerText(), /27\D[^]*29/, locale);
     assert.equal(await result.locator('.planner-sources > summary').innerText(), summary);
-    assert.deepEqual(await result.locator('button:visible').allInnerTexts(), [save]);
+    assert.deepEqual(await result.locator('.planner-primary button:visible').allInnerTexts(), [save]);
     assert.doesNotMatch(await result.innerText(), /[가-힣]/, locale);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), locale);
   }
