@@ -1339,5 +1339,24 @@ localePacks["ja"] = {
   "Your menu photo was not sent.": "メニューの写真は送信していません。",
   "Point at a menu": "メニューにカメラを向けてください",
   "Review your menu photo before sending.": "送信する前にメニューの写真を確認してください。",
-  "The photo service changed.": "写真の読み取りサービスが変わりました。"
+  "The photo service changed.": "写真の読み取りサービスが変わりました。",
+  // Itinerary mockup
+  "No visits fit this pace.": "この速さで入る訪問先はありません。",
+  "The stops and times stay the same at this pace.": "速さを変えても訪問先と時間は同じです。",
+  "Undo change": "変更前に戻す",
+  "Itinerary saved": "旅程を保存しました",
+  "{n} visits": "訪問{n}か所",
+  "Changes applied": "変更を適用しました",
+  "Adjust the plan": "プランを調整",
+  "With parents": "両親と",
+  "With kids": "子どもと",
+  "Fit more in": "もっと詰める",
+  "Slower pace": "もっとゆっくり",
+  "Find indoor places": "屋内の場所を探す",
+  "from {time}": "{time}から",
+  "No indoor stop is left to swap in · {hours} is free": "入れ替えられる屋内の場所が残っていません · {hours}が空いています",
+  "Keep your {time} booking, go indoors": "{time}の予約はそのまま、屋内に変更",
+  "Replan": "組み直し",
+  "Why: rain you reported at {time} · only today changes": "理由：{time}に知らせた雨 · 今日の予定だけ変わります",
+  "Why: rain in the forecast · only today changes": "理由：雨の予報 · 今日の予定だけ変わります"
 };
