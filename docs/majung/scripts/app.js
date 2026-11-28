@@ -143,6 +143,10 @@ function readRoute() {
   const [raw, query] = location.hash.slice(1).split("?"),
     params = new URLSearchParams(query);
   ui.page = Object.hasOwn(pages, raw) ? raw : "home";
+  if (ui.page !== "home" && ui.page !== "assistant") {
+    chatMobilityLeave();
+    chatPhotoLeave();
+  }
   if (ui.page === "planner") enterPlanner(params);
   else leavePlanner();
   if (ui.page !== "weather") currentWeatherLocation = null;
@@ -163,6 +167,7 @@ function readRoute() {
   if (!ui.transitCompare || transitLookup.stop !== ui.travelStopId) cancelTransitLookup();
   if (transitLiveGuide.hash !== null && !transitLiveGuideIsCurrent(transitFollow.route)) clearTransitLiveGuide();
   ui.menuOrder = ui.page === "showcard" && params.get("from") === "menu" && params.get("order") === "1";
+  ui.menuFromChat = ui.menuOrder && params.get("journey") === "chat";
   ui.menuTranslationLang = "";
   ui.edit = params.get("id") || "";
   ui.receipt = ui.page === "expense" && (ui.edit || params.get("source") === "receipt")
@@ -228,7 +233,8 @@ function closeDialog(focus = true) {
     d.close();
     layer.innerHTML = "";
     if (focus) {
-      const trigger = returnFocus?.isConnected ? returnFocus :
+      const trigger = returnFocus?.isConnected ? returnFocus : returnFocus?.dataset.action ?
+        shell.querySelector('[data-action="' + CSS.escape(returnFocus.dataset.action) + '"]') :
         d.dataset.kind === "accessibility" ? shell.querySelector('[data-action="accessibility"]') : null;
       (trigger || document.querySelector("#content"))?.focus();
     }
@@ -329,6 +335,7 @@ function speakKorean(phrase) {
 }
 function dispatch(id, onComplete) {
   const [action, key, sub] = id.split("/");
+  if (action.startsWith("chat-") && (chatHomeAction(id) || chatMobilityAction(id) || chatPhotoAction(id))) return;
   if (action === "guided-preview-reset" && globalThis.majungGuidedPreview) {
     try { localStorage.removeItem(storageKey); } catch {}
     history.replaceState(null, "", "#home");
@@ -362,6 +369,7 @@ function dispatch(id, onComplete) {
     return;
   }
   if (action === "remove-order") {
+    if (staleChatOrder()) return;
     state.orderItems = state.orderItems.filter((row) => row.id !== key);
     persist();
     render();
@@ -372,6 +380,7 @@ function dispatch(id, onComplete) {
       t("이번 주문 기록을 비울까요?", "Clear the current order?"),
       t("저장된 영수증의 주문 기록은 그대로 유지돼요.", "Orders on saved receipts are kept."),
       () => {
+        if (staleChatOrder()) return;
         state.orderItems = [];
         persist();
         render();
@@ -486,9 +495,9 @@ function dispatch(id, onComplete) {
     openAccessibilitySettings();
     return;
   }
-  if (action === "home-arrival-dismiss" && ui.page === "home") {
+  if (action === "home-arrival-dismiss" && (ui.page === "home" || isChatHome())) {
     return dismissHomeMenu(key).then((result) => {
-      if (result.ok && ui.page === "home") render(true);
+      if (result.ok && (ui.page === "home" || isChatHome())) render(true);
       else if (result.message) notify(result.message);
     });
   }
@@ -916,6 +925,7 @@ function submitForm(f) {
     }
     const save = () => {
       if (detailed) {
+        if (expense.photoTurnId && plannerJourney.blockStaleWrite(pair(pages.expense))) return;
         const previous = state.expenses;
         const previousOrder = state.orderItems;
         const old = getItem(previous, editId);

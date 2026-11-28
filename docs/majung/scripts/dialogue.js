@@ -265,6 +265,10 @@ function renderReply(row) {
     );
   const msg = row.text ? replyParagraphs(row.text) : "";
   switch (row.kind) {
+    case "chat-mobility":
+      return chatMobilityReply(row);
+    case "chat-photo":
+      return chatPhotoReply(row);
     case "airport-targets":
       return msg + '<div class="actions airport-targets">' + row.targets.map(target =>
         '<a class="chip" href="#depart?' + esc(new URLSearchParams({ id: row.id, target }).toString()) +
@@ -927,7 +931,7 @@ function postChatReply(reply) {
   if (reply) turn("assistant", reply.kind, reply);
   persist();
   studio.follow = true;
-  if (ui.page === "assistant") render();
+  if (ui.page === "assistant" || isChatHome()) render();
   document.getElementById("chat-status").innerHTML = replyParagraphs(
     reply?.text || t("마중의 답장이 도착했어요.", "Majung replied.")
   );
@@ -1135,6 +1139,12 @@ function answerItinerary(q, pending) {
 
 async function sendTravelRequest(q, starter, proposal) {
   if (plannerJourney.blockStaleWrite(pair(pages.assistant))) return;
+  const tool = !starter && !proposal && isChatHome() && requestedChatTool(q);
+  if (tool) {
+    studio.draft = "";
+    dispatch(tool);
+    return;
+  }
   if (!starter) {
     const arrival = plannerArrivalVisit(q);
     const params = arrival?.params || plannerChatRequest(q);

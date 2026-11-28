@@ -383,13 +383,12 @@ async function readDocentPhoto() {
   }
 }
 
-function playDocentAudio(sentenceIndex = "") {
-  const result = docentScan.result;
+function playDocentAudio(sentenceIndex = "", result = docentScan.result, redraw = redrawDocent) {
   if (!result?.explanation) return;
   const part = sentenceIndex === "" ? "quick" : Number(sentenceIndex);
-  if (docentUtterance && (part === "quick" || part === docentUtterance.part)) {
+  if (docentUtterance?.result === result && (part === "quick" || part === docentUtterance.part)) {
     stopDocentAudio();
-    redrawDocent();
+    redraw();
     return;
   }
   const { quick, sentences } = docentNarration(result);
@@ -400,7 +399,7 @@ function playDocentAudio(sentenceIndex = "") {
   const unavailable = () => {
     docentReading.unavailableLanguage = result.language;
     docentReading.size = "large";
-    redrawDocent();
+    redraw();
     announcePhoto(docentVoiceUnavailable((ko, en) => t(ko, en, result.language)));
   };
   if (!speech || !window.SpeechSynthesisUtterance) return unavailable();
@@ -420,16 +419,16 @@ function playDocentAudio(sentenceIndex = "") {
     if (docentUtterance?.audio !== utterance) return;
     docentUtterance = null;
     if (failed) unavailable();
-    else redrawDocent();
+    else redraw();
   };
   utterance.onend = () => finished(false);
   utterance.onerror = () => finished(true);
-  docentUtterance = { audio: utterance, part };
+  docentUtterance = { audio: utterance, part, result };
   try {
     speech.speak(utterance);
     if (docentUtterance?.audio !== utterance) return;
     docentReading.unavailableLanguage = "";
-    redrawDocent();
+    redraw();
   } catch {
     finished(true);
   }

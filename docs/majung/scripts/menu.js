@@ -265,18 +265,22 @@ async function readMenuPhoto() {
   }
 }
 
-function selectMenuItem(index) {
-  const item = menuScan.result?.items[index];
-  if (!item) return;
-  state.lastMenu = {
+function orderFromMenuItem(item, language) {
+  return {
     original: item.korean,
     printedName: item.original === item.korean ? undefined : item.original,
-    translation: menuItemName(item, menuScan.result.language),
-    language: menuScan.result.language,
+    translation: menuItemName(item, language),
+    language,
     price: item.priceBasis === "unclear" ? null : item.price,
     priceBasis: item.priceBasis,
     quantity: 1,
   };
+}
+
+function selectMenuItem(index) {
+  const item = menuScan.result?.items[index];
+  if (!item) return;
+  state.lastMenu = orderFromMenuItem(item, menuScan.result.language);
   persist();
   openMenuOrder();
 }
@@ -344,6 +348,10 @@ function orderQuantityField(text) {
         value="${esc(state.lastMenu.price ?? "")}"></label></details></div>`;
 }
 
+function staleChatOrder() {
+  return ui.menuFromChat && plannerJourney.blockStaleWrite(pair(pages.showcard));
+}
+
 function adjustOrderQuantity(direction) {
   const input = document.getElementById("order-quantity");
   if (!ui.menuOrder || !input || !state.lastMenu || !["minus", "plus"].includes(direction)) return;
@@ -356,6 +364,10 @@ function updateOrderQuantity(report = false) {
   const input = document.getElementById("order-quantity");
   if (!input || !state.lastMenu || !(report ? input.reportValidity() : input.validity.valid)) return false;
   if (state.lastMenu.quantity !== input.valueAsNumber) {
+    if (staleChatOrder()) {
+      input.valueAsNumber = state.lastMenu.quantity;
+      return false;
+    }
     globalThis.majungGuidedPreview?.stopOrder();
     if (window.speechSynthesis?.speaking) window.speechSynthesis.cancel();
     state.lastMenu.quantity = input.valueAsNumber;
@@ -371,7 +383,7 @@ function updateOrderQuantity(report = false) {
 
 function recordOrderItem() {
   const menu = state.lastMenu;
-  if (!ui.menuOrder || !menu?.original || !updateOrderQuantity(true)) return;
+  if (!ui.menuOrder || !menu?.original || staleChatOrder() || !updateOrderQuantity(true)) return;
   const price = document.getElementById("order-price");
   if (price?.validity?.valid === false) price.closest(".ma-order-price").open = true;
   if (!price?.reportValidity()) return;
@@ -404,6 +416,10 @@ document.addEventListener("input", (event) => {
 document.addEventListener("change", (event) => {
   const { id, value, files } = event.target;
   if (id === "order-price" && ui.menuOrder && state.lastMenu && event.target.validity.valid) {
+    if (staleChatOrder()) {
+      event.target.value = state.lastMenu.price ?? "";
+      return;
+    }
     state.lastMenu.price = value === "" ? null : event.target.valueAsNumber;
     ui.menuPrice = state.lastMenu.price ?? "";
     persist();

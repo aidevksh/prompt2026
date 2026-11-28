@@ -131,8 +131,8 @@ function startVoiceRecognition() {
   if (!Recognizer) {
     voiceStop(
       t(
-        "이 브라우저에서는 문자 입력을 사용하세요.",
-        "Use text input in this browser.",
+        "이 브라우저는 음성 인식을 지원하지 않아요. 화면의 버튼을 눌러주세요.",
+        "Voice input is unavailable in this browser. Use the buttons on screen.",
       ),
     );
     return;

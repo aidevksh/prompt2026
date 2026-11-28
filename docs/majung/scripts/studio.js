@@ -212,7 +212,8 @@ function refreshJourneyClock() {
   if (document.hidden) return;
   const home = shell.querySelector(".ma-home-flow");
   if (home) {
-    if (homeJourneyContext().key !== home.dataset.context) render();
+    if (homeJourneyContext().key !== home.dataset.context ||
+        (home.dataset.day && home.dataset.day !== itineraryClock().date)) render();
     return;
   }
   if (state.stage !== 2) return;
@@ -338,7 +339,7 @@ function inspectorContent(showMobility = false) {
     "</small></div>"
   );
 }
-function composer(showRecommendations) {
+function composer(showRecommendations, chatFirst = false) {
   const label = t("마중에게 메시지", "Message Majung");
   return (
     '<div class="ma-compose-wrap">' +
@@ -351,7 +352,7 @@ function composer(showRecommendations) {
         )
       : "") +
     '<form id="askForm" class="ma-composer">' +
-    glyphButton("ma-attach", t("사진 첨부", "Photo"), "plus", "ma-plus") +
+    glyphButton(chatFirst ? "chat-photo" : "ma-attach", t("사진 첨부", "Photo"), chatFirst ? "camera" : "plus", "ma-plus") +
     '<textarea rows="1" maxlength="800" name="request" aria-label="' +
     esc(label) +
     '" placeholder="' +
@@ -455,12 +456,13 @@ function homeActions({ kind, stop, key }) {
 
 function drawWorkspace(focus, activeCommand) {
   const home = ui.page === "home";
-  const chat = ui.page === "assistant";
+  const chatFirst = isChatHome();
+  const chat = chatFirst || ui.page === "assistant";
   const hasThread = chat && turns().length;
   const tripPage = ui.page === "mytrip";
   const menuScan = ui.page === "scan" && ui.scan === "menu";
   const taskFlow = ui.transitCompare || menuScan || ui.menuOrder;
-  const focused = home || taskFlow;
+  const focused = home || taskFlow || chatFirst;
   const showInspector = studio.inspector && !tripPage && !focused;
   const label = pair(pages.home),
     myTrip = pair(pages.mytrip);
@@ -479,6 +481,7 @@ function drawWorkspace(focus, activeCommand) {
   const inputFocus = document.activeElement?.name === "request",
     caret = inputFocus ? document.activeElement.selectionStart : 0;
   let title = pair(pages[ui.page]);
+  if (chatFirst) title = t("대화", "Conversation");
   if (ui.transitCompare) title = t("이동 안내", "Travel directions");
   if (ui.page === "scan") title = ui.scan === "menu"
     ? t("메뉴판 읽기", "Read a menu", menuLanguage()) : t("영수증", "Receipt");
@@ -493,12 +496,15 @@ function drawWorkspace(focus, activeCommand) {
   document.title = title + " · 마중 Majung";
   const menuBack = menuScan ? menuTransitHref() : "";
   const menuParent = ui.menuFromHome ? "home" : "images";
-  const taskBack = menuScan
+  const fromChat = new URLSearchParams(location.hash.split("?")[1]);
+  const chatReview = (ui.menuOrder && fromChat.get("journey") === "chat") ||
+    (receiptReview && fromChat.get("from") === "chat");
+  const taskBack = chatReview ? button("go/home", t("대화로 돌아가기", "Back to chat"), "ma-back", "back") : menuScan
     ? `<a class="ma-back" href="${esc(menuBack || "#" + menuParent)}">${icon("back")}<span>${
       esc(menuBack ? t("길 안내로 돌아가기", "Back to directions") : pair(pages[menuParent]))
     }</span></a>`
     : ui.transitCompare ? button("go/home", t("홈", "Home"), "ma-back", "back") : "";
-  const content = home ? homeActions(homeJourneyContext())
+  const content = chatFirst ? chatHomeView() : home ? homeActions(homeJourneyContext())
     : chat ? screens.assistant()
     : '<div class="task-body' +
       (tripPage ? " ma-trip-page" : "") +
@@ -536,7 +542,7 @@ function drawWorkspace(focus, activeCommand) {
     button("all", t("여행 도구", "Travel tools"), "ma-rail-link", "grid") +
     linkPage("settings", "ma-rail-link") +
     "</div></div>";
-  const toolbar = focused
+  const toolbar = chatFirst ? chatToolbar() : focused
     ? '<div class="ma-toolbar">' +
       button("accessibility", t("글자·대비", "Text & contrast"), "ma-accessibility-shortcut") +
       glyphButton("go/assistant", pair(pages.assistant), "chat", "ma-assistant-open") + "</div>"
@@ -573,6 +579,7 @@ function drawWorkspace(focus, activeCommand) {
     (showInspector ? "" : " hide-inspector") +
     (taskFlow ? " ma-window-task" : "") +
     (focused ? " ma-window-focused" : "") +
+    (chatFirst ? " ma-chat-first" : "") +
     '">' + rail +
     '<header class="ma-top"><div class="ma-mobile-brand">' + brand + "</div>" +
     toolbar + "</header>" +
@@ -590,7 +597,7 @@ function drawWorkspace(focus, activeCommand) {
       ${button("guided-preview-reset", t("처음부터", "Restart"), "ma-guided-preview-reset")}
     </aside>` : "") + content +
     "</div>" +
-    (focused ? "" : composer(!chat || hasThread)) +
+    (chatFirst ? composer(false, true) : focused ? "" : composer(!chat || hasThread)) +
     "</main>" +
     (showInspector
       ? '<aside class="ma-inspector" id="trip-inspector" aria-label="' +
@@ -635,10 +642,17 @@ function drawWorkspace(focus, activeCommand) {
   else if (inputFocus && input) {
     input.focus({ preventScroll: true });
     input.setSelectionRange(caret, caret);
-  } else if (activeCommand)
-    shell
-      .querySelector('[data-action="' + CSS.escape(activeCommand) + '"]')
-      ?.focus({ preventScroll: true });
+  } else if (activeCommand && !layer.querySelector("dialog[open]")) {
+    const previousControl = shell.querySelector('[data-action="' + CSS.escape(activeCommand) + '"]');
+    if (previousControl) previousControl.focus({ preventScroll: true });
+    else if (chatFirst && activeCommand.startsWith("chat-")) {
+      const latest = shell.querySelector(".ma-assistant-msg:last-of-type");
+      if (latest) {
+        latest.tabIndex = -1;
+        latest.focus({ preventScroll: true });
+      }
+    }
+  }
 }
 function sizeComposer(input) {
   input.style.height = "auto";

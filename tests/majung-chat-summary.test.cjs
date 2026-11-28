@@ -21,7 +21,6 @@ async function phone(t, browser, { locale = 'ko-KR', width = 375, height = 812, 
 }
 
 async function ask(page, text) {
-  if (new URL(page.url()).hash === '#home') await page.locator('.ma-assistant-open').tap();
   await page.locator('#askForm textarea').fill(text);
   await page.locator('#askForm [type=submit]').tap();
 }

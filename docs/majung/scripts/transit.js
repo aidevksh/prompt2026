@@ -116,12 +116,8 @@ function cancelTravelPosition() {
   request.onUnavailable?.();
 }
 
-function requestTravelPosition(maxAccuracy, fallback, apply, onUnavailable) {
+function readTravelCoordinates(maxAccuracy, apply, unavailable) {
   if (globalThis.majungGuidedPreview) return apply(globalThis.majungGuidedPreview.origin);
-  const unavailable = (message) => {
-    setTravelPositionFeedback(message + " " + fallback);
-    onUnavailable?.();
-  };
   if (globalThis.isSecureContext === false || location.protocol === "file:") {
     unavailable(t("휴대폰 위치는 HTTPS 주소에서 사용할 수 있어요.", "Location on a phone requires an HTTPS address."));
     return;
@@ -130,6 +126,21 @@ function requestTravelPosition(maxAccuracy, fallback, apply, onUnavailable) {
     unavailable(t("이 기기에서 위치를 가져올 수 없어요.", "This device cannot provide your location."));
     return;
   }
+  navigator.geolocation.getCurrentPosition(({ coords }) => {
+    const point = coordinatePair([coords.latitude, coords.longitude]);
+    if (!point || (Number.isFinite(coords.accuracy) && coords.accuracy > maxAccuracy)) {
+      unavailable(t("현재 위치를 정확히 확인하기 어려워요.", "Your location is not accurate enough."));
+      return;
+    }
+    apply(point);
+  }, (error) => {
+    unavailable(error?.code === 1
+      ? t("위치 권한이 꺼져 있어요. 브라우저 설정에서 허용할 수 있어요.", "Location permission is blocked. You can allow it in your browser settings.")
+      : t("현재 위치를 가져오지 못했어요.", "Could not get your location."));
+  }, { timeout: 10000, maximumAge: 0, enableHighAccuracy: maxAccuracy <= 250 });
+}
+
+function requestTravelPosition(maxAccuracy, fallback, apply, onUnavailable) {
   const hash = location.hash;
   if (pendingTravelPosition?.hash === hash) return;
   const request = { hash, onUnavailable };
@@ -140,21 +151,15 @@ function requestTravelPosition(maxAccuracy, fallback, apply, onUnavailable) {
     return location.hash === hash;
   };
   setTravelPositionFeedback(t("현재 위치를 확인하고 있어요.", "Finding your location…"));
-  navigator.geolocation.getCurrentPosition(({ coords }) => {
+  readTravelCoordinates(maxAccuracy, (point) => {
     if (!finish()) return;
-    const point = coordinatePair([coords.latitude, coords.longitude]);
-    if (!point || (Number.isFinite(coords.accuracy) && coords.accuracy > maxAccuracy)) {
-      unavailable(t("현재 위치를 정확히 확인하기 어려워요.", "Your location is not accurate enough."));
-      return;
-    }
     setTravelPositionFeedback("");
     apply(point);
-  }, (error) => {
+  }, (message) => {
     if (!finish()) return;
-    unavailable(error?.code === 1
-      ? t("위치 권한이 꺼져 있어요. 브라우저 설정에서 허용할 수 있어요.", "Location permission is blocked. You can allow it in your browser settings.")
-      : t("현재 위치를 가져오지 못했어요.", "Could not get your location."));
-  }, { timeout: 10000, maximumAge: 0, enableHighAccuracy: maxAccuracy <= 250 });
+    setTravelPositionFeedback(message + " " + fallback);
+    onUnavailable?.();
+  });
 }
 
 function selectedTransitRoute(stop = ui.travelStopId || "") {
@@ -1273,21 +1278,8 @@ async function submitTransit(values) {
   const effectiveBuffer = stop && remaining > 0 ? Math.min(buffer, Math.max(0, Math.ceil(remaining) - 1)) : buffer;
   const deadline = setTimeout(() => request.abort(), 15000);
   try {
-    let result = globalThis.majungGuidedPreview?.routes(from, to);
-    if (!result) {
-      const response = await fetch("/api/transit", {
-        method: "POST", headers: { "Content-Type": "application/json" }, signal: request.signal,
-        body: JSON.stringify({ from, to, arrival: stop && remaining < 1 ? "" : arrival, buffer: effectiveBuffer, lang: state.lang }),
-      });
-      if (!response.ok) throw new Error("route lookup failed");
-      result = await response.json();
-    }
-    if (!["ok", "outside_window", "unconfigured", "no_route", "unavailable"].includes(result?.status) ||
-        (result.status === "ok" && (!Array.isArray(result.routes) || !result.routes.length ||
-          !result.routes.every((route) => Number.isFinite(route?.minutes) && Array.isArray(route.rides) &&
-            route.rides.every((ride) => ride && typeof ride === "object"))))) {
-      throw new Error("invalid route result");
-    }
+    const result = await requestTransitRoutes({ from, to, arrival: stop && remaining < 1 ? "" : arrival,
+      buffer: effectiveBuffer, lang: state.lang }, request.signal);
     if (request === transitLookup.request) {
       transitLookup.result = result;
       transitLookup.checkedAt = Date.now();
@@ -1304,6 +1296,25 @@ async function submitTransit(values) {
       }
     }
   }
+}
+
+async function requestTransitRoutes(query, signal) {
+  let result = globalThis.majungGuidedPreview?.routes(query.from, query.to);
+  if (!result) {
+    const response = await fetch("/api/transit", {
+      method: "POST", headers: { "Content-Type": "application/json" }, signal,
+      body: JSON.stringify(query),
+    });
+    if (!response.ok) throw new Error("route lookup failed");
+    result = await response.json();
+  }
+  if (!["ok", "outside_window", "unconfigured", "no_route", "unavailable"].includes(result?.status) ||
+      (result.status === "ok" && (!Array.isArray(result.routes) || !result.routes.length ||
+        !result.routes.every((route) => Number.isFinite(route?.minutes) && Array.isArray(route.rides) &&
+          route.rides.every((ride) => ride && typeof ride === "object"))))) {
+    throw new Error("invalid route result");
+  }
+  return result;
 }
 
 function reportTransitError(name, message, focus = true) {

@@ -69,7 +69,7 @@ class PhonePreviewTests(unittest.TestCase):
         for method, path in [("GET", "/"), ("HEAD", "/scripts/transit.js")]:
             self.assertEqual(self.request(method, path)[0], 200)
         for method, path in [("GET", "/api/status"), ("GET", "/api/places"), ("GET", "/api/reviews"),
-                             ("GET", "/serve.py"), ("POST", "/api/menu"), ("POST", "/api/intent")]:
+                             ("GET", "/serve.py"), ("POST", "/api/menu"), ("POST", "/api/photo"), ("POST", "/api/intent")]:
             with self.subTest(method=method, path=path):
                 self.assertEqual(self.request(method, path, origin=PUBLIC_ORIGIN, body={} if method == "POST" else None)[0], 404)
 
@@ -129,3 +129,29 @@ class PhonePreviewTests(unittest.TestCase):
             with self.server.photo_slot:
                 self.assertEqual(self.request("POST", "/api/menu", origin=PUBLIC_ORIGIN, body=payload)[0], 429)
             analyze.assert_called_once_with(photo, "en", ("codex", "", ""))
+
+    def test_chat_photo_requires_explicit_provider_and_dispatches_one_specialist(self):
+        photo = base64.b64encode(b"\xff\xd8\xffexample\xff\xd9").decode()
+        config = ("codex", "", "")
+        payload = {"image": photo, "provider": "codex", "lang": "en"}
+        with patch.object(self.server, "photos", True), \
+             patch("serve.shared_image_provider", return_value=config), \
+             patch("serve.image_completion") as classify, patch("serve.analyze_menu") as menu, \
+             patch("serve.analyze_receipt") as receipt, patch("serve.analyze_docent") as docent:
+            self.assertEqual(self.request("POST", "/api/photo", origin=PUBLIC_ORIGIN, password=None, body=payload)[0], 401)
+            self.assertEqual(self.request("POST", "/api/photo", origin="https://elsewhere.example", body=payload)[0], 403)
+            self.assertEqual(self.request("POST", "/api/photo", origin=PUBLIC_ORIGIN, body={**payload, "provider": "openai"})[0], 409)
+            classify.assert_not_called()
+            for kind, specialist in (("menu", menu), ("receipt", receipt), ("docent", docent), ("unknown", None)):
+                with self.subTest(kind=kind):
+                    classify.return_value = {"kind": kind}
+                    if specialist:
+                        specialist.return_value = {"test": kind}
+                    status, _, body = self.request("POST", "/api/photo", origin=PUBLIC_ORIGIN, body=payload)
+                    self.assertEqual(status, 200)
+                    self.assertEqual(json.loads(body), {"kind": kind, "result": {"test": kind}} if specialist else {"kind": kind})
+            menu.assert_called_once_with(photo, "en", config)
+            docent.assert_called_once_with(photo, "en", config)
+            receipt.assert_called_once_with(photo, config)
+            with patch("serve.shared_image_provider", return_value=None):
+                self.assertEqual(self.request("POST", "/api/photo", origin=PUBLIC_ORIGIN, body=payload)[0], 503)

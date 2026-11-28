@@ -25,6 +25,8 @@ DEMO_FILES["/majung/assets/photos/market.webp"] = ROOT / "assets" / "photos" / "
 
 
 class RenderPreview(PhonePreview):
+    microphone_policy = "(self)"
+
     def local_host(self):
         return self.is_public_host()
 

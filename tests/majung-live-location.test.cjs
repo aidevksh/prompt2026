@@ -157,9 +157,9 @@ async function openGuide(t, { width = 320, rain = false, coordinates = true, bro
   const time = new Date('2026-11-24T14:20:00+09:00');
   await page.clock.install({ time });
   await page.clock.pauseAt(time.getTime() + 1000);
-  await page.goto(new URL('/#home', app).href);
+  // A shared, saved-stop link opens the same full route view reached from chat.
+  await page.goto(new URL('/#transit?compare=1&stop=market-trip', app).href);
   const action = (name) => page.locator(`[data-action="${name}"]:visible`);
-  await action('journeystop/market-trip').tap();
   if (overview) {
     await page.locator('[data-transit-place-choice="from"][value="서울역"]').tap();
     await action('transit-follow/start').waitFor();
@@ -369,7 +369,7 @@ test('the overview map gets GPS only on request and stops when closed or left', 
   await recenter.tap();
   assert.equal(await page.evaluate(() => window.gpsProbe.starts), 2);
   await page.evaluate(() => { location.hash = '#home'; });
-  await page.locator('.ma-home-flow').waitFor();
+  await page.locator('.ma-chat-first').waitFor();
   assert.deepEqual(await page.evaluate(() => window.gpsProbe.cleared), [0, 1]);
 });
 
@@ -419,6 +419,6 @@ test('ending or stopping live directions clears location updates and ignores lat
   await page.getByRole('button', { name: 'Step-by-step directions', exact: true }).tap();
   assert.equal(await page.evaluate(() => window.gpsProbe.starts), 3);
   await page.evaluate(() => { location.hash = '#home'; });
-  await page.locator('.ma-home-flow').waitFor();
+  await page.locator('.ma-chat-first').waitFor();
   assert.deepEqual(await page.evaluate(() => window.gpsProbe.cleared), [0, 1, 2]);
 });

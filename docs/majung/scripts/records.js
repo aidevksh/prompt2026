@@ -76,10 +76,11 @@ function clearReceiptPreview() {
   receiptPreview = "";
 }
 
-function startReceiptReview(result = {}, photo = "") {
+function startReceiptReview(result = {}, photo = "", photoTurnId = "") {
   clearReceiptPreview();
   receiptPreview = photo;
   setReceiptDraft({
+    ...(photoTurnId ? { photoTurnId } : {}),
     name: result.merchant || "", cost: result.total ?? "", item: "", original: "",
     receipt: {
       date: result.date || "",
@@ -90,7 +91,7 @@ function startReceiptReview(result = {}, photo = "") {
       needsReview: result.needsReview === true,
     },
   });
-  route("expense", { source: "receipt" });
+  route("expense", photoTurnId ? { source: "receipt", from: "chat" } : { source: "receipt" });
 }
 
 function openPhotoReview({ title, source, alt, fields, text, save }) {
@@ -158,13 +159,13 @@ function readReceiptDraft(formElement) {
 }
 
 function reviewedExpense(formElement) {
-  const { name, cost, item, receipt } = readReceiptDraft(formElement);
+  const { name, cost, item, receipt, photoTurnId } = readReceiptDraft(formElement);
   receipt.items = receipt.items.filter(hasReceiptItem);
   receipt.adjustments = receipt.adjustments.filter((row) => row.name || Number.isInteger(row.amount));
   receipt.orders = receipt.orders.filter((row) => row.name);
   delete receipt.orderRevision;
   receipt.needsReview = false;
-  return { name, cost, item, receipt };
+  return { name, cost, item, receipt, ...(photoTurnId ? { photoTurnId } : {}) };
 }
 
 function receiptComparison(draft) {

@@ -84,6 +84,10 @@ async function changeLanguage(mode, save = true) {
   state.lang = code;
   if (save) persist();
   render();
+  if (document.querySelector('dialog[open][data-kind="chat-settings"]')) {
+    chatHomeAction("chat-settings");
+    document.getElementById("language-choice")?.focus({ preventScroll: true });
+  }
 }
 window.addEventListener("languagechange", () => {
   if (state.languageMode === "system") changeLanguage("system", false);

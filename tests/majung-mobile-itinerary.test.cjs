@@ -8,8 +8,7 @@ const app = process.env.MAJUNG_URL || pathToFileURL(path.resolve(__dirname, '../
 
 async function openAssistant(page) {
   await page.goto(app + '#home');
-  await page.locator('.ma-assistant-open').tap();
-  await page.waitForURL(url => url.hash === '#assistant');
+  await page.locator('.ma-chat-first #askForm').waitFor();
 }
 
 test('공항에 언제 가야 하는지 물으면 항공권을 확인하고, 도착 목표를 주면 계산해요', async t => {
@@ -251,14 +250,15 @@ test('귀국 단계에서는 저장한 귀국일을 보고 출발 시각 계산�
   await page.locator('.ma-phase').first().tap();
   await page.locator('[data-action="stage/3"]').tap();
   await page.waitForURL(url => url.hash === '#home');
-  await page.locator('.ma-assistant-open').tap();
-  const summary = page.locator('.ma-home-context.ma-journey');
+  const summary = page.locator('.ma-chat-first .ma-home-flow');
   assert.match(await summary.innerText(), /Dec 16/);
   assert.doesNotMatch(await summary.innerText(), /06:45|08:30/);
   await summary.getByRole('link', { name: 'Departure · to airport' }).tap();
   const card = page.locator('#planner-journey [aria-live]');
   assert.match(await card.innerText(), /2026-12-16.*20:10/s);
   await page.goBack();
+  await page.locator('[data-action="chat-trip"]').tap();
+  await page.locator('dialog [data-action="travel-context/open"]').tap();
   await page.locator('[data-action="travel-context/ask/airport"]').first().tap();
   const answer = page.locator('.ma-answer').last();
   await answer.getByRole('link', { name: 'Departure · to airport' }).waitFor();
@@ -389,7 +389,8 @@ test('큰 글씨로 저장한 일정에서 입국과 귀국을 바로 열어요'
       await page.goto(app + '#settings');
       await page.locator('[data-action="toggle/large"]').tap();
       await openAssistant(page);
-      await page.locator('.planner-home a[href*="scope=trip"]').tap();
+      await page.locator('[data-action="chat-trip"]').tap();
+      await page.locator('dialog a[href*="scope=trip"]').tap();
       const results = page.locator('#planner-result');
       await results.waitFor();
       const scroll = await page.locator('.ma-scroll[data-page="planner"]').boundingBox();

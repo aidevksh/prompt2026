@@ -70,6 +70,7 @@ class RenderPreviewTests(unittest.TestCase):
         status, headers, body = self.request("GET", "/")
         self.assertEqual(status, 200)
         self.assertIn("geolocation=(self)", headers["Permissions-Policy"])
+        self.assertIn("microphone=(self)", headers["Permissions-Policy"])
         self.assertNotIn(PASSWORD.encode(), body)
 
     def test_new_design_stylesheets_load_with_the_app(self):

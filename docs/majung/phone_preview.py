@@ -23,7 +23,7 @@ from serve import App, shared_image_provider, travel
 USERNAME = "majung"
 TUNNEL_HOST = re.compile(r"https://([a-z0-9-]+\.trycloudflare\.com)(?=[\s|]|$)")
 MOBILITY_POSTS = {"/api/transit", "/api/weather"}
-PHOTO_POSTS = {"/api/menu", "/api/receipt", "/api/docent"}
+PHOTO_POSTS = {"/api/menu", "/api/receipt", "/api/docent", "/api/photo"}
 
 
 class PhonePreviewServer(ThreadingHTTPServer):
@@ -41,6 +41,7 @@ class PhonePreviewServer(ThreadingHTTPServer):
 
 class PhonePreview(App):
     timeout = 15
+    microphone_policy = "()"
 
     def is_public_host(self):
         return bool(self.server.public_host) and self.headers.get("Host") == self.server.public_host
@@ -72,7 +73,7 @@ class PhonePreview(App):
         self.send_header("X-Robots-Tag", "noindex, nofollow")
         self.send_header("Referrer-Policy", "no-referrer")
         camera = "(self)" if self.server.photos else "()"
-        self.send_header("Permissions-Policy", f"geolocation=(self), camera={camera}, microphone=()")
+        self.send_header("Permissions-Policy", f"geolocation=(self), camera={camera}, microphone={self.microphone_policy}")
         self.send_header("X-Frame-Options", "DENY")
         # JSON responses already carry no-store through App.reply().
         if not getattr(self, "path", "").startswith("/api/"):
@@ -90,6 +91,7 @@ class PhonePreview(App):
         if path == "/api/status" and self.server.photos:
             provider = (shared_image_provider() or ("",))[0]
             return self.reply(200, {"ready": False, "imageProvider": provider, "menuProvider": provider,
+                                    "photoAutoAvailable": bool(provider),
                                     "docentProvider": provider, "receiptProvider": provider,
                                     "receiptAvailable": bool(provider)})
         if path not in {"/api/weather", "/api/maps-config"} and not self.static_path(path):

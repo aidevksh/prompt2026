@@ -27,7 +27,7 @@ function loadApp() {
       addEventListener: (event, listener) => (events[event] ||= []).push(listener),
     },
   });
-  for (const filename of ["catalog", "views", "transit-map", "transit-live-location", "transit", "records", "routes", "conditions", "itinerary", "planner-save", "planner-ui", "app", "vision", "menu"]) {
+  for (const filename of ["catalog", "views", "transit-map", "transit-live-location", "transit", "records", "routes", "conditions", "itinerary", "planner-save", "planner-ui", "app", "vision", "menu", "chat-home", "chat-mobility", "chat-photo"]) {
     const source = readFileSync(join(__dirname, "..", "scripts", filename + ".js"), "utf8");
     vm.runInContext(source, context, { filename: filename + ".js" });
   }
@@ -229,6 +229,34 @@ test("saving a receipt cannot clear an order changed since the photo review bega
     submitForm(receiptForm);
     assert.equal(state.expenses[0].cost, 11000);
     assert.equal(state.orderItems[0].quantity, 2);
+  `);
+});
+
+test("chat photo order and receipt actions keep a newer trip written in another tab", () => {
+  const { context, run } = loadApp();
+  vm.runInContext(readFileSync(join(__dirname, "..", "scripts", "planner-journey.js"), "utf8"), context);
+  run(`
+    const conflicts = [];
+    dialog = (_title, _body, kind) => conflicts.push(kind);
+    state.lastMenu = { original: "김밥", quantity: 1, price: 4000, language: "ko" };
+    route("showcard", { n: 1, order: 1, from: "menu", journey: "chat" });
+    readRoute();
+    persist();
+    const newer = JSON.stringify({ ...state, expenses: [{ id: "later", name: "열차", cost: 9000 }] });
+    localStorage.setItem(storageKey, newer);
+    nodes["order-quantity"] = { valueAsNumber: 1, validity: { valid: true }, reportValidity: () => true };
+    dispatch("order-quantity/plus");
+    dispatch("record-order");
+    assert.equal(state.lastMenu.quantity, 1);
+    assert.equal(state.orderItems.length, 0);
+    startReceiptReview({ merchant: "식당", total: 4000 }, "", "photo-turn");
+    readRoute();
+    const receiptForm = { dataset: { form: "expense" }, reportValidity: () => true, querySelector: () => ({}),
+      values: { name: "식당", cost: "4000", item: "" } };
+    submitForm(receiptForm);
+    assert.ok(getReceiptDraft());
+    assert.equal(localStorage.getItem(storageKey), newer);
+    assert.equal(conflicts.join(","), Array(3).fill("journey-conflict").join(","));
   `);
 });
 

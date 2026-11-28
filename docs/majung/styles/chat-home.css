@@ -1,0 +1,133 @@
+.ma-window.ma-chat-first {
+  --chat-width: 44rem;
+  --chat-gutter: clamp(.875rem, 4vw, 1.5rem);
+  background: var(--bg);
+}
+
+.ma-chat-first .ma-top,
+.ma-chat-first .ma-compose-wrap,
+.ma-chat-content {
+  box-sizing: border-box;
+  inline-size: min(100%, var(--chat-width));
+  margin-inline: auto;
+}
+.ma-chat-first .ma-top {
+  justify-content: space-between;
+  gap: .5rem;
+  padding-inline: var(--chat-gutter);
+}
+.ma-chat-tools, .ma-trip-pill, .ma-chat-cover small, .ma-chat-hello, .ma-chat-choices {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.ma-chat-tools { margin-inline-start: auto; }
+.ma-chat-first .ma-toolbar button,
+.ma-chat-first .ma-brand,
+.ma-chat-first .ma-composer button,
+.ma-chat-choices button, .ma-chat-sheet button, .ma-chat-sheet select {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+}
+.ma-chat-first .ma-trip-pill {
+  padding: .35rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  background: var(--wash);
+  color: var(--accent);
+  font-weight: 700;
+}
+.ma-trip-pill svg { inline-size: 1.05rem; }
+.ma-chat-first .ma-main { min-inline-size: 0; }
+.ma-chat-first .ma-scroll {
+  position: relative;
+  inset: auto;
+  padding: 0;
+  scroll-padding-block: .75rem;
+}
+.ma-chat-content {
+  padding: 1rem var(--chat-gutter) 1.25rem;
+  overflow-wrap: anywhere;
+}
+.ma-chat-intro.ma-home-flow { width: 100%; padding: 0; }
+.ma-chat-cover {
+  display: grid;
+  align-content: end;
+  min-block-size: clamp(8rem, 22vh, 12rem);
+  padding: clamp(1rem, 4vw, 1.6rem);
+  border-radius: 1.2rem;
+  color: white;
+  background: linear-gradient(0deg, #20132cf5, #24163473 80%), url("../assets/seoul.webp") center 48% / cover;
+}
+.ma-chat-cover small { color: #fff; font-size: .875rem; font-weight: 650; }
+.ma-chat-cover small svg { inline-size: 1rem; }
+.ma-chat-cover h1 { margin: .4rem 0 0; color: inherit; font-size: clamp(1.55rem, 6vw, 2.3rem); }
+.ma-chat-now {
+  display: flex;
+  margin-block-start: .75rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 1.05rem;
+  background: var(--paper);
+}
+.ma-chat-now > img { flex: none; inline-size: 24%; min-block-size: 100%; object-fit: cover; }
+.ma-chat-now > div { flex: 1; min-inline-size: 0; display: grid; gap: .4rem; padding: .9rem; }
+.ma-chat-now small { color: var(--accent); font-weight: 700; }
+.ma-chat-now h2 { margin: 0; font-size: 1.25rem; line-height: 1.3; }
+.ma-chat-now .primary { justify-content: center; }
+.ma-chat-skip { background: transparent; color: var(--muted); min-height: 44px; }
+.ma-chat-hello { margin-block: 1.25rem .75rem; align-items: start; }
+.ma-chat-hello p,
+.ma-chat-first .ma-answer {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: .35rem 1rem 1rem;
+  background: var(--paper);
+  color: var(--ink);
+  padding: .75rem .9rem;
+}
+.ma-chat-choices { flex-wrap: wrap; }
+.ma-chat-choices button { border-radius: 2rem; background: var(--paper); color: var(--accent); }
+.ma-chat-first .ma-thread { padding: 1.25rem 0 0; width: 100%; }
+.ma-chat-first .ma-answer { inline-size: fit-content; max-inline-size: 100%; }
+.ma-chat-first .ma-assistant-msg { margin-block-end: 1rem; }
+.ma-chat-first .ma-compose-wrap {
+  position: relative;
+  inset: auto;
+  flex: none;
+  padding: .5rem var(--chat-gutter) max(.65rem, env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+.ma-chat-first .ma-composer {
+  align-items: center;
+  gap: .5rem;
+  padding: .35rem;
+}
+.ma-chat-first .ma-composer textarea { font-size: max(1rem, 16px); }
+.ma-chat-first .ma-composer .ma-send,
+.ma-chat-first .ma-composer .ma-voice-button {
+  border-radius: 50%;
+  color: white;
+  background: var(--story-action, var(--accent));
+}
+.ma-chat-first .ma-composer:has(textarea:placeholder-shown) .ma-send,
+.ma-chat-first .ma-composer:has(textarea:not(:placeholder-shown)) .ma-voice-control[data-phase="off"] {
+  display: none;
+}
+.ma-chat-sheet { display: grid; gap: .8rem; }
+.ma-chat-sheet-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .5rem; }
+.ma-chat-sheet :is(.chip, .planner-entry) { min-height: 44px; justify-content: start; white-space: normal; }
+.ma-chat-sheet :is(fieldset, select) { min-width: 0; max-width: 100%; }
+.contrast .ma-chat-cover { background: Canvas; color: CanvasText; border: 2px solid CanvasText; }
+.contrast .ma-chat-cover small { color: inherit; }
+.contrast .ma-chat-first .ma-composer :is(.ma-send, .ma-voice-button) { color: ButtonText; background: ButtonFace; border: 2px solid ButtonText; }
+@media (max-width: 640px) {
+  .modal:is([data-kind="chat-trip"], [data-kind="chat-settings"]) {
+    width: 100%;
+    max-width: 100%;
+    max-height: 85dvh;
+    margin: auto 0 0;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    border-radius: 1.3rem 1.3rem 0 0;
+  }
+}
