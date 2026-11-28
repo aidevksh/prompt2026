@@ -10,7 +10,7 @@
 
 ## 팀 공용 미리보기
 
-GitHub `main`에 변경 사항을 푸시하거나 병합하면 Render가 자동으로 배포합니다. 사용자 이름은 `majung`이고, 비밀번호는 팀에서 **‘어려운패스워드’**로 공유한 값을 사용합니다. 공용 주소를 사용하는 팀원은 각자 API 키를 준비할 필요가 없습니다. [마중 열기](https://majung-mobility-preview.onrender.com/) · [이동 안내](https://majung-mobility-preview.onrender.com/#transit?compare=1) · [사진 도구](https://majung-mobility-preview.onrender.com/#images)
+GitHub `main`에 변경 사항을 푸시하거나 병합하면 Render가 자동으로 배포합니다. 사용자 이름은 `majung`이고, 비밀번호는 저장소에 적지 않고 팀 내부 채널에서 따로 공유합니다. 공용 주소를 사용하는 팀원은 각자 API 키를 준비할 필요가 없습니다. [마중 열기](https://majung-mobility-preview.onrender.com/) · [이동 안내](https://majung-mobility-preview.onrender.com/#transit?compare=1) · [사진 도구](https://majung-mobility-preview.onrender.com/#images)
 
 공용 서버에서 대중교통 경로와 이동 날씨를 확인할 수 있습니다. 테스트 PC가 연결돼 있으면 휴대폰에서 **메뉴판 찍기 → 보내고 분석하기 → 메뉴 선택 → 한국어로 듣기**를 진행할 수 있습니다. 메뉴판은 이 PC에서 실행하는 Codex로 분석합니다. [메뉴판 Codex 연결 설정](docs/majung-feature-guide.md#render에서-codex로-메뉴판-읽기)
 
