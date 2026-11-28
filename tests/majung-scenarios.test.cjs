@@ -118,7 +118,8 @@ test('a stale itinerary preview preserves the airport calculation from another t
   assert.ok(await status.evaluate(node => document.activeElement === node));
   assert.equal(await status.locator('a[href="#plan"]').count(), 0);
   await page.locator('[data-planner=reload]').tap();
-  await page.waitForFunction(() => !plannerSession.pending);
+  // Refresh reloads the page, so wait for the new document's planner before reading it.
+  await page.waitForFunction(() => typeof plannerSession !== 'undefined' && !plannerSession.pending);
   await save.waitFor();
   await page.clock.setFixedTime(new Date(days[0] + 'T00:05:00+09:00'));
   await save.tap();
@@ -1078,7 +1079,7 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   await expectPrimary(arrived);
   await arrived.tap();
   await page.waitForURL('**/#home');
-  const homeMenu = home.locator('[data-action="chat-photo"]');
+  const homeMenu = home.locator('[data-action="chat-photo-menu"]');
   await expectPrimary(homeMenu);
   assert.equal(await homeDirections.count(), 0);
   assert.match(await home.innerText(), /Gwangjang Market/);

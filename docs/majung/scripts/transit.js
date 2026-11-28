@@ -1141,6 +1141,7 @@ function transitOriginSummary(trip, stop) {
   if (trip.useCurrentLocation) return trip.when === "arrive" ? t("현재 위치를 출발지로 사용합니다.", "Current location set")
     : t("현재 위치 출발", "From your location");
   if (!trip.from) return t("출발지를 아직 고르지 않았어요.", "Origin not selected.");
+  if (trip.from === trip.mapOrigin) return t("지도에서 고른 출발지", "Starting pin");
   const planned = stop && plannedTransitStart(stop);
   const label = planned?.name === trip.from && !planned.confirmed ? t("예상 출발", "Suggested origin") : t("출발", "From");
   return label + " · " + trip.from;
@@ -1172,7 +1173,8 @@ function transportView() {
   const showGps = !!trip.to && !trip.useCurrentLocation && !journey && !busy && !mapFirst && !samePlace;
   const showTools = draft || ui.transitWeatherOpen || openTransitDisclosures.has("tools");
   const named = trip.to && placesByName.get(trip.to);
-  const destination = planned ? nameOf(stop) : named ? pair(named) : trip.to || t("갈 곳을 골라주세요", "Choose where to go");
+  const destination = planned ? nameOf(stop) : named ? pair(named) : trip.mapDestination && trip.mapDestination === trip.to
+    ? t("지도에서 고른 목적지", "Destination on the map") : trip.to || t("갈 곳을 골라주세요", "Choose where to go");
   return `<section class="panel ma-transit-story" aria-labelledby="ma-transit-destination">
       <div class="ma-transit-heading">
         <h1 id="ma-transit-destination" dir="auto">${esc(destination)}</h1>

@@ -60,6 +60,7 @@ function requestedChatTool(message) {
 }
 
 function chatToolbar() {
+  if (globalThis.majungJudgeWalk) return globalThis.majungJudgeWalk.toolbar();
   return '<div class="ma-toolbar ma-chat-tools"><button class="ma-trip-pill" type="button" data-action="chat-trip" aria-haspopup="dialog">' +
     icon("case") + '<span>' + esc(pair(pages.mytrip)) + '</span></button>' +
     glyphButton("chat-settings", pair(pages.settings), "sliders") + '</div>';
@@ -139,7 +140,7 @@ function chatNowCard({ kind, stop }) {
     const rain = !arrived && chatRainAt(stop.date, stop.time);
     const glance = !arrived && chatRouteGlance(stop);
     const live = !arrived && activeMobilityGuide();
-    const action = arrived ? button("chat-photo", t("메뉴판 찍기", "Take a menu photo"), "primary", "camera") +
+    const action = arrived ? chatPhotoShortcut(true) +
         button("home-arrival-dismiss/" + stop.id, t("주문 건너뛰기", "Skip ordering"), "ma-chat-skip")
       : live && live.row.stop === stop.id ? button("chat-mobility-focus/" + live.row.id, t("안내 이어보기", "Back to the guide"), "primary", "route")
         : button("chat-route", t("길 안내 받기", "Get directions"), "primary", "route");
@@ -227,6 +228,7 @@ function chatAsks(context, day) {
 }
 
 function chatHomeView() {
+  if (globalThis.majungJudgeWalk) return globalThis.majungJudgeWalk.view();
   const context = homeJourneyContext();
   const now = itineraryClock();
   const day = now.date;
@@ -246,7 +248,7 @@ function chatHomeView() {
     '<div class="ma-chat-choices" aria-label="' + esc(t("바로 가기", "Quick tools")) + '">' +
     (context.kind === "next" && !turns().length ? "" : button("chat-route", t("길찾기", "Find a route"), "chip", "route")) +
     button("chat-weather", t("내 주변 날씨", "Weather near me"), "chip", "cloud") +
-    (context.kind === "menu" && !turns().length ? "" : button("chat-photo", t("사진 읽기", "Read a photo"), "chip", "camera")) +
+    (context.kind === "menu" && !turns().length ? "" : chatPhotoShortcut()) +
     '</div>' + chatAsks(context, day) + '</div>';
 }
 

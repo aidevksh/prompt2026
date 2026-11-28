@@ -352,7 +352,7 @@ function composer(showRecommendations, chatFirst = false) {
         )
       : "") +
     '<form id="askForm" class="ma-composer">' +
-    glyphButton(chatFirst ? "chat-photo" : "ma-attach", t("사진 첨부", "Photo"), chatFirst ? "camera" : "plus", "ma-plus") +
+    (chatFirst ? chatPhotoShortcut(false, true) : glyphButton("ma-attach", t("사진 첨부", "Photo"), "plus", "ma-plus")) +
     '<textarea rows="1" maxlength="800" name="request" aria-label="' +
     esc(label) +
     '" placeholder="' +
@@ -597,7 +597,7 @@ function drawWorkspace(focus, activeCommand) {
       ${button("guided-preview-reset", t("처음부터", "Restart"), "ma-guided-preview-reset")}
     </aside>` : "") + content +
     "</div>" +
-    (chatFirst ? composer(false, true) : focused ? "" : composer(!chat || hasThread)) +
+    (chatFirst ? (globalThis.majungJudgeWalk ? "" : composer(false, true)) : focused ? "" : composer(!chat || hasThread)) +
     "</main>" +
     (showInspector
       ? '<aside class="ma-inspector" id="trip-inspector" aria-label="' +

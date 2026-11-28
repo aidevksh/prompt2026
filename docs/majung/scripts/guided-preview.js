@@ -1,6 +1,7 @@
 "use strict";
 
-if (new URLSearchParams(location.search).get("demo") === "guided-travel") {
+const guidedTravelDemo = new URLSearchParams(location.search).get("demo") === "guided-travel";
+if (guidedTravelDemo || new URLSearchParams(location.search).get("judge") === "market") {
   const sampleDate = "2026-11-26";
   const origin = [37.55462, 126.97064];
   const destination = [37.57013, 126.99961];
@@ -18,7 +19,7 @@ if (new URLSearchParams(location.search).get("demo") === "guided-travel") {
   });
   let orderAudio;
 
-  globalThis.majungGuidedPreview = {
+  globalThis.majungTravelExample = {
     origin,
     stationMap: "https://www.google.com/maps/embed?pb=!1m4!3m2!1m1!2zMzfCsDMzJzE2LjYiTiAxMjbCsDU4JzE0LjMiRQ!5e0!3m2!1sko!2skr!4v1795703483168!5m2!1sko!2skr",
     clock: () => ({ date: sampleDate, time: "14:20" }),
@@ -78,4 +79,5 @@ if (new URLSearchParams(location.search).get("demo") === "guided-travel") {
       orderAudio = null;
     },
   };
+  if (guidedTravelDemo) globalThis.majungGuidedPreview = globalThis.majungTravelExample;
 }

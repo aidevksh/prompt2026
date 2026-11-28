@@ -76,6 +76,13 @@
 .ma-chat-now h2 { margin: 0; font-size: 1.25rem; line-height: 1.3; }
 .ma-chat-now .primary { justify-content: center; }
 .ma-chat-skip { background: transparent; color: var(--muted); min-height: 44px; }
+.ma-photo-shortcut { display: inline-grid; gap: .25rem; align-items: center; }
+.ma-photo-shortcut[data-photo-shortcut="composer"] { display: contents; }
+.ma-photo-status { color: var(--muted); }
+.ma-quick-order { display: grid; gap: .75rem; }
+.ma-quick-order p { margin: 0; }
+.ma-quick-order strong { font-size: clamp(2rem, 8vw, 3.5rem); line-height: 1.35; word-break: keep-all; }
+.ma-quick-order button { min-height: 44px; justify-content: center; }
 .ma-chat-hello { margin-block: 1.25rem .75rem; align-items: start; }
 .ma-chat-hello p,
 .ma-chat-first .ma-answer {

@@ -163,7 +163,7 @@ test('“How do I get to the market?” answers in the chat and guides step by s
   assert.ok(saved.transitArrived?.at);
   const now = page.locator('.ma-chat-now');
   assert.match(await now.innerText(), /Arrived[^]*Gwangjang Market/);
-  assert.equal(await now.locator('[data-action="chat-photo"]').count(), 1);
+  assert.equal(await now.locator('[data-photo-shortcut="menu"] button').count(), 1);
   assert.ok(await noSideScroll(page));
 });
 
