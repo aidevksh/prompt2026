@@ -142,6 +142,8 @@ async function layout(page) {
       small: controls.map(control => [control.innerText.trim(), control.getBoundingClientRect()])
         .filter(([, box]) => box.height < 44 || box.width < 44).map(([label, box]) => label + ' ' + Math.round(box.width) + 'x' + Math.round(box.height)),
       covered: save ? rows.filter(row => row.top < save.bottom - 1 && save.top < row.bottom - 1).length : 0,
+      saveBottom: Math.round(save?.bottom ?? Infinity),
+      composerTop: Math.round(document.querySelector('#askForm')?.getBoundingClientRect().top ?? innerHeight),
     };
   });
 }
@@ -175,6 +177,8 @@ for (const [lang, width, large] of [['ko', 360, true], ['ko', 375, false], ['en'
     assert.deepEqual((await page.locator('#planner-result .planner-primary button:visible').allInnerTexts()).map(flat), [say.save]);
     let checked = await layout(page);
     assert.deepEqual([checked.sideScroll, checked.small, checked.covered], [false, [], 0]);
+    // With regular text the save sits on the first screen, above the message box (mockup 6-1: save, then the chips).
+    if (!large) assert.ok(checked.saveBottom <= checked.composerTop, 'save at ' + checked.saveBottom + ', message box at ' + checked.composerTop);
 
     // 2. One save keeps the trip dates and every visit, also after a reload.
     const save = page.locator('#planner-result [data-planner=save]');
