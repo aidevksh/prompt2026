@@ -2,10 +2,10 @@ services:
   - type: web
     name: majung-mobility-preview
     runtime: python
-    branch: codex/majung-feature
+    branch: main
     plan: free
     region: singapore
-    autoDeployTrigger: 'off'
+    autoDeployTrigger: commit
     buildCommand: python3 -m py_compile docs/majung/render_preview.py
     startCommand: python3 -B docs/majung/render_preview.py
     healthCheckPath: /healthz

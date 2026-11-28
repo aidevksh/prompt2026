@@ -71,7 +71,7 @@ python docs/majung/serve.py
 공용 서비스 `majung-mobility-preview`는 GitHub `main`에 연결돼 있습니다. 사용자 이름은 `majung`이고, 비밀번호는 팀에서 **‘어려운패스워드’**로 공유한 값을 사용합니다. 별도 서버가 필요하면 README의 **`main`에서 별도 Render 서비스 배포하기**를 참고합니다. [공용 길찾기 화면](https://majung-mobility-preview.onrender.com/#transit?compare=1) · [README](../README.md)
 
 1. 운영자가 키를 교체할 때는 Render의 **Environment → Edit**에서 해당 변수의 **Value**를 바꿉니다. `MAJUNG_GOOGLE_ROUTES_KEY`는 서버 길찾기에 쓰고, `MAJUNG_GOOGLE_MAPS_BROWSER_KEY`는 지도와 GPS 핀에 쓰는 별도의 키입니다. 앱 로그인 비밀번호를 바꿀 때는 `MAJUNG_PREVIEW_PASSWORD`를 수정합니다. [공용 서비스 환경 변수](https://dashboard.render.com/web/srv-dc37aqm8bjmc73er0u6g/env)
-2. 현재 배포에 새 값만 적용하려면 **Save and deploy**를 선택합니다. `main`의 최신 코드를 배포할 때는 **Manual Deploy → Deploy latest commit**을 선택합니다. 배포가 **Live**가 되면 `/healthz`가 200인지 확인합니다. [환경 변수 저장 옵션](https://render.com/docs/configure-environment-variables) · [공용 서비스 배포 기록](https://dashboard.render.com/web/srv-dc37aqm8bjmc73er0u6g/deploys)
+2. 환경 변수 변경을 바로 적용하려면 **Save and deploy**를 선택합니다. 코드 변경은 서비스의 **Settings**에서 **Branch**를 `main`, **Auto-Deploy**를 **On Commit**으로 설정하면 푸시할 때마다 배포됩니다. **Deploys**에서 GitHub의 커밋 SHA와 **Live** 상태를 확인하고, `/healthz`가 200으로 응답하는지 확인합니다. [환경 변수 저장 옵션](https://render.com/docs/configure-environment-variables) · [공용 서비스 배포 기록](https://dashboard.render.com/web/srv-dc37aqm8bjmc73er0u6g/deploys)
 3. **이동 안내**에서 목적지로 **광장시장**, 출발지로 **서울역**을 선택해 실제 경로를 확인합니다. **날씨 자세히**에서 예보 출처와 시각을 확인합니다. GPS는 아래 절차로 휴대폰에서 검증합니다.
 
 첫 `main` 배포 `28355d5`에서 서울역 → 광장시장 1호선 경로를 확인했습니다. 별도 브라우저 키를 저장한 뒤 커밋 `6852da1`을 재배포했고, 공용 주소의 `/healthz`가 200인 것을 확인했습니다. 실제 지도 표시와 휴대폰 GPS 핀 이동은 아래 절차로 확인합니다. [첫 main 배포](https://dashboard.render.com/web/srv-dc37aqm8bjmc73er0u6g/deploys/dep-dc4j4rm1egvs738khs8g) · [브라우저 키 설정 후 재배포](https://dashboard.render.com/web/srv-dc37aqm8bjmc73er0u6g/deploys/dep-dc4jrhd6e07s73fhhisg)
@@ -92,9 +92,9 @@ Routes가 도보 경로 좌표를 제공하면 지도에 경로선을 표시합�
 
 ### main 배포 시 실제 사진 분석 설정
 
-1. 사진 분석을 켤 Render 서비스가 GitHub `main` 브랜치에 연결돼 있는지 확인합니다. 공용 `majung-mobility-preview` 서비스는 `main`에서 수동 배포합니다.
+1. 사진 분석을 켤 Render 서비스가 GitHub `main` 브랜치에 연결돼 있는지 확인합니다.
 2. 대상 서비스의 **Environment**에 `MAJUNG_ENABLE_PHOTOS=1`과 비밀 변수 `MAJUNG_OPENAI_API_KEY`를 함께 저장합니다. `MAJUNG_IMAGE_PROVIDER`는 비워 두거나 `openai`를 지정합니다. 사진 분석이 활성화된 서버는 OpenAI 키가 있어야 시작합니다. [Render 환경 변수](https://render.com/docs/configure-environment-variables)
-3. **Manual Deploy**에서 배포하고 `/healthz`가 200인지 확인합니다. 미리보기 계정으로 로그인한 뒤 `/api/status`의 사진 공급자들이 `openai`인지 확인합니다. [Render 수동 배포](https://render.com/docs/deploys#manual-deploys)
+3. **Save and deploy**로 새 환경 변수를 적용합니다. **Save only**로 저장했다면 **Manual Deploy → Deploy latest commit**을 누릅니다. 배포가 **Live**가 되면 `/healthz`가 200인지 확인하고, 미리보기 계정으로 로그인해 `/api/status`의 사진 공급자들이 `openai`인지 확인합니다. [Render 환경 변수 저장 옵션](https://render.com/docs/configure-environment-variables)
 4. 휴대폰에서 배포 HTTPS 주소의 `/#images`를 엽니다. **메뉴판 촬영 → 항목 선택 → 한국어 주문 음성**까지 확인하고, 영수증과 전시 설명판 사진도 각각 분석해 봅니다.
 
 ### 임시 주소로 다른 네트워크의 휴대폰에서 테스트

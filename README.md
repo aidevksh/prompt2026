@@ -10,7 +10,7 @@
 
 ## 팀 공용 미리보기
 
-GitHub `main`을 배포하는 공용 주소입니다. 사용자 이름은 `majung`이고, 비밀번호는 팀에서 **‘어려운패스워드’**로 공유한 값을 사용합니다. 공용 주소를 사용하는 팀원은 각자 API 키를 준비할 필요가 없습니다. [마중 열기](https://majung-mobility-preview.onrender.com/) · [이동 안내](https://majung-mobility-preview.onrender.com/#transit?compare=1) · [사진 도구](https://majung-mobility-preview.onrender.com/#images)
+GitHub `main`에 변경 사항을 푸시하거나 병합하면 Render가 자동으로 배포합니다. 사용자 이름은 `majung`이고, 비밀번호는 팀에서 **‘어려운패스워드’**로 공유한 값을 사용합니다. 공용 주소를 사용하는 팀원은 각자 API 키를 준비할 필요가 없습니다. [마중 열기](https://majung-mobility-preview.onrender.com/) · [이동 안내](https://majung-mobility-preview.onrender.com/#transit?compare=1) · [사진 도구](https://majung-mobility-preview.onrender.com/#images)
 
 공용 서버에서 대중교통 경로와 이동 날씨를 확인할 수 있습니다. 휴대폰에서 GPS 핀 이동을 확인하는 절차는 아래에 있습니다. 메뉴판·영수증·도슨트의 실제 사진 분석은 공용 서버에서 GPT 분석을 켜면 사용할 수 있습니다. [공용 서비스 운영과 검증 절차](docs/majung-feature-guide.md#render-팀-공용-미리보기)
 
