@@ -119,6 +119,9 @@ test('8-2 the planner change offers “Keep my plan”, and both choices are rec
   const result = page.locator('#planner-result');
   await result.locator('[data-planner=keep]').tap();
   await page.waitForURL(url => url.hash === '#home');
+  // Wait for the chat home to finish drawing before typing again.
+  await page.locator('.ma-chat-first #askForm textarea').waitFor();
+  await page.waitForLoadState('networkidle');
   assert.equal(await lastTurn(page), '원래 일정을 유지했어요.');
   assert.deepEqual(await page.evaluate(() => state.itinerary.map(stop => stop.place || stop.name)), ['chang', '성수 저녁 예약']);
 
