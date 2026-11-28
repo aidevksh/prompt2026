@@ -71,6 +71,8 @@ async function phone(t, { locale = 'en-US', width = 390, large = false, itinerar
     switch (target.pathname) {
       case '/api/status':
         if (photoService === 'offline' && requests.filter(req => req.path === '/api/status').length === 1) return request.abort();
+        if (photoService.startsWith('bridge')) return ok({ menuViaLocalCodex: true, imageProvider: '', photoAutoAvailable: false,
+          menuProvider: photoService === 'bridge-off' ? '' : 'codex', receiptProvider: '', docentProvider: '' });
         return ok(photoService === 'off' ? { imageProvider: '', photoAutoAvailable: false } : { imageProvider: 'openai', photoAutoAvailable });
       case '/api/transit': return ok({ status, routes: status === 'ok' ? [route] : [] });
       case '/api/weather': return ok({ status, source: 'kma', temperature: 14, condition: 'rain', rainChance: 80,
@@ -352,6 +354,82 @@ test('judge walk uses the real menu upload and Korean order flow when photo anal
   await action(page, 'judge-finish').tap();
   await page.locator('[data-judge-step="done"]').waitFor();
   await checkNoKeyboard(page);
+});
+
+for (const judge of [false, true]) {
+  test('connected PC menu requires approval on ' + (judge ? 'the judge walk' : 'the home screen'), async t => {
+    const { page, requests } = await phone(t, { photoService: 'bridge', entry: judge ? '?judge=market#home' : '' });
+    if (judge) for (const id of ['judge-directions', 'judge-route/dry', 'judge-arrive']) await action(page, id).tap();
+    await action(page, judge ? 'chat-photo-menu' : 'chat-photo').tap();
+    const pick = async () => {
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), actionPrefix(page, 'chat-photo-file/').tap()]);
+      await chooser.setFiles(picture);
+      await page.locator('[data-menu-bridge-approval] img').waitFor();
+    };
+    const uploads = () => requests.filter(req => ['/api/photo', '/api/menu', '/api/docent', '/api/receipt'].includes(req.path));
+    await pick();
+    assert.match(await page.locator('[data-menu-bridge-approval]').innerText(), /connected PC and OpenAI Codex/);
+    assert.equal(uploads().length, 0);
+    await actionPrefix(page, 'chat-photo-discard/').tap();
+    await page.locator('[data-photo-problem="unsent"]').waitFor();
+    assert.equal(uploads().length, 0);
+    await pick();
+    await actionPrefix(page, 'chat-photo-send/').tap();
+    await actionPrefix(page, 'chat-photo-dish/').tap();
+    await actionPrefix(page, 'chat-photo-say/').tap();
+    assert.deepEqual(await page.evaluate(() => window.speech), [{ language: 'ko-KR', text: '김밥 한 개 주세요.' }]);
+    assert.deepEqual(uploads().map(req => [req.path, req.body.provider, req.body.menuBridgeApproved]), [['/api/menu', 'codex', true]]);
+    assert.equal(await page.locator('.ma-photo-correct').count(), 0);
+    await checkNoKeyboard(page);
+  });
+}
+
+test('connected PC offline and busy screens keep the Korean fallback and consent on retry', async t => {
+  const offline = await phone(t, { photoService: 'bridge-off' });
+  await offline.page.getByText('The PC that reads menus is offline.').waitFor();
+  await action(offline.page, 'chat-photo-quick-order').tap();
+  await action(offline.page, 'chat-photo-reconnect').waitFor();
+  assert.equal(offline.requests.some(req => req.path === '/api/menu'), false);
+
+  const { page } = await phone(t, { photoService: 'bridge' });
+  let uploads = 0;
+  await page.route('**/api/menu', request => {
+    uploads++;
+    return request.fulfill({ status: uploads === 1 ? 429 : 503, json: {} });
+  });
+  await action(page, 'chat-photo').tap();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), actionPrefix(page, 'chat-photo-file/').tap()]);
+  await chooser.setFiles(picture);
+  await actionPrefix(page, 'chat-photo-send/').tap();
+  await page.locator('[data-photo-problem="busy"]').waitFor();
+  await actionPrefix(page, 'chat-photo-retry/').tap();
+  await page.locator('[data-menu-bridge-approval]').waitFor();
+  assert.equal(uploads, 1);
+  await actionPrefix(page, 'chat-photo-send/').tap();
+  await page.locator('[data-photo-problem="offline"] [data-action="chat-photo-quick-order"]').waitFor();
+  assert.equal(uploads, 2);
+});
+
+test('connected PC approval on the standalone menu scanner precedes upload and Korean playback', async t => {
+  const { page, requests } = await phone(t, { photoService: 'bridge' });
+  await page.goto(new URL('#scan?mode=menu', app).href);
+  const capture = async () => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), action(page, 'menu-camera').tap()]);
+    assert.equal(await chooser.element().getAttribute('capture'), 'environment');
+    await chooser.setFiles(picture);
+    await page.locator('[data-menu-bridge-approval]').waitFor();
+  };
+  const uploads = () => requests.filter(req => req.path === '/api/menu');
+  await capture();
+  assert.equal(uploads().length, 0);
+  await action(page, 'menu-bridge-discard').tap();
+  await capture();
+  assert.equal(uploads().length, 0);
+  await action(page, 'menu-bridge-send').tap();
+  await action(page, 'menu-item/0').tap();
+  await action(page, 'speak').tap();
+  assert.deepEqual(uploads().map(req => [req.body.provider, req.body.menuBridgeApproved]), [['codex', true]]);
+  assert.deepEqual(await page.evaluate(() => window.speech), [{ language: 'ko-KR', text: '김밥 한 개 주세요.' }]);
 });
 
 for (const [kind, automatic] of [['menu', true], ['receipt', true], ['docent', true], ['menu', false]]) {

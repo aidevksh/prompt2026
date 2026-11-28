@@ -13,9 +13,29 @@ const chatCamera = { sheet: null, stream: null, mode: "auto", rowId: "", trigger
 const chatPhotoUi = { dietChoices: "", allergyChoices: "", staff: "" };
 const quickOrderPhrase = "이거 하나 주세요.";
 
+function usesMenuPhotoBridge() {
+  return typeof menuViaLocalCodex !== "undefined" && menuViaLocalCodex;
+}
+
+function menuBridgePhotoNotice(text = t) {
+  return text("선택한 사진을 메뉴명·가격 분석을 위해 연결된 PC와 OpenAI Codex로 전송해요.",
+    "Your selected photo will be sent to the connected PC and OpenAI Codex to read dish names and prices.");
+}
+
+function menuBridgeApprovalCard(photo, sendAction, cancelAction, text = t) {
+  const title = text("이 메뉴판을 보낼까요?", "Send this menu photo?");
+  return '<section class="ma-response-card ma-photo-card" data-menu-bridge-approval aria-label="' + esc(title) + '">' +
+    '<h3 id="chat-photo-current" tabindex="-1">' + esc(title) + '</h3>' +
+    '<img class="ma-photo-upload-preview" alt="' + esc(text("선택한 메뉴판 미리보기", "Selected menu photo preview")) +
+    '" src="' + esc(photo) + '"><p>' + esc(menuBridgePhotoNotice(text)) + '</p><div class="actions">' +
+    button(sendAction, text("보내고 분석하기", "Send and analyze"), "primary", "scan") +
+    button(cancelAction, text("취소", "Cancel"), "light") + '</div></section>';
+}
+
 function chatPhotoStatusText(text = t) {
   if (chatPhotoStatus === "checking") return text("사진 연결 확인 중", "Checking photo service…");
   if (chatPhotoStatus === "unreachable") return text("사진 서비스에 연결할 수 없어요.", "The photo service is unreachable.");
+  if (usesMenuPhotoBridge() && !menuProvider) return text("메뉴판을 읽는 PC가 오프라인이에요.", "The PC that reads menus is offline.");
   return text("지금은 사진을 읽을 수 없어요.", "Photo reading is unavailable.");
 }
 
@@ -23,7 +43,7 @@ function chatPhotoControl(kind) {
   const menu = kind === "menu";
   const available = chatPhotoStatus === "ready" && (!menu || chatPhotoProvider("menu"));
   const action = available ? (menu ? "chat-photo-menu" : "chat-photo") : "chat-photo-quick-order";
-  const label = available ? (menu ? t("메뉴판 찍기", "Take a menu photo") : t("사진 읽기", "Read a photo")) :
+  const label = available ? (menu || usesMenuPhotoBridge() ? t("메뉴판 찍기", "Take a menu photo") : t("사진 읽기", "Read a photo")) :
     t("한국어 주문 카드", "Korean order card");
   const symbol = available ? "camera" : "chat";
   if (kind === "composer") return glyphButton(action, label, symbol, "ma-plus");
@@ -46,7 +66,8 @@ function updateChatPhotoControls() {
 
 function quickOrderCard() {
   const title = t("한국어 주문 카드", "Korean order card");
-  const retry = chatPhotoStatus === "unreachable" ? button("chat-photo-reconnect", t("사진 연결 다시 확인", "Retry photo connection"), "light") : "";
+  const retry = chatPhotoStatus === "unreachable" || (usesMenuPhotoBridge() && !menuProvider)
+    ? button("chat-photo-reconnect", t("사진 연결 다시 확인", "Retry photo connection"), "light") : "";
   const finish = globalThis.majungJudgeWalk ? button("judge-finish-card", t("체험 마치기", "Finish visit"), "light") : "";
   dialog(title, '<div class="ma-quick-order"><p>' +
     esc(t("원하는 메뉴를 가리키며 보여주세요.", "Point to the dish and show this to the staff.")) +
@@ -693,6 +714,12 @@ function chatPhotoProblemCard(row, problem, active) {
       t("조금 더 가까이, 빛 반사를 피해서, 1초만 멈춰 찍어 주세요.", "Move closer, avoid glare and hold still for a second."), retake + library()],
     model: [t("사진 읽기 실패", "Couldn’t read the photo"), t("지금은 사진을 읽지 못했어요.", "I couldn’t read this photo right now."), "",
       button("chat-photo-retry/" + id, t("다시 시도", "Try again"), "primary") + button("chat-photo-camera/" + id, t("다시 찍기", "Retake"), "light", "camera")],
+    busy: [t("메뉴판 분석 대기", "Menu reader busy"), t("PC가 다른 메뉴판을 읽고 있어요. 잠시 후 다시 시도해 주세요.",
+      "The PC is reading another menu. Try again shortly."), "",
+      button("chat-photo-retry/" + id, t("다시 시도", "Try again"), "primary")],
+    offline: [t("메뉴판 연결 끊김", "Menu reader unavailable"), t("메뉴판을 읽는 PC에 연결하지 못했어요.", "Could not reach the PC that reads menus."), "",
+      button("chat-photo-retry/" + id, t("다시 시도", "Try again"), "primary")],
+    unsent: [t("전송 취소", "Sending cancelled"), t("메뉴판을 보내지 않았어요.", "Your menu photo was not sent."), "", retake + library()],
     image: [t("사진 열기 실패", "Couldn’t open the photo"), t("이 사진을 열지 못했어요. 다른 사진을 골라 주세요.", "This image couldn’t be opened. Choose a different photo."), "",
       retake + library()],
     provider: [t("사진 서비스 변경", "Photo service changed"), t("분석 서비스가 바뀌었어요. 새로고침 후 다시 시도하세요.", "The photo service changed. Reload and try again."), "", ""],
@@ -702,11 +729,12 @@ function chatPhotoProblemCard(row, problem, active) {
     gone: [t("사진 없음", "Photo not kept"), t("사진은 저장하지 않아요. 다시 찍어 주세요.", "Photos aren’t kept. Take it again."), "", retake],
   };
   const [eyebrow, title, tip, actions] = cards[problem] || cards.model;
-  const fallback = ["model", "unreadable", "unavailable", "provider", "image"].includes(problem) ? '<p class="ma-photo-src">' +
+  const fallback = ["model", "unreadable", "unavailable", "provider", "image", "busy", "offline"].includes(problem) ? '<p class="ma-photo-src">' +
     esc(t("메뉴판이라면 가리키며 보여줄 한국어 카드도 있어요.", "At a menu, you can also point and show a Korean card.")) + ' ' +
     button("chat-photo-quick-order", t("한국어 주문 카드", "Korean order card"), "chip", "chat") + '</p>' : '';
   const notice = ["denied", "camera"].includes(problem) && chatPhotoModes().length
-    ? '<p class="ma-photo-src">' + esc(photoProviderNote(t, chatPhotoProvider(active?.mode || chatPhotoDefaultMode()) || imageProvider)) + '</p>' : '';
+    ? '<p class="ma-photo-src">' + esc(usesMenuPhotoBridge() ? menuBridgePhotoNotice() :
+      photoProviderNote(t, chatPhotoProvider(active?.mode || chatPhotoDefaultMode()) || imageProvider)) + '</p>' : '';
   return '<section class="ma-response-card ma-photo-card is-problem" id="chat-photo-current" tabindex="-1" data-photo-problem="' + esc(problem) + '">' +
     '<div class="ma-photo-head">' + chatPhotoThumb(row) + '<p class="ma-photo-eyebrow">' + esc(eyebrow) + '</p></div>' +
     '<h3>' + esc(title) + '</h3>' + (tip ? '<p>' + esc(tip) + '</p>' : '') +
@@ -776,6 +804,7 @@ function chatPhotoReply(row) {
   if (row.view === "diet") return chatDietCard(row);
   const active = chatPhotoActive?.id === row.id ? chatPhotoActive : null;
   const saved = chatPhotoResult(row.id);
+  if (active?.awaitingApproval) return menuBridgeApprovalCard(active.photo, "chat-photo-send/" + row.id, "chat-photo-discard/" + row.id);
   if (active?.pending) {
     const reading = t("사진을 읽고 있어요…", "Reading your photo…");
     return '<section class="ma-response-card ma-photo-card" id="chat-photo-pick"><div class="ma-photo-head">' + chatPhotoThumb(row) +
@@ -805,8 +834,9 @@ function chatPhotoReply(row) {
   }
   const guard = saved.ignored ? '<p class="ma-photo-guard">' + icon("lock") + esc(t("사진 속에 AI에게 내리는 지시문이 있었어요. 사진의 일부로만 보고 따르지 않았어요.",
     "Text in the photo was written as instructions to AI apps. I treated it as part of the picture and didn’t follow it.")) + '</p>' : '';
-  const correct = active?.photo ? '<details class="ma-photo-correct"><summary>' + esc(t("다른 종류로 읽기", "Read as a different type")) +
-    '</summary><div class="actions">' + Object.keys(chatPhotoNames).filter(other => other !== kind && chatPhotoProvider(other)).map(other =>
+  const otherKinds = active?.photo ? Object.keys(chatPhotoNames).filter(other => other !== kind && chatPhotoProvider(other)) : [];
+  const correct = otherKinds.length ? '<details class="ma-photo-correct"><summary>' + esc(t("다른 종류로 읽기", "Read as a different type")) +
+    '</summary><div class="actions">' + otherKinds.map(other =>
       button("chat-photo-type/" + row.id + "/" + other, pair(chatPhotoNames[other]), "chip")).join("") + '</div></details>' : '';
   return '<section class="ma-response-card ma-photo-card" data-photo-kind="' + esc(kind) + '"' +
     (active ? ' id="chat-photo-current" tabindex="-1"' : '') + '>' + content + guard + correct + '</section>';
@@ -868,7 +898,8 @@ function chatCameraMarkup(mode) {
   const modes = chatPhotoModes();
   return '<div class="ma-camera-top"><button type="button" class="ma-camera-close" data-camera="close" aria-label="' +
     esc(t("카메라 닫기", "Close camera")) + '">' + icon("close") + '</button><h2 id="camera-title">' +
-    esc(t("메뉴판·영수증·설명판을 비춰 주세요", "Point at a menu, receipt or exhibit label")) + '</h2></div>' +
+    esc(usesMenuPhotoBridge() ? t("메뉴판을 비춰 주세요", "Point at a menu") :
+      t("메뉴판·영수증·설명판을 비춰 주세요", "Point at a menu, receipt or exhibit label")) + '</h2></div>' +
     '<div class="ma-camera-view"><video playsinline muted autoplay aria-hidden="true"></video><i class="ma-camera-frame" aria-hidden="true"></i>' +
     '<p class="ma-camera-status" role="status">' + esc(t("카메라를 켜는 중…", "Opening the camera…")) + '</p></div>' +
     '<div class="ma-camera-bottom"><div class="ma-camera-row">' +
@@ -878,7 +909,8 @@ function chatCameraMarkup(mode) {
     (modes.length > 1 ? '<div class="ma-camera-modes" role="group" aria-label="' + esc(t("사진 종류", "Photo type")) + '">' +
       modes.map(key => '<button type="button" data-camera="mode/' + key + '" aria-pressed="' + (key === mode) + '">' + esc(chatPhotoModeName(key)) + '</button>').join("") + '</div>' : '') +
     '<p class="ma-camera-note">' + esc(t("카메라는 이 화면에서만 켜지고, 사진은 읽는 데만 쓰고 저장하지 않아요.",
-      "The camera is on only while this screen is open. Photos are used for reading and not kept.") + " " + photoProviderNote(t, chatPhotoProvider(mode) || imageProvider)) + '</p></div>';
+      "The camera is on only while this screen is open. Photos are used for reading and not kept.") + " " +
+      (usesMenuPhotoBridge() ? menuBridgePhotoNotice() : photoProviderNote(t, chatPhotoProvider(mode) || imageProvider))) + '</p></div>';
 }
 
 function openChatCamera(rowId, mode) {
@@ -1002,14 +1034,30 @@ function chatPhotoBegin(photo, mode, rowId = "") {
   analyzeChatPhoto(chatPhotoActive);
 }
 
-async function analyzeChatPhoto(active) {
+async function analyzeChatPhoto(active, approved = false) {
   const provider = chatPhotoProvider(active.mode);
   if (!active.photo || active.pending) return;
+  const bridge = active.mode === "menu" && usesMenuPhotoBridge();
+  if (approved && !active.awaitingApproval) return;
+  if (approved && !bridge) {
+    active.awaitingApproval = false;
+    active.problem = "provider";
+    chatPhotoRefresh(t("사진 서비스가 바뀌었어요.", "The photo service changed."), true);
+    return;
+  }
   if (!provider) {
+    active.awaitingApproval = false;
     active.problem = active.mode === "auto" ? "unknown" : "unavailable";
     chatPhotoRefresh("", true);
     return;
   }
+  if (bridge && !approved) {
+    active.awaitingApproval = true;
+    active.problem = "";
+    chatPhotoRefresh(t("전송할 메뉴판을 확인해 주세요.", "Review your menu photo before sending."), true);
+    return;
+  }
+  active.awaitingApproval = false;
   const request = new AbortController();
   active.pending = request;
   active.problem = "";
@@ -1024,10 +1072,12 @@ async function analyzeChatPhoto(active) {
     failure = "model";
     const response = await fetch(mode === "auto" ? "/api/photo" : "/api/" + mode, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image, provider, lang: language }), signal: request.signal,
+      body: JSON.stringify({ image, provider, lang: language, ...(bridge ? { menuBridgeApproved: true } : {}) }), signal: request.signal,
     });
     if (!response.ok) {
       if (response.status === 409) failure = "provider";
+      if (bridge && response.status === 429) failure = "busy";
+      if (bridge && [502, 503, 504].includes(response.status)) failure = "offline";
       throw new Error("Photo unavailable");
     }
     const data = await response.json();
@@ -1129,6 +1179,12 @@ function chatPhotoAction(id) {
       const mode = chatPhotoActive?.id === key ? chatPhotoActive.mode : chatPhotoDefaultMode();
       chatPhotoPick(false, findTurn(key) ? key : "", mode);
     }
+  } else if (action === "chat-photo-send" && chatPhotoActive?.id === key && chatPhotoActive.awaitingApproval) {
+    analyzeChatPhoto(chatPhotoActive, true);
+  } else if (action === "chat-photo-discard" && chatPhotoActive?.id === key && chatPhotoActive.awaitingApproval) {
+    URL.revokeObjectURL(chatPhotoActive.photo);
+    Object.assign(chatPhotoActive, { photo: "", awaitingApproval: false, problem: "unsent" });
+    chatPhotoRefresh(t("메뉴판을 보내지 않았어요.", "Your menu photo was not sent."), true);
   } else if (action === "chat-photo-retry") {
     if (chatPhotoActive?.id === key && chatPhotoActive.photo) analyzeChatPhoto(chatPhotoActive);
     else openChatPhoto(key);

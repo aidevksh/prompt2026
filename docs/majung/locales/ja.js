@@ -1325,5 +1325,19 @@ localePacks["ja"] = {
   "Change times": "時刻を変える",
   "Rain likely when you arrive{chance}.": "到着時は雨の可能性が高いです{chance}。",
   "Line {n}": "{n}号線",
-  "the stop": "乗り場"
+  "the stop": "乗り場",
+  "Your selected photo will be sent to the connected PC and OpenAI Codex to read dish names and prices.": "料理名と価格を読み取るため、選んだ写真を接続先のPCとOpenAI Codexに送信します。",
+  "Send this menu photo?": "このメニューの写真を送信しますか？",
+  "Selected menu photo preview": "選んだメニュー写真のプレビュー",
+  "Send and analyze": "送信して読み取る",
+  "The PC that reads menus is offline.": "メニューを読み取るPCはオフラインです。",
+  "Menu reader busy": "読み取り中",
+  "The PC is reading another menu. Try again shortly.": "PCが別のメニューを読み取っています。少し待ってからもう一度お試しください。",
+  "Menu reader unavailable": "メニューを読み取れません",
+  "Could not reach the PC that reads menus.": "メニューを読み取るPCに接続できませんでした。",
+  "Sending cancelled": "送信を取り消しました",
+  "Your menu photo was not sent.": "メニューの写真は送信していません。",
+  "Point at a menu": "メニューにカメラを向けてください",
+  "Review your menu photo before sending.": "送信する前にメニューの写真を確認してください。",
+  "The photo service changed.": "写真の読み取りサービスが変わりました。"
 };

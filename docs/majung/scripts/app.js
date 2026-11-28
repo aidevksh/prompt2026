@@ -366,6 +366,15 @@ function dispatch(id, onComplete) {
     readMenuPhoto();
     return;
   }
+  if (action === "menu-bridge-send" && ui.page === "scan" && ui.scan === "menu") {
+    readMenuPhoto(true);
+    return;
+  }
+  if (action === "menu-bridge-discard" && ui.page === "scan" && ui.scan === "menu") {
+    clearMenuPhoto();
+    redrawMenu(true);
+    return;
+  }
   if (action === "menu-item") {
     selectMenuItem(Number(key));
     return;

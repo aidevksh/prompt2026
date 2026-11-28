@@ -1,12 +1,12 @@
 "use strict";
-const menuScan = { photo: "", result: null, pending: null, error: "" };
+const menuScan = { photo: "", result: null, pending: null, error: "", awaitingApproval: false };
 const menuLanguage = () => languageCodes.includes(state.menuLanguage) ? state.menuLanguage : state.lang;
 
 function clearMenuPhoto() {
   if (menuScan.photo || menuScan.error) announcePhoto("");
   stopPhotoRequest(menuScan);
   if (menuScan.photo) URL.revokeObjectURL(menuScan.photo);
-  Object.assign(menuScan, { photo: "", result: null, pending: null, error: "" });
+  Object.assign(menuScan, { photo: "", result: null, pending: null, error: "", awaitingApproval: false });
 }
 
 function menuScanner() {
@@ -32,6 +32,13 @@ function menuScanner() {
       ${button("menu-cancel", text("분석 취소", "Cancel analysis"), "light ma-menu-cancel")}
     </section>`;
   }
+  if (menuScan.awaitingApproval && provider) {
+    return `<section class="ma-menu-flow" data-menu-stage="approval" lang="${esc(language)}" dir="auto"
+      aria-labelledby="menu-stage-title">
+      <h1 id="menu-stage-title" tabindex="-1">${esc(text("메뉴판 확인", "Review menu photo"))}</h1>
+      ${menuBridgeApprovalCard(menuScan.photo, "menu-bridge-send", "menu-bridge-discard", text)}
+    </section>`;
+  }
   const showCamera = provider && !hasDishes;
   const camera = menuScan.photo || menuScan.error || menuScan.result
     ? text("다시 촬영", "Retake photo") : text("메뉴판 촬영", "Take a menu photo");
@@ -47,7 +54,7 @@ function menuScanner() {
     ${content}
     ${provider ? `<input id="menu-camera" type="file" accept="image/*" capture="environment" hidden>
       <input id="menu-file" type="file" accept="image/*" hidden>` : ""}
-    ${showCamera ? `<p id="menu-photo-privacy" class="ma-menu-privacy">${esc(photoProviderNote(text, provider))}</p>` : ""}
+    ${showCamera ? `<p id="menu-photo-privacy" class="ma-menu-privacy">${esc(usesMenuPhotoBridge() ? menuBridgePhotoNotice(text) : photoProviderNote(text, provider))}</p>` : ""}
     ${menuPhotoOptions(text, language, provider, hasDishes, camera)}
   </section>`;
 }
@@ -59,7 +66,7 @@ function menuPhotoOptions(text, language, provider, hasDishes, camera) {
     <div class="ma-menu-options">
       ${provider ? `
         ${hasDishes ? `
-          <p class="ma-menu-privacy" id="menu-retake-privacy">${esc(photoProviderNote(text, provider))}</p>
+          <p class="ma-menu-privacy" id="menu-retake-privacy">${esc(usesMenuPhotoBridge() ? menuBridgePhotoNotice(text) : photoProviderNote(text, provider))}</p>
           <button type="button" class="light" data-action="menu-camera"
             aria-describedby="menu-retake-privacy">${icon("camera")}<span>${esc(camera)}</span></button>` : ""}
         <button type="button" class="light" data-action="menu-file"
@@ -226,12 +233,24 @@ function redrawMenu(focusResults = false) {
   }
 }
 
-async function readMenuPhoto() {
+async function readMenuPhoto(approved = false) {
   const provider = menuProvider || imageProvider;
   if (!provider || !menuScan.photo || menuScan.pending) return;
+  const bridge = usesMenuPhotoBridge();
+  if (approved && !bridge) {
+    Object.assign(menuScan, { awaitingApproval: false, error: "provider" });
+    redrawMenu(true);
+    return;
+  }
+  if (bridge && !approved) {
+    menuScan.awaitingApproval = true;
+    redrawMenu(true);
+    return;
+  }
+  if (bridge && !menuScan.awaitingApproval) return;
   const request = new AbortController();
   const language = menuLanguage();
-  Object.assign(menuScan, { pending: request, error: "", result: null });
+  Object.assign(menuScan, { pending: request, error: "", result: null, awaitingApproval: false });
   redrawMenu(true);
   const timeout = setTimeout(() => request.abort(), 90000);
   let failure = "image";
@@ -241,7 +260,7 @@ async function readMenuPhoto() {
     const response = await fetch("/api/menu", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image, lang: language, provider }),
+      body: JSON.stringify({ image, lang: language, provider, ...(bridge ? { menuBridgeApproved: true } : {}) }),
       signal: request.signal,
     });
     if (!response.ok) {

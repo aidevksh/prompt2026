@@ -1325,5 +1325,19 @@ localePacks["zh"] = {
   "Change times": "修改时间",
   "Rain likely when you arrive{chance}.": "到达时可能下雨{chance}。",
   "Line {n}": "{n}号线",
-  "the stop": "上车点"
+  "the stop": "上车点",
+  "Your selected photo will be sent to the connected PC and OpenAI Codex to read dish names and prices.": "为识别菜名和价格，所选照片将发送到已连接的电脑和 OpenAI Codex。",
+  "Send this menu photo?": "发送这张菜单照片吗？",
+  "Selected menu photo preview": "所选菜单照片预览",
+  "Send and analyze": "发送并识别",
+  "The PC that reads menus is offline.": "识别菜单的电脑已离线。",
+  "Menu reader busy": "菜单识别繁忙",
+  "The PC is reading another menu. Try again shortly.": "电脑正在识别另一张菜单，请稍后重试。",
+  "Menu reader unavailable": "暂时无法识别菜单",
+  "Could not reach the PC that reads menus.": "无法连接到识别菜单的电脑。",
+  "Sending cancelled": "已取消发送",
+  "Your menu photo was not sent.": "菜单照片尚未发送。",
+  "Point at a menu": "请将镜头对准菜单",
+  "Review your menu photo before sending.": "发送前请确认菜单照片。",
+  "The photo service changed.": "照片识别服务已更改。"
 };

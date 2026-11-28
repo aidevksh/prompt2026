@@ -353,6 +353,7 @@ function matchLocal(query) {
   return { offer: null, values };
 }
 let chatPhotoAutoAvailable = false;
+let menuViaLocalCodex = false;
 async function refreshPhotoStatus() {
   if (location.protocol === "file:" || globalThis.majungGuidedPreview || chatPhotoStatus === "checking") return;
   chatPhotoStatus = "checking";
@@ -363,12 +364,13 @@ async function refreshPhotoStatus() {
     if (!response.ok) throw new Error();
     const d = await response.json();
     modelReady = !!d.ready;
-    imageProvider = ["openai", "codex"].includes(d.imageProvider) ? d.imageProvider : "";
+    menuViaLocalCodex = d.menuViaLocalCodex === true;
+    imageProvider = !menuViaLocalCodex && ["openai", "codex"].includes(d.imageProvider) ? d.imageProvider : "";
     chatPhotoAutoAvailable = !!imageProvider && d.photoAutoAvailable === true;
     const supported = ["ollama", "claude", "openai", "codex"];
-    menuProvider = supported.includes(d.menuProvider) ? d.menuProvider : "";
-    docentProvider = supported.includes(d.docentProvider) ? d.docentProvider : "";
-    receiptProvider = supported.includes(d.receiptProvider) ? d.receiptProvider
+    menuProvider = (menuViaLocalCodex ? d.menuProvider === "codex" : supported.includes(d.menuProvider)) ? d.menuProvider : "";
+    docentProvider = !menuViaLocalCodex && supported.includes(d.docentProvider) ? d.docentProvider : "";
+    receiptProvider = menuViaLocalCodex ? "" : supported.includes(d.receiptProvider) ? d.receiptProvider
       : d.receiptAvailable ? imageProvider || "ollama" : "";
     chatPhotoStatus = imageProvider || menuProvider || docentProvider || receiptProvider ? "ready" : "off";
   } catch {
@@ -378,6 +380,7 @@ async function refreshPhotoStatus() {
   }
   if (typeof updateChatPhotoControls === "function") updateChatPhotoControls();
   if (["scan", "docent", "settings"].includes(ui.page) ||
-      (["home", "assistant"].includes(ui.page) && document.getElementById("chat-photo-pick"))) render();
+      (["home", "assistant"].includes(ui.page) && (document.getElementById("chat-photo-pick") ||
+        document.querySelector("[data-photo-problem], [data-menu-bridge-approval]")))) render();
 }
 refreshPhotoStatus();

@@ -90,7 +90,23 @@ Routes가 도보 경로 좌표를 제공하면 지도에 경로선을 표시합�
 
 무료 인스턴스는 유입이 없으면 쉬고 첫 접속에서 다시 시작할 수 있습니다. [Render 무료 플랜](https://render.com/docs/free)
 
+### Render에서 Codex로 메뉴판 읽기
+
+운영 PC에 Codex CLI와 Python을 설치하고 Codex에 로그인합니다. 저장소 루트에서 PowerShell로 아래 명령을 실행합니다. Windows 계정으로 암호화된 연결 토큰은 이 PC에 보관하고, 출력된 SHA-256 해시만 사용합니다.
+
+```powershell
+& .\docs\majung\start_codex_menu_worker.ps1 -Initialize
+```
+
+1. Render 서비스의 **Environment**에 `MAJUNG_CODEX_WORKER_TOKEN_SHA256`를 추가하고 출력된 해시를 저장해 배포합니다.
+2. 같은 Windows 계정으로 `& .\docs\majung\start_codex_menu_worker.ps1`을 실행합니다. Python 실행 파일이 기본 PATH에 없다면 `-Python`으로 경로를 지정합니다. 서비스 주소가 다른 팀 미리보기라면 `-Url`로 해당 Render HTTPS 주소를 지정합니다.
+3. **Render menu connection active.**가 표시되면 휴대폰에서 메뉴판을 촬영합니다. 사진과 전송 대상을 확인하고 **보내고 분석하기**를 눌러 메뉴명과 가격을 확인합니다. 메뉴를 고른 뒤 **한국어로 듣기**를 누릅니다.
+
+이 연결은 메뉴판만 처리합니다. 사진은 한 번에 한 장씩 전달하고, Render는 분석 요청을 메모리에서 최대 85초 동안 보관합니다. 운영 PC가 꺼지거나 절전 상태가 되면 앱에는 사진 서비스 대신 한국어 주문 카드가 표시됩니다. 작업자 연결은 Render 무료 서비스의 유휴 종료를 막을 수 있으니 시연이 끝나면 작업자를 종료하세요. [Render 무료 인스턴스 동작](https://render.com/docs/free#spinning-down-on-idle)
+
 ### main 배포 시 실제 사진 분석 설정
+
+서버에서 OpenAI API로 메뉴판·영수증·도슨트를 직접 분석하려면 Codex 메뉴판 연결의 `MAJUNG_CODEX_WORKER_TOKEN_SHA256`를 서비스 환경에서 제거하고 다음 절차를 사용합니다.
 
 1. 사진 분석을 켤 Render 서비스가 GitHub `main` 브랜치에 연결돼 있는지 확인합니다.
 2. 대상 서비스의 **Environment**에 `MAJUNG_ENABLE_PHOTOS=1`과 비밀 변수 `MAJUNG_OPENAI_API_KEY`를 함께 저장합니다. `MAJUNG_IMAGE_PROVIDER`는 비워 두거나 `openai`를 지정합니다. 사진 분석이 활성화된 서버는 OpenAI 키가 있어야 시작합니다. [Render 환경 변수](https://render.com/docs/configure-environment-variables)

@@ -187,7 +187,7 @@ class RenderPreviewConfigTests(unittest.TestCase):
         settings = {"PORT": "10000", "RENDER_EXTERNAL_HOSTNAME": PUBLIC_HOST, "MAJUNG_PREVIEW_PASSWORD": PASSWORD}
         invalid = [("PORT", "not-a-port"), ("PORT", "65536"),
                    ("RENDER_EXTERNAL_HOSTNAME", ""), ("RENDER_EXTERNAL_HOSTNAME", PUBLIC_ORIGIN),
-                   ("MAJUNG_PREVIEW_PASSWORD", "")]
+                   ("MAJUNG_PREVIEW_PASSWORD", ""), ("MAJUNG_CODEX_WORKER_TOKEN_SHA256", "invalid")]
         for key, value in invalid:
             with self.subTest(key=key, value=value), patch.dict("os.environ", {**settings, key: value}, clear=True), \
                  patch("render_preview.RenderPreviewServer") as listener:
@@ -207,4 +207,14 @@ class RenderPreviewConfigTests(unittest.TestCase):
         with patch.dict("os.environ", {**settings, "MAJUNG_OPENAI_API_KEY": "synthetic-server-key"}, clear=True), \
              patch("render_preview.RenderPreviewServer") as listener, patch("builtins.print"):
             main()
-            listener.assert_called_once_with(PASSWORD, PUBLIC_HOST, 10000, photos=True)
+            listener.assert_called_once_with(PASSWORD, PUBLIC_HOST, 10000, photos=True, menu_relay_verifier="")
+
+    def test_codex_worker_uses_the_verifier_without_an_openai_key(self):
+        verifier = "a" * 64
+        settings = {"PORT": "10000", "RENDER_EXTERNAL_HOSTNAME": PUBLIC_HOST,
+                    "MAJUNG_PREVIEW_PASSWORD": PASSWORD, "MAJUNG_ENABLE_PHOTOS": "1",
+                    "MAJUNG_CODEX_WORKER_TOKEN_SHA256": verifier}
+        with patch.dict("os.environ", settings, clear=True), patch("render_preview.RenderPreviewServer") as listener, \
+             patch("builtins.print"):
+            main()
+            listener.assert_called_once_with(PASSWORD, PUBLIC_HOST, 10000, photos=False, menu_relay_verifier=verifier)

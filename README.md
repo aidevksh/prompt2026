@@ -12,7 +12,7 @@
 
 GitHub `main`에 변경 사항을 푸시하거나 병합하면 Render가 자동으로 배포합니다. 사용자 이름은 `majung`이고, 비밀번호는 팀에서 **‘어려운패스워드’**로 공유한 값을 사용합니다. 공용 주소를 사용하는 팀원은 각자 API 키를 준비할 필요가 없습니다. [마중 열기](https://majung-mobility-preview.onrender.com/) · [이동 안내](https://majung-mobility-preview.onrender.com/#transit?compare=1) · [사진 도구](https://majung-mobility-preview.onrender.com/#images)
 
-공용 서버에서 대중교통 경로와 이동 날씨를 확인할 수 있습니다. 휴대폰에서 GPS 핀 이동을 확인하는 절차는 아래에 있습니다. 메뉴판·영수증·도슨트의 실제 사진 분석은 공용 서버에서 GPT 분석을 켜면 사용할 수 있습니다. [공용 서비스 운영과 검증 절차](docs/majung-feature-guide.md#render-팀-공용-미리보기)
+공용 서버에서 대중교통 경로와 이동 날씨를 확인할 수 있습니다. 테스트 PC가 연결돼 있으면 휴대폰에서 **메뉴판 찍기 → 보내고 분석하기 → 메뉴 선택 → 한국어로 듣기**를 진행할 수 있습니다. 메뉴판은 이 PC에서 실행하는 Codex로 분석합니다. [메뉴판 Codex 연결 설정](docs/majung-feature-guide.md#render에서-codex로-메뉴판-읽기)
 
 **광장시장 3분 체험**에서는 다음 일정 확인 → 우천 경로 선택 → 시장 도착 → 한국어 주문을 한 번에 눌러볼 수 있습니다. 위치·날씨·경로는 체험용 데이터이며, 주문 단계에서 실제 사진 분석이 켜져 있으면 직접 촬영할 수 있습니다. 예시 메뉴로도 끝까지 진행할 수 있고 개인 여행 일정은 보존됩니다. [https://majung-mobility-preview.onrender.com/?judge=market#home](https://majung-mobility-preview.onrender.com/?judge=market#home) · [팀 검토용 1차 개발계획서](docs/majung-round-one-plan.html)
 

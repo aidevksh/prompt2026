@@ -769,6 +769,18 @@ def image_completion(image, content, instructions, schema, config, timeout=75):
                               for part in item["content"] if part["type"] == "output_text"))
 
 
+def valid_photo_upload(image, *, jpeg_required=True):
+    if not isinstance(image, str) or len(image) > 5_333_336:
+        return False
+    try:
+        raw = base64.b64decode(image, validate=True)
+    except ValueError:
+        return False
+    return 0 < len(raw) <= 4_000_000 and (
+        not jpeg_required or (raw.startswith(b"\xff\xd8\xff") and raw.endswith(b"\xff\xd9"))
+    )
+
+
 def analyze_chat_photo(image, language, config):
     kinds = ["menu", "receipt", "docent", "unknown"]
     schema = {"type": "object", "properties": {"kind": {"type": "string", "enum": kinds},
@@ -1074,14 +1086,7 @@ class App(SimpleHTTPRequestHandler):
                     if "image" in data or not isinstance(source, str) or len(source) > 1000 or not source.strip() or type(needs_retake) is not bool:
                         return self.reply(400, input_error)
                     return self.reply(200, explain_docent(source.strip(), needs_retake, language, config))
-                if not isinstance(image, str):
-                    return self.reply(400, input_error)
-                try:
-                    raw = base64.b64decode(image, validate=True)
-                except ValueError:
-                    return self.reply(400, input_error)
-                jpeg = raw.startswith(b"\xff\xd8\xff") and raw.endswith(b"\xff\xd9")
-                if not raw or len(raw) > 4_000_000 or (not jpeg and not (is_summary and provider == "ollama")):
+                if not valid_photo_upload(image, jpeg_required=not (is_summary and provider == "ollama")):
                     return self.reply(400, input_error)
                 if is_auto:
                     result = analyze_chat_photo(image, language, config)
