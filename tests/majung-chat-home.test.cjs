@@ -107,28 +107,30 @@ test('the traveler can retry an unavailable photo connection without refreshing 
   await action(page, 'chat-photo-quick-order').tap();
   await action(page, 'chat-photo-reconnect').tap();
   await action(page, 'chat-photo').tap();
-  await action(page, 'chat-photo-camera').waitFor();
+  // No camera permission in this browser: the card offers the camera again and the photo library.
+  await actionPrefix(page, 'chat-photo-camera/').waitFor();
+  await actionPrefix(page, 'chat-photo-file/').waitFor();
   await checkNoKeyboard(page);
 });
 
-test('a menu can be sent in a chosen language and a failed reading still leads to the staff card', async t => {
-  const { page } = await phone(t);
+test('a menu read in the app language can be re-read in another language and a failed reading still leads to the staff card', async t => {
+  const { page, requests } = await phone(t);
   await action(page, 'chat-photo').tap();
-  await page.locator('#chat-photo-pick summary').tap();
-  await action(page, 'chat-photo-type/menu').tap();
-  await page.locator('#chat-photo-file').setInputFiles(picture);
-  await page.locator('#chat-photo-language').selectOption('ja');
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), actionPrefix(page, 'chat-photo-file/').tap()]);
+  await chooser.setFiles(picture);
+  await actionPrefix(page, 'chat-photo-dish/').waitFor();
+  assert.equal(requests.find(req => req.path === '/api/photo').body.lang, 'en');
   let submitted;
-  await page.route('**/api/menu', req => {
+  await page.route('**/api/photo', req => {
     submitted = req.request().postDataJSON();
     return req.fulfill({ status: 503, json: { error: 'image_provider_unavailable' } });
   });
-  assert.equal(submitted, undefined);
-  await action(page, 'chat-photo-analyze').tap();
-  const picker = page.locator('#chat-photo-pick');
-  await picker.getByText(/Could not read this photo/).waitFor();
+  await page.locator('.ma-photo-language summary').tap();
+  await page.locator('#chat-photo-language').selectOption('ja');
+  const failed = page.locator('[data-photo-problem="model"]');
+  await failed.waitFor();
   assert.equal(submitted.lang, 'ja');
-  await picker.locator('[data-action=chat-photo-quick-order]').tap();
+  await failed.locator('[data-action=chat-photo-quick-order]').tap();
   assert.equal(await page.locator('dialog[open] strong').innerText(), '이거 하나 주세요.');
 });
 
@@ -276,16 +278,19 @@ test('judge walk on a small phone resumes a rainy route and rehearses an order w
       return this.src.endsWith('/tteokbokki.wav') ? Promise.reject(new Error('offline')) : Promise.resolve();
     };
   });
+  // One dish in the order plays its recorded clip; the order card keeps one row at a time here.
   for (let index = 0; index < 3; index++) {
     await dishes.nth(index).tap();
-    await actionPrefix(page, 'chat-photo-speak/').tap();
+    await actionPrefix(page, 'chat-photo-say/').tap();
+    await page.locator('[data-photo-kind="order"] [data-action$="/minus"]').first().tap();
   }
   assert.deepEqual(await page.evaluate(() => window.practiceRecordings),
     ['bindaetteok', 'gimbap', 'tteokbokki'].map(name => '/majung-demo/audio/' + name + '.wav'));
   assert.deepEqual(await page.evaluate(() => window.speech), [{ text: '떡볶이 일 인분 주세요.', language: 'ko-KR' }]);
-  await actionPrefix(page, 'chat-photo-order/').tap();
-  await page.waitForURL(url => url.hash.startsWith('#showcard'));
-  await action(page, 'go/home').tap();
+  await dishes.nth(0).tap();
+  await actionPrefix(page, 'chat-photo-staff/').tap();
+  assert.equal(await page.locator('dialog[data-kind="photo-staff"][open] .ma-photo-staff-ko').innerText(), '빈대떡 한 장 주세요.');
+  await page.locator('dialog[data-kind="photo-staff"] [data-action="close"]').first().tap();
   await action(page, 'judge-finish').tap();
   await page.locator('[data-judge-step="done"]').waitFor();
   assert.equal(await page.evaluate(() => window.gpsCalls), 0);
@@ -308,14 +313,12 @@ test('judge walk on a small phone resumes a rainy route and rehearses an order w
 test('judge walk uses the real menu upload and Korean order flow when photo analysis is configured', async t => {
   const { page, requests } = await phone(t, { entry: '?judge=market#home', gpsAllowed: false });
   for (const id of ['judge-directions', 'judge-route/dry', 'judge-arrive', 'chat-photo-menu']) await action(page, id).tap();
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), action(page, 'chat-photo-camera').tap()]);
-  assert.equal(await chooser.element().getAttribute('capture'), 'environment');
-  await chooser.setFiles(picture);
   assert.equal(requests.filter(req => req.path === '/api/menu').length, 0);
-  await action(page, 'chat-photo-analyze').tap();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), actionPrefix(page, 'chat-photo-file/').tap()]);
+  await chooser.setFiles(picture);
   await actionPrefix(page, 'chat-photo-dish/').tap();
   assert.equal(await page.locator('[data-action^="chat-photo-dish/"]').count(), 1);
-  await actionPrefix(page, 'chat-photo-speak/').tap();
+  await actionPrefix(page, 'chat-photo-say/').tap();
   assert.deepEqual(await page.evaluate(() => window.speech), [{ language: 'ko-KR', text: '김밥 한 개 주세요.' }]);
   assert.equal(requests.filter(req => req.path === '/api/menu').length, 1);
   await action(page, 'judge-finish').tap();
@@ -324,33 +327,31 @@ test('judge walk uses the real menu upload and Korean order flow when photo anal
 });
 
 for (const [kind, automatic] of [['menu', true], ['receipt', true], ['docent', true], ['menu', false]]) {
-  const mode = automatic ? 'automatic detection' : 'tap to choose photo type';
-  test(mode + ' → ' + kind + ' result and action without typing', async t => {
+  const mode = automatic ? 'automatic detection' : 'no automatic detection';
+  test(mode + ' → ' + kind + ' result and action without typing, even with the camera blocked', async t => {
     const { page, requests } = await phone(t, { photoKind: kind, photoAutoAvailable: automatic });
-    await action(page, 'chat-photo').tap();
-    const picker = kind === 'receipt' ? 'chat-photo-file' : 'chat-photo-camera';
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), action(page, picker).tap()]);
-    assert.equal(await chooser.element().getAttribute('capture'), kind === 'receipt' ? null : 'environment');
-    await chooser.setFiles(picture);
-    if (!automatic) await action(page, 'chat-photo-type/' + kind).tap();
     const uploads = () => requests.filter(req => ['/api/photo', '/api/menu', '/api/receipt', '/api/docent'].includes(req.path));
-    const send = action(page, 'chat-photo-analyze');
-    await send.waitFor();
-    assert.equal(uploads().length, 0);
-    await send.tap();
+    await action(page, 'chat-photo').tap();
+    // Without camera permission the card offers the photo library instead of an empty screen.
+    const blocked = page.locator('[data-photo-problem="denied"]');
+    await blocked.waitFor();
+    assert.equal(await page.locator('dialog.ma-camera').count(), 0);
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), actionPrefix(page, 'chat-photo-file/').tap()]);
+    assert.equal(await chooser.element().getAttribute('capture'), null);
+    await chooser.setFiles(picture);
     if (kind === 'menu') {
       const dish = actionPrefix(page, 'chat-photo-dish/');
-      assert.match(await dish.innerText(), /Seaweed rice roll/);
+      assert.match(await dish.innerText(), /Seaweed rice roll[^]*김밥/);
       await dish.tap();
-      await actionPrefix(page, 'chat-photo-speak/').tap();
+      await actionPrefix(page, 'chat-photo-say/').tap();
       assert.deepEqual(await page.evaluate(() => window.speech), [{ language: 'ko-KR', text: '김밥 한 개 주세요.' }]);
     } else if (kind === 'receipt') {
-      await actionPrefix(page, 'chat-photo-receipt/').tap();
+      await actionPrefix(page, 'chat-photo-review/').tap();
       const form = page.locator('form[data-form="expense"]');
       assert.equal(await form.locator('[name="name"]').inputValue(), photos.receipt.merchant);
       await form.locator('[type="submit"]').tap();
       await page.waitForURL(target => target.hash.startsWith('#wallet'));
-      assert.match(await page.locator('main').innerText(), /Seoul Kitchen/);
+      await page.locator('main').getByText('Seoul Kitchen').first().waitFor();
     } else {
       await actionPrefix(page, 'chat-photo-listen/').tap();
       assert.match(await page.evaluate(() => window.speech.at(-1).text), /green glaze/);
