@@ -49,7 +49,8 @@ function outdoorAfternoon(stop, now) {
 }
 
 // A swap asked for from the home card names its stop; a spoken request takes the first outdoor one.
-function afternoonChange(targetId = "") {
+// `reason` is where the rain came from: the traveler ("reported") or the forecast.
+function afternoonChange(targetId = "", reason = "") {
   const now = itineraryClock();
   const rows = ordered().filter((stop) => stop.date === now.date);
   const target = rows.find((stop) => outdoorAfternoon(stop, now) && (!targetId || stop.id === targetId));
@@ -73,9 +74,10 @@ function afternoonChange(targetId = "") {
   const choice = options.find((o) => o.minutes <= minutes && !rows.some((s) => s.place === o.place));
   if (!choice) return itineraryToday(t("오늘 일정 사이에 넣을 수 있는 실내 대안을 찾지 못했어요.", "No indoor alternative fits the available time."));
   return {
-    kind: "itinerary-change", text: t("오후에는 실내에서 보내는 건 어때요?", "How about an indoor afternoon?"),
+    kind: "itinerary-change", text: anchor ? t("{time} 예약은 그대로, 실내로 바꿔요", "Keep your {time} booking, go indoors")
+      .replace("{time}", anchor.time) : t("오후에는 실내에서 보내는 건 어때요?", "How about an indoor afternoon?"),
     date: now.date, target: { ...target }, place: choice.place, duration: choice.minutes,
-    anchor: anchor && { ...anchor }, original: JSON.stringify(rows),
+    anchor: anchor && { ...anchor }, original: JSON.stringify(rows), reason, reportedAt: now.time,
   };
 }
 
@@ -129,7 +131,7 @@ async function pickIndoorAlternative(card, stopId) {
 }
 
 function applyAfternoon(row) {
-  const current = row.manual ? manualIndoorPreview(row.target, row.closedIds) : afternoonChange(row.target.id);
+  const current = row.manual ? manualIndoorPreview(row.target, row.closedIds) : afternoonChange(row.target.id, row.reason);
   if (row.saved || row.dismissed || current.kind !== row.kind || current.original !== row.original ||
       current.target.id !== row.target.id || current.place !== row.place || current.end !== row.end)
     return itineraryToday(t("일정이 달라졌어요. 현재 일정에서 다시 골라주세요.", "The itinerary has changed. Choose again from the current plan."));
@@ -171,13 +173,20 @@ function itineraryRequest(q, pending) {
     return itineraryToday();
   if (!/내일|모레|어제|tomorrow|yesterday|\d{4}-\d{2}-\d{2}/i.test(words) &&
       /오후.*(?:실내|바꿔|바꾸|다시)|(?:change|replan).*afternoon|afternoon.*indoors/i.test(words))
-    return afternoonChange();
+    return afternoonChange("", /비|rain|pour/i.test(words) ? "reported" : "");
+  // "비 와서 망했어", "It's pouring. My walk is ruined.": rain reported now, plan in trouble.
+  if (!/내일|모레|어제|tomorrow|yesterday|\d{4}-\d{2}-\d{2}/i.test(words) &&
+      /비\s*(?:가\s*)?(?:와|오|온|내려|쏟)|소나기|폭우|장대비|pouring|raining|downpour|it rains/i.test(words) &&
+      /망했|망쳤|못\s*(?:하|가|걷)|틀렸|어떡|어쩌|ruin|can['’]?t|cannot|no good|spoil|wash(?:ed)? out/i.test(words))
+    return afternoonChange("", "reported");
   return null;
 }
 
 function itineraryCard(row) {
   const text = '<h3>' + esc(row.text) + '</h3>';
-  const date = '<small class="ma-day-label">' + icon("calendar") + esc(dateLabel(row.date, { weekday: "long", month: "long", day: "numeric" })) +
+  const replan = row.kind === "itinerary-change" && row.reason ? t("다시 짜기", "Replan") + " · " : "";
+  const from = replan && row.reportedAt ? " · " + t("{time}부터", "from {time}").replace("{time}", row.reportedAt) : "";
+  const date = '<small class="ma-day-label">' + icon("calendar") + esc(replan + dateLabel(row.date, { weekday: "long", month: "long", day: "numeric" }) + from) +
     (itineraryDemo ? ' · ' + t("시연", "Demo") : '') + '</small>';
   const open = '<div class="ma-response-card ma-day-card">' + date + text;
   if (row.chooseManual) {
@@ -211,6 +220,9 @@ function itineraryCard(row) {
     : t("이동·관람 예상", "Estimated visit with travel") + " · " + row.duration + t("분", " min");
   const source = row.manual && directory[row.place]?.source
     ? external(row.place, directory[row.place].source, t("공식 홈페이지", "Official website")) : "";
+  // Why the plan changes, where the rain came from, and that other days stay as they are.
+  const why = row.reason === "reported" ? t("이유: {time}에 알려준 비 · 오늘 일정만 바뀌어요", "Why: rain you reported at {time} · only today changes")
+      .replace("{time}", row.reportedAt || "") : row.reason === "forecast" ? t("이유: 비 예보 · 오늘 일정만 바뀌어요", "Why: rain in the forecast · only today changes") : "";
   return open + diff + '<small>' + esc(timing) +
-    '</small>' + anchor + '<div class="ma-day-actions">' + controls + source + '</div></div>';
+    '</small>' + anchor + (why ? '<p class="ma-day-why">' + esc(why) + '</p>' : '') + '<div class="ma-day-actions">' + controls + source + '</div></div>';
 }
