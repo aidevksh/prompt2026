@@ -152,7 +152,7 @@ test('“How do I get to the market?” answers in the chat and guides step by s
   assert.equal(await page.locator('[data-chat-mobility="route"]').count(), cards);
   assert.match(await bar.innerText(), /3\/4/);
   await card.locator('[data-action^="chat-mobility-next/"]').tap();
-  await card.getByRole('heading', { name: 'Walk to your destination' }).waitFor();
+  await card.getByRole('heading', { name: 'Walk to the destination' }).waitFor();
   assert.deepEqual(await visibleButtons(card), ['I’ve arrived', 'Previous step']);
   await card.locator('[data-action^="chat-mobility-next/"]').tap();
 
@@ -235,7 +235,17 @@ test('on departure day the now card says when to leave and shows the formula', a
   assert.equal(await page.locator('.ma-stage-strip [aria-current]').innerText(), 'Departure');
 });
 
-for (const [locale, words] of [['ja-JP', '広蔵市場への行き方'], ['zh-CN', '怎么去广藏市场']]) {
+test('the “What’s on today?” chip answers by rule in Japanese too', async t => {
+  const { page } = await phone(t, { locale: 'ja-JP' });
+  await page.locator('[data-action="chat-ask/today"]').first().tap();
+  const card = page.locator('.ma-day-card').last();
+  await card.waitFor();
+  assert.match((await card.innerText()).replace(/\s+/g, ' '), /15:00 広蔵市場/);
+});
+
+for (const [locale, words, line, rain, minutes] of [
+  ['ja-JP', '広蔵市場への行き方', '1号線', '到着時は雨の可能性が高いです（60%）。', '19分前'],
+  ['zh-CN', '怎么去广藏市场', '1号线', '到达时可能下雨（60%）。', '19分钟']]) {
   test(locale + ' 360px large text keeps the flow on screen in the chosen language', async t => {
     const { page } = await phone(t, { locale, width: 360, height: 740, large: true });
     await page.locator('.ma-chat-weather').waitFor();
@@ -246,9 +256,20 @@ for (const [locale, words] of [['ja-JP', '広蔵市場への行き方'], ['zh-CN
     const card = page.locator('[data-chat-mobility="route"]').last();
     await card.locator('[data-action^="chat-mobility-start/"]').waitFor();
     for (const label of await card.locator('button:visible').allInnerTexts()) assert.doesNotMatch(label, latin, label);
+    await card.locator('.ma-route-rain').waitFor();
+    const text = await card.innerText();
+    assert.ok(text.includes(line) && text.includes(rain) && text.includes(minutes), text);
     await card.locator('[data-action^="chat-mobility-start/"]').tap();
     await page.locator('.ma-live-bar').waitFor();
-    for (const label of await card.locator('button:visible, .ma-route-progress').allInnerTexts()) assert.doesNotMatch(label, latin, label);
+    for (const label of await card.locator('button:visible, .ma-route-progress, h3').allInnerTexts()) assert.doesNotMatch(label, /Walk|Line|Board|Then/, label);
+    for (let step = 0; step < 3; step++) {
+      await card.locator('[data-action^="chat-mobility-next/"]').tap();
+      const heading = await card.locator('h3').innerText();
+      assert.doesNotMatch(heading + (await page.locator('.ma-live-bar').innerText()), /Walk|Line|Board|Then/, heading);
+    }
+    // The current step wraps instead of being cut; only the “then” line may be shortened.
+    const title = page.locator('.ma-live-bar b');
+    assert.ok(await title.evaluate(node => node.scrollHeight <= node.clientHeight + 1), await title.innerText());
     for (const target of await page.locator('.ma-live-bar button, .ma-route-card .actions button').all()) {
       const box = await target.boundingBox();
       assert.ok(box.height >= 44 && box.width >= 44, JSON.stringify(box));

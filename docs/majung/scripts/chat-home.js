@@ -149,7 +149,9 @@ function chatNowCard({ kind, stop }) {
       (local && state.lang !== "ko" && local !== nameOf(stop) ? '<span lang="ko">' + esc(local) + '</span>' : "") +
       (glance ? '<p class="ma-chat-glance">' + esc(glance) + '</p>' : "") + action + '</div></section>';
   }
-  if (!state.trip.sampleDates && state.stage === 3) {
+  // The formula shows only once the traveler has entered their own airport times.
+  const ownDeparture = ["departTarget", "travelMinutes", "extraMinutes"].some((key) => state[key] !== initial[key]);
+  if (!state.trip.sampleDates && state.stage === 3 && ownDeparture) {
     // The formula is on screen so the traveler can check it: airport target − travel − buffer.
     const values = { target: state.departTarget, minutes: state.travelMinutes, buffer: state.extraMinutes };
     const leave = airportDeparture(values);
@@ -162,11 +164,12 @@ function chatNowCard({ kind, stop }) {
         { target: values.target, travel: minutes(values.minutes), buffer: minutes(values.buffer) })) + '</p>' +
       '<div class="actions">' + plannerTransferLink("departure", {}, "primary") + button("go/depart", t("시각 바꾸기", "Change times"), "ma-link") + '</div></div></section>';
   }
-  if (!state.trip.sampleDates && state.stage === 1) {
-    const departure = false;
+  if (!state.trip.sampleDates && (state.stage === 1 || state.stage === 3)) {
+    const departure = state.stage === 3;
     return '<section class="ma-chat-now"><div><small>' + esc(pair(stageNames[state.stage])) +
       '</small><h2>' + esc(dateLabel(departure ? state.trip.departure : state.trip.arrival)) +
-      '</h2>' + plannerTransferLink(departure ? "departure" : "arrival") + '</div></section>';
+      '</h2>' + plannerTransferLink(departure ? "departure" : "arrival") +
+      (departure ? button("go/depart", t("출발 시각 계산", "Calculate departure"), "ma-link") : "") + '</div></section>';
   }
   return "";
 }
@@ -250,7 +253,11 @@ function chatHomeView() {
 // A suggested question is sent as the traveler's words and answered by the same rules as typing it.
 async function chatAsk(kind, id) {
   const stop = id && getItem(state.itinerary, id);
-  if (kind === "today") return sendTurn(chatAskLabel("today"));
+  if (kind === "today") {
+    // Answered by rule in every language, so the chip works without the model.
+    turn("user", "text", { text: chatAskLabel("today") });
+    return postChatReply(itineraryToday());
+  }
   if (!stop) return;
   if (kind === "route") {
     chatToolWords = chatAskLabel("route", stop);

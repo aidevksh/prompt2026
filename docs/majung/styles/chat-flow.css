@@ -98,7 +98,9 @@
 .ma-chat-asks { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .6rem; }
 .ma-chat-asks .chip { border-radius: 1.2rem; background: var(--paper); color: var(--accent); }
 
-/* Route card: the time, then the legs, then at most two actions. */
+/* Route card: the time, then the legs, then at most two actions. The card is the answer, so the
+   bubble around it drops its own frame. */
+.ma-chat-first .ma-answer:has(> .ma-route-card) { padding: 0; border: 0; background: transparent; }
 /* Leaves room for the sticky live bar when a step scrolls into view. */
 .ma-route-card { display: grid; gap: .45rem; scroll-margin-block-start: 5.5rem; }
 .ma-route-card h3 { margin: 0; }
@@ -159,7 +161,9 @@
 }
 .ma-live-bar > button:first-child { flex: 1; min-inline-size: 0; padding-inline: .45rem; }
 .ma-live-bar span { display: grid; min-inline-size: 0; }
-.ma-live-bar b, .ma-live-bar span small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The step is what to do now: it wraps to two lines. Only the “then” line is cut. */
+.ma-live-bar b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.25; }
+.ma-live-bar span small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ma-live-bar span small { color: inherit; opacity: .88; font-size: .8rem; }
 .ma-live-count { margin-inline-start: auto; color: inherit; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ma-live-end { justify-content: center; min-inline-size: 44px; border-radius: .7rem; }

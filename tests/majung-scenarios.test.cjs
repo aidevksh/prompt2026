@@ -320,8 +320,8 @@ test('reported rain preserves a manually entered stop and the 18:00 booking afte
 });
 
 for (const [lang, apply, view, forest, art, museum, [added, removed, unchanged]] of [
-  ['ja', '変更案を適用', '私の予定を見る', 'ソウルの森の散歩', 'ソウル市立美術館 西小門本館', 'ソウル歴史博物館', ['新しい予定', '外す', 'そのまま']],
-  ['zh', '应用更改', '查看我的行程', '首尔林散步', '首尔市立美术馆西小门本馆', '首尔历史博物馆', ['新行程', '移除', '不变']],
+  ['ja', '変更案を適用', '私の予定を見る', 'ソウルの森の散歩', 'ソウル市立美術館 西小門本館', 'ソウル歴史博物館', ['新しい予定', '取りやめ', 'そのまま']],
+  ['zh', '应用更改', '查看我的行程', '首尔林散步', '首尔市立美术馆西小门本馆', '首尔历史博物馆', ['新行程', '取消', '不变']],
 ]) {
   test(lang + ' rain preview replaces the forest walk and keeps the evening booking after reload', async t => {
     const page = await openApp(t, { locale: lang, mobile: true, mobileViewport: { width: 360, height: 640 },

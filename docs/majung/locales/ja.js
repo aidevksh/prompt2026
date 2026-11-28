@@ -1053,7 +1053,7 @@ localePacks["ja"] = {
   "Reasons & sources": "理由・出典",
   "Rain reported by you · indoors first": "旅行者からの雨の報告 · 屋内優先",
   "Unchanged": "そのまま",
-  "Removed": "外す",
+  "Removed": "取りやめ",
   "Moved earlier": "前倒し",
   "Moved later": "後ろ倒し",
   // Chat-first flow
@@ -1095,7 +1095,6 @@ localePacks["ja"] = {
   "still before {time}.": "{time}には間に合います。",
   "{n} after {time}.": "{time}より{n}遅れます。",
   "Walk {saved} less, arrive {later} later — ": "徒歩が{saved}短く、到着は{later}遅くなります — ",
-  "Rain likely when you arrive": "到着時は雨の可能性が高いです",
   "The less-walking route saves {n} on foot.": "歩きの少ないルートなら徒歩が{n}短くなります。",
   "From {place}": "{place}から",
   "From your location · GPS": "現在地から · GPS",
@@ -1154,5 +1153,8 @@ localePacks["ja"] = {
   "Booking unchanged": "予約はそのまま",
   "Leave for the airport by {time}": "{time}までに空港へ出発",
   "At the airport by {target} · travel {travel} · buffer {buffer}": "空港到着の目安 {target} · 移動 {travel} · 余裕 {buffer}",
-  "Change times": "時刻を変える"
+  "Change times": "時刻を変える",
+  "Rain likely when you arrive{chance}.": "到着時は雨の可能性が高いです{chance}。",
+  "Line {n}": "{n}号線",
+  "the stop": "乗り場"
 };

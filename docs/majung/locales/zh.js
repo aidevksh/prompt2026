@@ -1053,7 +1053,7 @@ localePacks["zh"] = {
   "Reasons & sources": "原因与来源",
   "Rain reported by you · indoors first": "旅行者报告下雨 · 室内优先",
   "Unchanged": "不变",
-  "Removed": "移除",
+  "Removed": "取消",
   "Moved earlier": "提前",
   "Moved later": "推后",
   // Chat-first flow
@@ -1095,7 +1095,6 @@ localePacks["zh"] = {
   "still before {time}.": "仍在{time}前到达。",
   "{n} after {time}.": "比{time}晚{n}。",
   "Walk {saved} less, arrive {later} later — ": "少走{saved}，晚到{later} — ",
-  "Rain likely when you arrive": "到达时可能下雨",
   "The less-walking route saves {n} on foot.": "少步行路线可少走{n}。",
   "From {place}": "从{place}出发",
   "From your location · GPS": "从当前位置 · GPS",
@@ -1154,5 +1153,8 @@ localePacks["zh"] = {
   "Booking unchanged": "预约不变",
   "Leave for the airport by {time}": "{time}前出发去机场",
   "At the airport by {target} · travel {travel} · buffer {buffer}": "{target}前到机场 · 路程{travel} · 预留{buffer}",
-  "Change times": "修改时间"
+  "Change times": "修改时间",
+  "Rain likely when you arrive{chance}.": "到达时可能下雨{chance}。",
+  "Line {n}": "{n}号线",
+  "the stop": "上车点"
 };

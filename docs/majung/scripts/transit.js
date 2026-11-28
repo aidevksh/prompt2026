@@ -327,7 +327,7 @@ function isTransitBus(ride) {
 function transitRideLine(ride) {
   const line = ride.line;
   return ["SUBWAY", "METRO_RAIL"].includes(ride.vehicle) && /^\d+$/.test(line)
-    ? t(`${line}호선`, `Line ${line}`) : line;
+    ? t("{n}호선", "Line {n}").replace("{n}", line) : line;
 }
 
 function transitStop(label, name, location, at, alternateName, { nameLang = "", alternateLang = "ko" } = {}) {
@@ -1395,7 +1395,9 @@ function travelTimeLabel(timestamp, includeDate = true) {
 }
 
 function travelMinutes(minutes) {
-  return new Intl.NumberFormat(state.lang, { style: "unit", unit: "minute", unitDisplay: "short" }).format(minutes);
+  const text = new Intl.NumberFormat(state.lang, { style: "unit", unit: "minute", unitDisplay: "short" }).format(minutes);
+  // Japanese writes “19分” without the space Intl puts before the unit.
+  return state.lang === "ja" ? text.replace(/\s+(?=分)/u, "") : text;
 }
 
 function nextTripTravelCard(stop, { home = false } = {}) {

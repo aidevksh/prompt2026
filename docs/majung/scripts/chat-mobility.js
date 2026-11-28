@@ -4,7 +4,10 @@
 // forecasts, origin choices, provider route geometry and the live guide stay in this tab.
 const chatMobilityResults = new Map();
 // The chat guide watches GPS on its own, so leaving for the map screen never shares a watch.
-const chatLiveLocation = createTransitLiveLocation();
+let chatLiveWatch = null;
+const chatLiveLocation = () => (chatLiveWatch ??= typeof createTransitLiveLocation === "function"
+  ? createTransitLiveLocation() : { start: () => false, stop() {}, setTarget() {} });
+const cjkText = () => ["ja", "zh"].includes(state.lang);
 let chatWakeLock = null;
 const inMobilityChat = () => ui.page === "home" || ui.page === "assistant";
 const chatFill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
@@ -114,7 +117,7 @@ function mobilityLeastWalking(routes) {
 }
 
 function mobilityArrivalRain(route) {
-  const sample = routeArrivalWeather(route);
+  const sample = typeof routeArrivalWeather === "function" ? routeArrivalWeather(route) : null;
   return routeRainLikely(sample) ? sample : null;
 }
 
@@ -135,17 +138,19 @@ function mobilityRainNote(task, stop) {
   }
   const rain = mobilityArrivalRain(selected);
   if (!rain) return "";
-  const chance = rain.rainChance >= 50
-    ? " (" + new Intl.NumberFormat(state.lang, { style: "percent" }).format(rain.rainChance / 100) + ")"
-    : rain.rainMm >= .1 ? " (" + new Intl.NumberFormat(state.lang, { maximumFractionDigits: 1 }).format(rain.rainMm) + " mm)" : "";
+  const amount = rain.rainChance >= 50 ? new Intl.NumberFormat(state.lang, { style: "percent" }).format(rain.rainChance / 100)
+    : rain.rainMm >= .1 ? new Intl.NumberFormat(state.lang, { maximumFractionDigits: 1 }).format(rain.rainMm) + " mm" : "";
+  const chance = !amount ? "" : cjkText() ? "（" + amount + "）" : " (" + amount + ")";
   const best = mobilityLeastWalking(routes);
   const saved = best ? selected.walkMinutes - routes[best].walkMinutes : 0;
-  return t("도착할 때 비 올 가능성이 높아요", "Rain likely when you arrive") + chance + "." +
-    (saved > 0 ? " " + chatFill(t("덜 걷는 길은 도보가 {n} 줄어요.", "The less-walking route saves {n} on foot."), { n: travelMinutes(saved) }) : "");
+  return [chatFill(t("도착할 때 비 올 가능성이 높아요{chance}.", "Rain likely when you arrive{chance}."), { chance }),
+    saved > 0 && chatFill(t("덜 걷는 길은 도보가 {n} 줄어요.", "The less-walking route saves {n} on foot."), { n: travelMinutes(saved) })]
+    .filter(Boolean).join(cjkText() ? "" : " ");
 }
 
 function mobilitySources(task) {
-  const sample = mobilityArrivalRain(task.result.routes[task.index]) || routeArrivalWeather(task.result.routes[task.index]);
+  const route = task.result.routes[task.index];
+  const sample = typeof routeArrivalWeather === "function" ? routeArrivalWeather(route) : null;
   const weather = sample?.status === "ok" ? [sample.source === "kma" ? t("기상청", "KMA") : "ECMWF",
     sample.checkedAt && clockLabel(sample.checkedAt)].filter(Boolean).join(" ") : "";
   return '<p class="ma-travel-source"><span translate="no">Google Maps</span> ' + esc(clockLabel(new Date(task.checked).toISOString())) +
@@ -200,7 +205,9 @@ function mobilityStepText(step) {
   if (!step) return t("목적지에 도착하면 눌러 주세요", "Tap when you arrive");
   if (step.mode === "board") return chatFill(t("{line} 타기", "Board {line}"), { line: [mobilityLine(step.ride), mobilityToward(step.ride)].filter(Boolean).join(" ") });
   if (step.mode === "alight") return chatFill(t("{stop}에서 내리기", "Get off at {stop}"), { stop: transitStopName(step.ride, "to") || t("내릴 곳", "your stop") });
-  return step.title;
+  // Walk titles are built here from translated words, never from a sentence with a name inside.
+  return step.boardingRide ? chatFill(t("{stop}까지 걷기", "Walk to {stop}"),
+    { stop: transitStopName(step.boardingRide, "from") || t("타는 곳", "the stop") }) : t("목적지까지 걷기", "Walk to the destination");
 }
 
 function mobilityThen(steps, index) {
@@ -334,15 +341,17 @@ function mobilityNaverLink(row) {
 
 function mobilitySpeech(row, task) {
   const selected = task.result.routes[task.index];
-  const ride = selected.rides[0];
+  const ride = selected.rides?.[0];
   const line = ride ? [mobilityLine(ride), mobilityToward(ride), mobilityStops(ride.stopCount)].filter(Boolean).join(", ") : "";
   return [chatFill(t("{min} 걸리고 {time}에 도착해요.", "{min}, arriving {time}."), { min: travelMinutes(selected.minutes), time: clockLabel(selected.arrival) }),
-    line && line + ".", t("준비되면 시작이라고 말하세요.", "Say “start” when you’re ready.")].filter(Boolean).join(" ");
+    line && line + (cjkText() ? "。" : "."), t("준비되면 시작이라고 말하세요.", "Say “start” when you’re ready.")].filter(Boolean).join(cjkText() ? "" : " ");
 }
 
 // Spoken answers are one or two sentences; the card carries the rest.
-function speakMobility(text) {
-  if (typeof voiceSession === "undefined" || !text || !["ready", "listening"].includes(voiceSession.phase)) return;
+function speakMobility(words) {
+  if (typeof voiceSession === "undefined" || !["ready", "listening"].includes(voiceSession.phase)) return;
+  const text = typeof words === "function" ? words() : words;
+  if (!text) return;
   if (voiceSession.recognition) endVoiceRecognition(voiceSession.recognition, true);
   clearVoiceTimer();
   voiceSpeak(text, state.lang);
@@ -374,8 +383,9 @@ async function loadMobilityResult(row, task, origin) {
     : row.tool === "weather" ? weatherSummary(task.sample) : row.label + " · " + travelMinutes(task.result.routes[0].minutes);
   updateMobilityChat(message, turns().at(-1) === row);
   if (task.stage !== "ready" || row.tool !== "route") return;
-  speakMobility(mobilitySpeech(row, task));
+  speakMobility(() => mobilitySpeech(row, task));
   // The arrival forecast belongs to the route card; ask for each route once.
+  if (typeof routeArrivalWeatherTarget !== "function") return;
   for (const route of task.result.routes.slice(0, 2)) {
     const target = routeArrivalWeatherTarget(route);
     const pending = target && refreshWeather({ ...target, label: row.label });
@@ -420,7 +430,7 @@ function openMobilityDetail(row, task) {
 }
 
 function stopMobilityGuide(task) {
-  chatLiveLocation.stop();
+  chatLiveLocation().stop();
   if (task) task.gps = null;
   chatWakeLock?.release?.().catch?.(() => {});
   chatWakeLock = null;
@@ -442,7 +452,7 @@ function syncMobilityGuide(row, task) {
   const step = mobilitySteps(task)[task.follow];
   const target = coordinatePair(step?.boardingRide?.fromLocation);
   if (!step?.boardingRide || globalThis.majungGuidedPreview || !Number.isFinite(task.acquired)) {
-    chatLiveLocation.stop();
+    chatLiveLocation().stop();
     task.gps = null;
     return;
   }
@@ -451,7 +461,7 @@ function syncMobilityGuide(row, task) {
     return;
   }
   task.gps = { status: "waiting" };
-  const started = chatLiveLocation.start({ target,
+  const started = chatLiveLocation().start({ target,
     onPosition({ point }) {
       if (chatMobilityResults.get(row.id) !== task || !task.gps) return;
       task.gps.distance = target ? distanceMeters(point, target) : NaN;
@@ -465,7 +475,7 @@ function syncMobilityGuide(row, task) {
     onStatus(status) {
       if (chatMobilityResults.get(row.id) !== task || !task.gps) return;
       task.gps.status = status;
-      if (status === "denied" || status === "unsupported") chatLiveLocation.stop();
+      if (status === "denied" || status === "unsupported") chatLiveLocation().stop();
       refreshMobilityGps(row, task);
     },
   });
@@ -558,7 +568,7 @@ function chatMobilityAction(action) {
       return true;
     }
     const label = tool === "route" ? t("현재 위치 길찾기", "Directions from here") : t("내 주변 날씨", "Weather near me");
-    const words = takeChatToolWords() || label;
+    const words = (typeof takeChatToolWords === "function" && takeChatToolWords()) || label;
     if (plannerJourney.blockStaleWrite(label)) return true;
     const stops = tool === "route" ? upcomingTransitStops() : [];
     const stop = stops.find((item) => item.id === decodeURIComponent(target)) || stops[0];
