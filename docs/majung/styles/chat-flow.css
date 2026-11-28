@@ -1,0 +1,183 @@
+/* Chat-first travel flow: the “now” card, route card, in-chat guide and live bar.
+   Every state is written as a word; color and icons only repeat it. */
+
+.ma-chat-first .ma-chat-cover h1 { font-size: clamp(1.45rem, 5.6vw, 2.1rem); }
+.ma-stage-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+  margin: .65rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: .78rem;
+}
+.ma-stage-strip li {
+  padding: .15rem .55rem;
+  border: 1px solid #ffffff55;
+  border-radius: 1rem;
+  color: #ffffffd9;
+}
+.ma-stage-strip li[aria-current] {
+  border-color: #fff;
+  background: #fff;
+  color: #392460;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.contrast .ma-stage-strip li { border-color: CanvasText; color: CanvasText; }
+.contrast .ma-stage-strip li[aria-current] { background: CanvasText; color: Canvas; }
+
+.ma-chat-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: .2rem;
+  margin-inline-start: .35rem;
+  padding: 0 .45rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  color: var(--ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ma-chat-flag svg { inline-size: .95rem; block-size: .95rem; }
+.ma-chat-glance { margin: 0; color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.ma-chat-today, .ma-chat-weather {
+  margin-block-start: .6rem;
+  padding: .75rem .9rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--paper);
+}
+.ma-chat-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.ma-chat-row h2 { margin: 0; font-size: .82rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.ma-chat-row .ma-link { min-block-size: 44px; }
+.ma-chat-today ol { margin: .2rem 0 0; padding: 0; list-style: none; }
+.ma-chat-today li {
+  display: grid;
+  grid-template-columns: 3.4em minmax(0, 1fr) auto;
+  gap: .55rem;
+  align-items: baseline;
+  padding-block: .3rem;
+  border-block-start: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.ma-chat-today li:first-child { border-block-start: 0; }
+.ma-chat-today li time { color: var(--muted); }
+.ma-chat-today li small {
+  padding: 0 .4rem;
+  border: 1px solid var(--line);
+  border-radius: .45rem;
+  color: var(--ink);
+  font-size: .75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ma-chat-today li[aria-current] span { font-weight: 800; }
+.ma-chat-today li[aria-current] small { background: var(--wash); }
+.ma-chat-today li[data-done] span { color: var(--muted); }
+
+.ma-chat-weather > p { display: flex; align-items: center; gap: .4rem; margin: 0; }
+.ma-chat-weather > p svg { flex: none; }
+.ma-chat-hours {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .3rem;
+  margin: .55rem 0 .35rem;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.ma-chat-hours li { display: grid; gap: .1rem; padding: .3rem 0; border-radius: .6rem; background: var(--wash); }
+.ma-chat-hours time { color: var(--muted); font-size: .8rem; }
+.ma-chat-hours span { font-weight: 700; }
+.ma-chat-suggest { margin: .5rem 0 .35rem; color: var(--ink); }
+.ma-chat-weather .chip, .ma-chat-asks .chip { min-block-size: 44px; white-space: normal; text-align: start; }
+.ma-chat-asks { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .6rem; }
+.ma-chat-asks .chip { border-radius: 1.2rem; background: var(--paper); color: var(--accent); }
+
+/* Route card: the time, then the legs, then at most two actions. The card is the answer, so the
+   bubble around it drops its own frame. */
+.ma-chat-first .ma-answer:has(> .ma-route-card) { padding: 0; border: 0; background: transparent; }
+/* Leaves room for the sticky live bar when a step scrolls into view. */
+.ma-route-card { display: grid; gap: .45rem; scroll-margin-block-start: 5.5rem; }
+.ma-route-card h3 { margin: 0; }
+.ma-route-from { color: var(--accent); font-weight: 700; }
+.ma-route-privacy { color: var(--muted); font-size: .8rem; }
+.ma-route-eta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .6rem; margin: 0; font-variant-numeric: tabular-nums; }
+.ma-route-eta strong { font-size: 1.45rem; color: var(--ink); }
+.ma-route-legs { display: grid; gap: .35rem; margin: 0; padding-inline-start: 1.3rem; }
+.ma-route-legs li { padding-inline-start: .15rem; }
+.ma-route-legs li::marker { color: var(--accent); font-weight: 800; }
+.ma-route-legs small { display: block; color: var(--muted); }
+.ma-route-rain {
+  display: flex;
+  gap: .4rem;
+  align-items: start;
+  margin: 0;
+  padding: .5rem .65rem;
+  border: 1px dashed var(--line);
+  border-radius: .7rem;
+  color: var(--ink);
+}
+.ma-route-rain svg { flex: none; }
+.ma-route-card .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ma-route-card .actions > * { min-block-size: 44px; }
+.ma-route-card .actions .primary { flex: 1 1 9rem; justify-content: center; }
+.ma-route-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 .6rem; }
+.ma-route-foot .ma-travel-source { margin: 0; }
+.ma-route-foot .ma-link { min-block-size: 44px; }
+.ma-route-progress { margin: 0; color: var(--accent); font-weight: 700; font-size: .85rem; }
+.ma-route-live { border-color: var(--accent); border-width: 2px; }
+.ma-route-live h3 { font-size: 1.3rem; }
+.ma-route-live h3:focus { outline: none; }
+.ma-route-live h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* Live bar: the current step stays above the conversation. */
+.ma-live-bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 3;
+  display: flex;
+  gap: .25rem;
+  margin: -.25rem 0 .6rem;
+  padding: .35rem;
+  border-radius: 1rem;
+  color: #fff;
+  background: var(--story-action, var(--accent));
+  box-shadow: 0 6px 18px #2416344d;
+}
+.ma-live-bar button {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-block-size: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+}
+.ma-live-bar > button:first-child { flex: 1; min-inline-size: 0; padding-inline: .45rem; }
+.ma-live-bar span { display: grid; min-inline-size: 0; }
+/* The step is what to do now: it wraps to two lines. Only the “then” line is cut. */
+.ma-live-bar b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.25; }
+.ma-live-bar span small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ma-live-bar span small { color: inherit; opacity: .88; font-size: .8rem; }
+.ma-live-count { margin-inline-start: auto; color: inherit; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ma-live-end { justify-content: center; min-inline-size: 44px; border-radius: .7rem; }
+.contrast .ma-live-bar { background: Canvas; color: CanvasText; border: 2px solid CanvasText; }
+
+/* Rain swap card: the words carry the change. */
+.ma-day-change { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; }
+.ma-day-change b { font-size: .75rem; padding: 0 .35rem; border: 1px solid var(--line); border-radius: .4rem; }
+.ma-day-change:first-child b { border-style: dashed; }
+.ma-day-diff time { white-space: nowrap; }
+.ma-day-anchor { flex-wrap: wrap; }
+.ma-day-anchor b { padding: 0 .35rem; border: 1px solid var(--line); border-radius: .4rem; font-size: .8rem; font-weight: 700; }
+
+@media (max-width: 340px) {
+  .ma-chat-today li { grid-template-columns: 3.2em minmax(0, 1fr); }
+  .ma-chat-today li small { grid-column: 2; justify-self: start; }
+}

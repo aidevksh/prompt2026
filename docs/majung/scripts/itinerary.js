@@ -48,10 +48,11 @@ function outdoorAfternoon(stop, now) {
     ["seoulForestWalk", "market", "palace", "chang", "deok"].includes(stop.place);
 }
 
-function afternoonChange() {
+// A swap asked for from the home card names its stop; a spoken request takes the first outdoor one.
+function afternoonChange(targetId = "") {
   const now = itineraryClock();
   const rows = ordered().filter((stop) => stop.date === now.date);
-  const target = rows.find((stop) => outdoorAfternoon(stop, now));
+  const target = rows.find((stop) => outdoorAfternoon(stop, now) && (!targetId || stop.id === targetId));
   if (!target && rows.some(stop => manualAfternoon(stop, now))) {
     const reply = itineraryToday(t(
       "바꾸고 싶은 일정의 실내 대안을 확인해 보세요. 일정 이름을 누르면 직접 수정할 수 있어요.",
@@ -128,7 +129,7 @@ async function pickIndoorAlternative(card, stopId) {
 }
 
 function applyAfternoon(row) {
-  const current = row.manual ? manualIndoorPreview(row.target, row.closedIds) : afternoonChange();
+  const current = row.manual ? manualIndoorPreview(row.target, row.closedIds) : afternoonChange(row.target.id);
   if (row.saved || row.dismissed || current.kind !== row.kind || current.original !== row.original ||
       current.target.id !== row.target.id || current.place !== row.place || current.end !== row.end)
     return itineraryToday(t("일정이 달라졌어요. 현재 일정에서 다시 골라주세요.", "The itinerary has changed. Choose again from the current plan."));
@@ -194,9 +195,12 @@ function itineraryCard(row) {
       (row.canChange ? button("chat/rain-plan", t("비 와. 오후만 바꿔줘", "Change my afternoon plan"), "chip", "cloud") : "") +
       linkPage("mytrip", "ma-link") + "</div></div>";
   }
-  const diff = '<div class="ma-day-diff"><time>' + esc(row.target.time) + '</time><div><del>' + esc(nameOf(row.target)) +
-    '</del><strong>' + esc(nameOf({place:row.place})) + '</strong></div></div>';
-  const anchor = row.anchor ? '<p class="ma-day-anchor">' + icon("lock") + esc(row.anchor.time + " · " + nameOf(row.anchor)) + '</p>' : "";
+  // Each line says what happens to it in words: the booking stays, one stop leaves, one arrives.
+  const diff = '<div class="ma-day-diff"><time>' + esc(row.target.time) + '</time><div><span class="ma-day-change">' +
+    '<b>' + esc(t("빠짐", "Removed")) + '</b><del>' + esc(nameOf(row.target)) + '</del></span><span class="ma-day-change">' +
+    '<b>' + esc(t("새 일정", "New stop")) + '</b><strong>' + esc(nameOf({place:row.place})) + '</strong></span></div></div>';
+  const anchor = row.anchor ? '<p class="ma-day-anchor">' + icon("lock") + esc(row.anchor.time + " · " + nameOf(row.anchor)) +
+    ' <b>' + esc(t("예약 그대로", "Booking unchanged")) + '</b></p>' : "";
   const controls = row.saved || row.dismissed
     ? '<small>' + (row.saved ? t("적용한 변경", "Applied change") : t("취소한 제안", "Dismissed suggestion")) + '</small>'
     : button("chat/save-plan/" + row.id, t("이 일정으로 변경", "Apply change"), "primary", "check") +
