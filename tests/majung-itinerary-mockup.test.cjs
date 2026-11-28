@@ -57,6 +57,8 @@ test('6-2 a companion or pace tap updates the same draft, marks what changed and
   await ask(page, '4일부터 4일간 서울, 짜 줘');
   await settled(page);
   const result = page.locator('#planner-result');
+  // The save button comes before the tweaks, so the tweaks never push it down.
+  assert.ok(await result.evaluate(node => node.querySelector('.planner-primary').compareDocumentPosition(node.querySelector('.planner-quick')) & Node.DOCUMENT_POSITION_FOLLOWING));
   const before = await result.locator('.planner-day li').allInnerTexts();
   await result.locator('[data-planner=quick][data-group=companion][data-value=parents]').tap();
   await settled(page);
@@ -139,6 +141,9 @@ test('8-2 a stop removed with nothing in its place names the free hours and one 
   const free = rows => page.evaluate(rows => plannerFreeGap({ input: { now: { date: '2026-11-28', time: '09:00' } } }, { date: '2026-11-28' }, rows), rows);
   assert.equal(await free([{ at: '10:55', removed: true, tag: '빠짐' }, { at: '18:00', end: '18:00', tag: '그대로' }]),
     '실내로 바꿀 곳이 남아 있지 않아요 · 10:55–18:00 비어 있어요');
+  // t1b9's model-run case: a museum moved to 10:00, so the 20-minute gap before it is travel, not free time.
+  assert.equal(await free([{ at: '09:40', removed: true }, { at: '10:00', end: '11:00', tag: '당김' }, { at: '18:00', end: '18:00' }]),
+    '실내로 바꿀 곳이 남아 있지 않아요 · 11:00–18:00 비어 있어요');
   // t1b9's case: museums moved into the freed morning, so the free hours start after the last one.
   assert.equal(await free([
     { at: '09:40', removed: true, tag: '빠짐' },

@@ -139,7 +139,7 @@
   .planner > .planner-journey:first-child .planner-group legend { padding-block: 0 }
   .planner > .planner-journey:first-child :is(h2, h3, p) { margin-block: .2rem }
 }
-/* Draft tweaks sit under the stops; undo and keep sit under the one primary action. */
+/* Draft tweaks follow the one primary action; undo and keep sit right under it. */
 .planner-quick { margin-top: .5rem }
 .planner-primary :is(.planner-undo, .planner-keep) { width: 100%; margin-top: .4rem; min-height: 44px }
 .planner-gap { margin: .35rem 0; color: var(--ink) }

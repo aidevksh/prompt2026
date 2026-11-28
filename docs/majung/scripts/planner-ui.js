@@ -740,7 +740,8 @@ function plannerResult(session) {
     shown +
     (emptyToday ? '<div class="planner-options">' + plannerChoice("scope", "trip", t("전체 여행 보기", "See the whole trip"), false) +
       (!session.demo ? plannerChoice("demo", "clock", t("낮 시간으로 시연", "Try a daytime demo"), false) : '') + '</div>' : '') +
-    plannerQuickChoices(session) + plannerActions(session) + earlier + plannerSources(session, notes);
+    // Save comes first, as in the mockup; the tweaks follow it so the button stays on the first screen.
+    plannerActions(session) + plannerQuickChoices(session) + earlier + plannerSources(session, notes);
 }
 
 function plannerControlPanel(session) {
