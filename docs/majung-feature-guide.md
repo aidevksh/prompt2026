@@ -68,7 +68,7 @@ python docs/majung/serve.py
 
 ### Render 팀 공용 미리보기
 
-공용 서비스 `majung-mobility-preview`는 GitHub `main`에 연결돼 있습니다. 사용자 이름은 `majung`이고, 비밀번호는 팀에서 **‘어려운패스워드’**로 공유한 값을 사용합니다. 별도 서버가 필요하면 README의 **`main`에서 별도 Render 서비스 배포하기**를 참고합니다. [공용 길찾기 화면](https://majung-mobility-preview.onrender.com/#transit?compare=1) · [README](../README.md)
+공용 서비스 `majung-mobility-preview`는 GitHub `main`에 연결돼 있습니다. 사용자 이름은 `majung`이고, 비밀번호는 저장소에 적지 않고 팀 내부 채널에서 따로 공유합니다. 별도 서버가 필요하면 README의 **`main`에서 별도 Render 서비스 배포하기**를 참고합니다. [공용 길찾기 화면](https://majung-mobility-preview.onrender.com/#transit?compare=1) · [README](../README.md)
 
 1. 운영자가 키를 교체할 때는 Render의 **Environment → Edit**에서 해당 변수의 **Value**를 바꿉니다. `MAJUNG_GOOGLE_ROUTES_KEY`는 서버 길찾기에 쓰고, `MAJUNG_GOOGLE_MAPS_BROWSER_KEY`는 지도와 GPS 핀에 쓰는 별도의 키입니다. 앱 로그인 비밀번호를 바꿀 때는 `MAJUNG_PREVIEW_PASSWORD`를 수정합니다. [공용 서비스 환경 변수](https://dashboard.render.com/web/srv-dc37aqm8bjmc73er0u6g/env)
 2. 환경 변수 변경을 바로 적용하려면 **Save and deploy**를 선택합니다. 코드 변경은 서비스의 **Settings**에서 **Branch**를 `main`, **Auto-Deploy**를 **On Commit**으로 설정하면 푸시할 때마다 배포됩니다. **Deploys**에서 GitHub의 커밋 SHA와 **Live** 상태를 확인하고, `/healthz`가 200으로 응답하는지 확인합니다. [환경 변수 저장 옵션](https://render.com/docs/configure-environment-variables) · [공용 서비스 배포 기록](https://dashboard.render.com/web/srv-dc37aqm8bjmc73er0u6g/deploys)
