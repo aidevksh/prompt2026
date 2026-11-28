@@ -1113,6 +1113,8 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   await tap('.ma-task-title a[href="#home"]');
   await page.waitForURL('**/#home');
   await tap('.ma-home-flow [data-action^="home-arrival-dismiss/"]');
+  // Dismissing is a locked write; reload only after the home card has changed.
+  await page.locator('.ma-home-flow [data-action^="home-arrival-dismiss/"]').waitFor({ state: 'detached' });
   rainExpected = false;
   await page.reload();
   const chooseDestination = page.locator('.ma-chat-choices [data-action="chat-route"]');
