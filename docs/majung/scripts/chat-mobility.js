@@ -1,9 +1,13 @@
 "use strict";
 
 // Only intentions and chosen destinations belong to the saved conversation. GPS,
-// forecasts, origin choices and provider route geometry stay in this tab.
+// forecasts, origin choices, provider route geometry and the live guide stay in this tab.
 const chatMobilityResults = new Map();
+// The chat guide watches GPS on its own, so leaving for the map screen never shares a watch.
+const chatLiveLocation = createTransitLiveLocation();
+let chatWakeLock = null;
 const inMobilityChat = () => ui.page === "home" || ui.page === "assistant";
+const chatFill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
 
 function updateMobilityChat(message, follow = false) {
   if (!inMobilityChat()) return;
@@ -50,54 +54,247 @@ function freshMobilityResult(row, task) {
     (row.tool !== "weather" || task.target.at === currentHour());
 }
 
+const clockLabel = (timestamp) => travelTimeLabel(timestamp, false);
+const minutesBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 60000);
+const stopStart = (stop) => stopSlot(stop) + ":00+09:00";
+
+function mobilityLine(ride) {
+  const line = transitRideLine(ride);
+  return line && isTransitBus(ride) ? rideVehicle(ride.vehicle) + " " + line : line || rideVehicle(ride.vehicle);
+}
+
+function mobilityToward(ride) {
+  const sign = ride?.headsign?.replace(/\s+방면$/, "");
+  return sign ? chatFill(t("{sign} 방면", "toward {sign}"), { sign }) : "";
+}
+
+function mobilityStops(count) {
+  if (!Number.isSafeInteger(count) || count < 1) return "";
+  return chatFill(count === 1 ? t("{n}개 정거장", "{n} stop") : t("{n}개 정거장", "{n} stops"),
+    { n: new Intl.NumberFormat(state.lang).format(count) });
+}
+
+// One short line per leg, in the order the traveler meets them.
+function mobilityLegs(route) {
+  const steps = transitJourneySteps(route);
+  const firstRide = steps.findIndex((step) => step.mode === "ride");
+  const lastRide = steps.findLastIndex((step) => step.mode === "ride");
+  return steps.map((step, index) => {
+    if (step.mode === "ride") {
+      const ride = route.rides[step.rideIndex];
+      return { mode: "ride", text: [mobilityLine(ride), mobilityToward(ride), mobilityStops(ride.stopCount)].filter(Boolean).join(" · "),
+        detail: transitStopName(ride, "to") && t("하차", "Get off at") + " " + transitStopName(ride, "to") };
+    }
+    const minutes = Number.isFinite(step.minutes) ? travelMinutes(step.minutes) : "";
+    const boarding = index < firstRide ? transitStopName(route.rides[steps[firstRide].rideIndex], "from") : "";
+    const text = boarding ? chatFill(t("{stop}까지 걷기", "Walk to {stop}"), { stop: boarding })
+      : firstRide >= 0 && index > lastRide ? t("목적지까지 걷기", "Walk to the destination")
+        : firstRide < 0 ? t("걸어서 이동", "Walk there") : t("환승 도보", "Walk to transfer");
+    return { mode: "walk", text: [text, minutes].filter(Boolean).join(" · ") };
+  });
+}
+
+function mobilityLegList(route) {
+  return '<ol class="ma-route-legs">' + mobilityLegs(route).map((leg) =>
+    '<li data-mode="' + leg.mode + '"><span dir="auto">' + esc(leg.text) + '</span>' +
+    (leg.detail ? '<small dir="auto">' + esc(leg.detail) + '</small>' : "") + '</li>').join("") + '</ol>';
+}
+
+function mobilitySchedule(route, stop) {
+  if (!stop || !route.arrival) return "";
+  const gap = minutesBetween(route.arrival, stopStart(stop));
+  if (gap >= 0) return chatFill(t("{time} 일정보다 {n} 일찍", "{n} before {time}"), { n: travelMinutes(gap), time: stop.time });
+  return chatFill(t("{time} 일정보다 {n} 늦게", "{n} after {time}"), { n: travelMinutes(-gap), time: stop.time });
+}
+
+function mobilityLeastWalking(routes) {
+  return routes.reduce((best, item, i) =>
+    Number.isFinite(item.walkMinutes) && (!Number.isFinite(routes[best].walkMinutes) || item.walkMinutes < routes[best].walkMinutes)
+      ? i : best, 0);
+}
+
+function mobilityArrivalRain(route) {
+  const sample = routeArrivalWeather(route);
+  return routeRainLikely(sample) ? sample : null;
+}
+
+function mobilityRainNote(task, stop) {
+  const routes = task.result.routes;
+  const selected = routes[task.index];
+  if (task.index) {
+    // The traveler chose the drier route: say what it costs in one sentence.
+    const fastest = routes[0];
+    const saved = fastest.walkMinutes - selected.walkMinutes;
+    const later = minutesBetween(fastest.arrival, selected.arrival);
+    if (!(saved > 0) || !Number.isFinite(later)) return "";
+    const gap = stop && minutesBetween(selected.arrival, stopStart(stop));
+    const tail = !stop ? "" : gap >= 0 ? chatFill(t("{time} 전에 도착해요.", "still before {time}."), { time: stop.time })
+      : chatFill(t("{time}보다 {n} 늦어요.", "{n} after {time}."), { time: stop.time, n: travelMinutes(-gap) });
+    return chatFill(t("도보 {saved} 줄고 {later} 늦게 도착해요 — ", "Walk {saved} less, arrive {later} later — "),
+      { saved: travelMinutes(saved), later: travelMinutes(Math.max(0, later)) }) + tail;
+  }
+  const rain = mobilityArrivalRain(selected);
+  if (!rain) return "";
+  const chance = rain.rainChance >= 50
+    ? " (" + new Intl.NumberFormat(state.lang, { style: "percent" }).format(rain.rainChance / 100) + ")"
+    : rain.rainMm >= .1 ? " (" + new Intl.NumberFormat(state.lang, { maximumFractionDigits: 1 }).format(rain.rainMm) + " mm)" : "";
+  const best = mobilityLeastWalking(routes);
+  const saved = best ? selected.walkMinutes - routes[best].walkMinutes : 0;
+  return t("도착할 때 비 올 가능성이 높아요", "Rain likely when you arrive") + chance + "." +
+    (saved > 0 ? " " + chatFill(t("덜 걷는 길은 도보가 {n} 줄어요.", "The less-walking route saves {n} on foot."), { n: travelMinutes(saved) }) : "");
+}
+
+function mobilitySources(task) {
+  const sample = mobilityArrivalRain(task.result.routes[task.index]) || routeArrivalWeather(task.result.routes[task.index]);
+  const weather = sample?.status === "ok" ? [sample.source === "kma" ? t("기상청", "KMA") : "ECMWF",
+    sample.checkedAt && clockLabel(sample.checkedAt)].filter(Boolean).join(" ") : "";
+  return '<p class="ma-travel-source"><span translate="no">Google Maps</span> ' + esc(clockLabel(new Date(task.checked).toISOString())) +
+    (weather ? " · " + esc(weather) : "") + '</p>';
+}
+
+function mobilityOrigin(row, task) {
+  const from = task.namedOrigin && transitPlaces(getItem(state.itinerary, row.stop)).get(task.namedOrigin);
+  if (from) return '<small class="ma-route-from">' + esc(chatFill(t("{place}에서 출발", "From {place}"), { place: pair(from) })) + '</small>';
+  // Where the fix goes is said once, where the traveler sees the result.
+  return '<small class="ma-route-from">' + esc(t("현재 위치에서 · GPS", "From your location · GPS")) + '</small>' +
+    '<small class="ma-route-privacy">' + esc(t("위치는 이 경로 조회에만 쓰고 저장하지 않아요.", "Your location is used for this route only and isn't saved.")) + '</small>';
+}
+
 function mobilityRouteSummary(row, task) {
   const routes = task.result.routes;
   const selected = routes[task.index];
-  const firstRide = selected.rides[0];
-  const boarding = transitStopName(firstRide, "from");
-  const line = firstRide && (transitRideLine(firstRide) || rideVehicle(firstRide.vehicle));
-  const first = transitJourneySteps(selected)[0];
-  const walking = first?.mode === "walk" ? transitWalkInstructions(first)[0] : "";
-  const boardingHint = [boarding, line].filter(Boolean).join(" · ");
-  const action = first?.mode === "walk" && boarding
-    ? t(boarding + "까지 걸어가세요", "Walk to " + boarding)
-    : boardingHint ? t("타는 곳", "Board at") + " · " + boardingHint
-      : t("도보 이동", "Walking route");
-  const arrival = selected.arrival && travelTimeLabel(selected.arrival, false);
-  const from = task.namedOrigin && transitPlaces(getItem(state.itinerary, row.stop)).get(task.namedOrigin);
-  const timing = [from ? pair(from) : t("현재 위치", "Your location"),
-    t("총", "Total") + " " + travelMinutes(selected.minutes),
-    Number.isFinite(selected.walkMinutes) && t("도보", "Walk") + " " + travelMinutes(selected.walkMinutes),
-    arrival && t("도착", "Arrive") + " " + arrival].filter(Boolean).join(" · ");
   const stop = getItem(state.itinerary, row.stop);
-  const late = stop && Math.ceil((Date.parse(selected.arrival) - Date.parse(stopSlot(stop) + ":00+09:00")) / 60000);
-  const getOff = transitStopName(firstRide, "to");
-  const firstLeg = [first?.mode === "walk" && line, getOff && t("하차", "Get off at") + " " + getOff].filter(Boolean).join(" · ");
-  const leastWalking = routes.reduce((best, item, i) =>
-    Number.isFinite(item.walkMinutes) && (!Number.isFinite(routes[best].walkMinutes) || item.walkMinutes < routes[best].walkMinutes)
-      ? i : best, 0);
-  const alternate = task.index ? mobilityButton("option", row, t("추천 경로", "Recommended route"), "0")
-    : leastWalking && Number.isFinite(selected.walkMinutes) ? mobilityButton("option", row,
-      t("덜 걷는 길", "Walk less") + " · " + t("도보", "Walk") + " " + travelMinutes(routes[leastWalking].walkMinutes), String(leastWalking)) : "";
-  return '<h3 dir="auto">' + esc(row.label) + '</h3><p>' + esc(timing) + '</p><strong dir="auto">' + esc(action) + '</strong>' +
-    (walking ? '<p dir="auto">' + esc(walking) + '</p>' : "") +
-    (firstLeg ? '<p dir="auto">' + esc(firstLeg) + '</p>' : "") +
-    (late > 0 ? '<p>' + esc(t("일정보다 약 " + travelMinutes(late) + " 늦게 도착해요.",
-      "Arrives about " + travelMinutes(late) + " after your scheduled stop.")) + '</p>' : "") +
-    '<small class="ma-travel-source" translate="no">Google Maps</small><div class="actions">' +
-    mobilityButton("route-detail", row, t("단계별 길 안내", "Step-by-step directions"), "", "ma-inline-action") + alternate + '</div>';
+  const arrival = selected.arrival && clockLabel(selected.arrival);
+  const schedule = mobilitySchedule(selected, stop);
+  const best = mobilityLeastWalking(routes);
+  const alternate = task.index ? mobilityButton("option", row, t("가장 빠른 길", "Fastest route"), "0")
+    : best && Number.isFinite(selected.walkMinutes) ? mobilityButton("option", row,
+      t("덜 걷는 길", "Walk less") + " · " + t("도보", "Walk") + " " + travelMinutes(routes[best].walkMinutes), String(best)) : "";
+  const rain = mobilityRainNote(task, stop);
+  return mobilityOrigin(row, task) +
+    '<h3 dir="auto">' + esc(chatFill(t("{place}까지", "To {place}"), { place: row.label })) + '</h3>' +
+    '<p class="ma-route-eta"><strong>' + esc(travelMinutes(selected.minutes)) + '</strong><span>' +
+    esc([arrival && t("도착", "Arrive") + " " + arrival, schedule].filter(Boolean).join(" · ")) + '</span></p>' +
+    mobilityLegList(selected) +
+    (rain ? '<p class="ma-route-rain">' + icon("cloud") + '<span>' + esc(rain) + '</span></p>' : "") +
+    '<div class="actions">' + mobilityButton("start", row, t("안내 시작", "Start"), "", "primary") + alternate + '</div>' +
+    '<div class="ma-route-foot">' + mobilitySources(task) +
+    mobilityButton("route-detail", row, t("지도·전체 단계", "Map & all steps"), "", "ma-link") + '</div>';
+}
+
+// ——— Live guide inside the conversation ———
+
+function mobilitySteps(task) {
+  return transitFollowSteps(task.result.routes[task.index]);
+}
+
+function activeMobilityGuide() {
+  for (const [id, task] of chatMobilityResults) {
+    const row = findTurn(id);
+    if (row && Number.isInteger(task.follow) && !task.arrived) return { row, task };
+  }
+  return null;
+}
+
+function mobilityStepText(step) {
+  if (!step) return t("목적지에 도착하면 눌러 주세요", "Tap when you arrive");
+  if (step.mode === "board") return chatFill(t("{line} 타기", "Board {line}"), { line: [mobilityLine(step.ride), mobilityToward(step.ride)].filter(Boolean).join(" ") });
+  if (step.mode === "alight") return chatFill(t("{stop}에서 내리기", "Get off at {stop}"), { stop: transitStopName(step.ride, "to") || t("내릴 곳", "your stop") });
+  return step.title;
+}
+
+function mobilityThen(steps, index) {
+  const next = steps[index + 1];
+  return next ? t("다음", "Then") + " · " + mobilityStepText(next) : "";
+}
+
+function mobilityAdvanceLabel(step) {
+  return !step ? t("도착했어요", "I’ve arrived") : step.mode === "board" ? t("탔어요", "I boarded")
+    : step.mode === "alight" ? t("내렸어요", "I got off") : step.boardingRide ? t("타는 곳에 도착했어요", "I’m at the stop")
+      : t("도착했어요", "I’ve arrived");
+}
+
+function mobilityGpsText(task) {
+  const guide = task.gps;
+  if (!guide) return "";
+  if (guide.status === "tracking")
+    return Number.isFinite(guide.distance) ? chatFill(t("GPS로 따라가는 중 · 타는 곳까지 {m}m", "Following you · {m} m to the stop"),
+      { m: Math.max(0, Math.round(guide.distance / 10) * 10) }) : t("GPS로 따라가는 중", "Following you");
+  return mobilityStatusText(guide.status);
+}
+
+function mobilityStatusText(status) {
+  return {
+    waiting: t("GPS 위치를 확인하고 있어요.", "Finding your GPS location…"),
+    tracking: t("GPS 위치를 갱신하고 있어요.", "Updating your GPS location."),
+    inaccurate: t("GPS 오차가 커요. 타는 곳을 직접 확인하고 다음 버튼을 누르세요.", "GPS is imprecise. Check the stop and use the next button."),
+    denied: t("위치 권한이 꺼져 있어요. 버튼으로 안내를 이어갈 수 있어요.", "Location permission is blocked. You can continue with the buttons."),
+    unavailable: t("GPS 위치를 가져오지 못했어요. 버튼으로 안내를 이어갈 수 있어요.", "GPS location is unavailable. You can continue with the buttons."),
+    unsupported: t("이 브라우저에서 GPS 추적을 사용할 수 없어요.", "GPS tracking is unavailable in this browser."),
+  }[status] || "";
+}
+
+function mobilityGuideView(row, task) {
+  const route = task.result.routes[task.index];
+  const steps = mobilitySteps(task);
+  const index = task.follow;
+  const step = steps[index];
+  const number = new Intl.NumberFormat(state.lang);
+  const progress = step ? chatFill(t("{n}/{total}단계", "Step {n} of {total}"), { n: number.format(index + 1), total: number.format(steps.length) })
+    : t("마지막 단계", "Last step");
+  let body = "";
+  if (step?.mode === "walk") {
+    body = (Number.isFinite(step.minutes) ? '<p>' + esc(t("도보", "Walk") + " " + travelMinutes(step.minutes)) + '</p>' : "") +
+      transitWalkInstructionList(step);
+  } else if (step?.mode === "board") {
+    body = transitFollowRide(step.ride, "board", false);
+  } else if (step?.mode === "alight") {
+    // Underground there is no GPS: the stop order is the guide, and the traveler confirms it.
+    body = transitFollowStopOrder(step.ride) + '<p class="ma-travel-source">' +
+      esc(t("지하에서는 GPS 대신 역 안내판으로 확인하세요.", "No GPS underground — check the station signs.")) + '</p>';
+  } else {
+    body = '<p dir="auto">' + esc(row.label) + '</p>';
+  }
+  const gps = task.gps ? '<p class="ma-transit-gps-hint" data-chat-gps="' + esc(row.id) + '" role="status">' + esc(mobilityGpsText(task)) + '</p>' : "";
+  const secondary = index > 0 ? mobilityButton("back", row, t("이전 단계", "Previous step"))
+    : mobilityButton("end", row, t("안내 끝내기", "End guide"));
+  return '<p class="ma-route-progress">' + esc(progress) + (route.arrival ? " · " + esc(t("도착", "Arrive") + " " + clockLabel(route.arrival)) : "") + '</p>' +
+    '<h3 dir="auto" tabindex="-1" id="chat-guide-' + esc(row.id) + '">' + esc(mobilityStepText(step)) + '</h3>' + body + gps +
+    '<div class="actions">' + mobilityButton("next", row, mobilityAdvanceLabel(step), "", "primary") + secondary + '</div>' +
+    '<div class="ma-route-foot"><p class="ma-travel-source">' + esc(mobilityThen(steps, index)) + '</p>' +
+    mobilityButton("route-detail", row, t("지도·전체 단계", "Map & all steps"), "", "ma-link") + '</div>';
+}
+
+function mobilityArrivedView(row, task) {
+  const stop = getItem(state.itinerary, row.stop);
+  const at = new Date(task.arrived).toISOString();
+  const gap = stop ? minutesBetween(at, stopStart(stop)) : NaN;
+  const timing = [t("도착", "Arrived") + " " + clockLabel(at), Number.isFinite(gap) && gap >= 0
+    ? chatFill(t("{n} 일찍", "{n} early"), { n: travelMinutes(gap) }) : Number.isFinite(gap)
+      ? chatFill(t("{n} 늦게", "{n} late"), { n: travelMinutes(-gap) }) : ""].filter(Boolean).join(" · ");
+  const next = stop && upcomingTransitStops().find((item) => item.id !== stop.id);
+  const food = stop ? isFoodTransitDestination(stop) : isFoodTransitDestination(null, row.to);
+  return '<small class="ma-route-from">' + esc(timing) + '</small><h3 dir="auto">' + esc(row.label) + '</h3>' +
+    (stop ? '<p>' + esc(t("방문을 기록했어요.", "Visit logged.")) + '</p>' : "") +
+    (next ? '<p>' + esc(t("다음", "Next") + " · " + next.time + " " + nameOf(next)) + '</p>' : "") +
+    (food ? '<div class="actions">' + button("chat-photo", t("메뉴판 찍기", "Take a menu photo"), "primary", "camera") + '</div>' : "");
 }
 
 function chatMobilityReply(row) {
   const task = chatMobilityResults.get(row.id);
   const retry = mobilityButton("retry", row, t("다시 확인", "Check again"));
   let body;
-  if (row.tool === "route" && !row.to) {
+  if (row.tool === "route" && task?.arrived) {
+    body = mobilityArrivedView(row, task);
+  } else if (row.tool === "route" && !row.to) {
     body = "<p>" + esc(t("어디로 갈까요?", "Where would you like to go?")) + '</p><div class="actions">' +
       mobilityPlaceButtons(row, "destination") + "</div>";
   } else if (row.tool === "route" && !mobilityDestinationMatches(row)) {
     body = "<p>" + esc(t("일정이 바뀌었어요.", "Your itinerary changed.")) + "</p>" +
       button("chat-route", t("다음 일정 길찾기", "Directions to the next stop"), "ma-inline-action");
+  } else if (row.tool === "route" && task?.stage === "ready" && Number.isInteger(task.follow)) {
+    // A started guide keeps its steps even after the five-minute freshness window.
+    body = mobilityGuideView(row, task);
   } else if (!task || (task.stage === "ready" && !freshMobilityResult(row, task))) {
     body = "<p>" + esc(row.label || t("내 주변 날씨", "Weather near me")) + '</p>' + retry;
   } else if (task.stage === "locating" || task.stage === "loading") {
@@ -111,8 +308,10 @@ function chatMobilityReply(row) {
     const message = row.tool === "weather" ? t("예보를 가져오지 못했어요.", "The forecast is unavailable.")
       : task.result?.status === "no_route" ? t("지금 이용할 수 있는 대중교통 경로가 없어요.", "No public transit route is available right now.")
         : t("지금 경로를 가져오지 못했어요.", "Could not load a route right now.");
-    body = "<p>" + esc(message) + '</p><div class="actions">' + retry +
-      (row.tool === "route" ? transitDirections({ from: task.namedOrigin, to: row.to }, true) : "") + '</div>';
+    // A failed lookup still ends in a next step: a map app with the destination filled in.
+    body = "<p>" + esc(message) + '</p><div class="actions">' +
+      (row.tool === "route" ? transitDirections({ from: task.namedOrigin, to: row.to }, true) + mobilityNaverLink(row) : "") +
+      retry + '</div>';
   } else if (row.tool === "route") {
     body = mobilityRouteSummary(row, task);
   } else {
@@ -122,7 +321,31 @@ function chatMobilityReply(row) {
       (sample.stale ? "<p>" + esc(t("마지막으로 받은 예보예요.", "Showing the last available forecast.")) + "</p>" : "") +
       '<div class="actions">' + mobilityButton("weather-detail", row, t("날씨 자세히", "Weather details"), "", "ma-inline-action") + '</div>';
   }
-  return '<section class="ma-response-card" data-chat-mobility="' + esc(row.tool) + '">' + body + '</section>';
+  const live = row.tool === "route" && Number.isInteger(task?.follow) && !task.arrived;
+  return '<section class="ma-response-card ma-route-card' + (live ? " ma-route-live" : "") + '" id="chat-mobility-' + esc(row.id) +
+    '" data-chat-mobility="' + esc(row.tool) + '">' + body + '</section>';
+}
+
+function mobilityNaverLink(row) {
+  if (!row.to) return "";
+  return '<a class="chip" href="' + esc("https://map.naver.com/p/search/" + encodeURIComponent(row.to)) +
+    '" target="_blank" rel="noopener noreferrer">' + icon("pin") + '<span>' + esc(t("네이버 지도", "Naver Map")) + ' ↗</span></a>';
+}
+
+function mobilitySpeech(row, task) {
+  const selected = task.result.routes[task.index];
+  const ride = selected.rides[0];
+  const line = ride ? [mobilityLine(ride), mobilityToward(ride), mobilityStops(ride.stopCount)].filter(Boolean).join(", ") : "";
+  return [chatFill(t("{min} 걸리고 {time}에 도착해요.", "{min}, arriving {time}."), { min: travelMinutes(selected.minutes), time: clockLabel(selected.arrival) }),
+    line && line + ".", t("준비되면 시작이라고 말하세요.", "Say “start” when you’re ready.")].filter(Boolean).join(" ");
+}
+
+// Spoken answers are one or two sentences; the card carries the rest.
+function speakMobility(text) {
+  if (typeof voiceSession === "undefined" || !text || !["ready", "listening"].includes(voiceSession.phase)) return;
+  if (voiceSession.recognition) endVoiceRecognition(voiceSession.recognition, true);
+  clearVoiceTimer();
+  voiceSpeak(text, state.lang);
 }
 
 async function loadMobilityResult(row, task, origin) {
@@ -150,11 +373,22 @@ async function loadMobilityResult(row, task, origin) {
   const message = task.stage !== "ready" ? t("조회 결과를 확인해 주세요.", "Check the lookup result.")
     : row.tool === "weather" ? weatherSummary(task.sample) : row.label + " · " + travelMinutes(task.result.routes[0].minutes);
   updateMobilityChat(message, turns().at(-1) === row);
+  if (task.stage !== "ready" || row.tool !== "route") return;
+  speakMobility(mobilitySpeech(row, task));
+  // The arrival forecast belongs to the route card; ask for each route once.
+  for (const route of task.result.routes.slice(0, 2)) {
+    const target = routeArrivalWeatherTarget(route);
+    const pending = target && refreshWeather({ ...target, label: row.label });
+    pending?.then(() => {
+      if (chatMobilityResults.get(row.id) === task && task.follow == null && inMobilityChat()) updateMobilityChat();
+    });
+  }
 }
 
 function startMobilityLookup(row, namedOrigin) {
   if (!mobilityDestinationMatches(row)) return updateMobilityChat();
-  const task = { stage: "locating", index: 0, namedOrigin };
+  stopMobilityGuide(chatMobilityResults.get(row.id));
+  const task = { stage: "locating", index: 0, namedOrigin, follow: null };
   chatMobilityResults.delete(row.id);
   chatMobilityResults.set(row.id, task);
   if (chatMobilityResults.size > 8) chatMobilityResults.delete(chatMobilityResults.keys().next().value);
@@ -168,13 +402,14 @@ function startMobilityLookup(row, namedOrigin) {
 }
 
 function openMobilityDetail(row, task) {
-  if (!freshMobilityResult(row, task)) return startMobilityLookup(row, task?.namedOrigin);
+  if (!task?.result || (task.follow == null && !freshMobilityResult(row, task))) return startMobilityLookup(row, task?.namedOrigin);
   if (row.tool === "weather") {
     currentWeatherLocation = task.target.position ? task.target : null;
     return route("weather", { journeyWeather: 1, period: "now", ...(task.target.position ? {} : { weatherPlace: "seoul" }) });
   }
   const stop = getItem(state.itinerary, row.stop);
   const version = stopVersion(stop);
+  stopMobilityGuide(task);
   cancelTransitLookup();
   clearTransitFollow();
   transitDraft = null;
@@ -184,21 +419,158 @@ function openMobilityDetail(row, task) {
   route("transit", { compare: 1, ...(stop ? { stop: stop.id } : { manual: 1 }) });
 }
 
+function stopMobilityGuide(task) {
+  chatLiveLocation.stop();
+  if (task) task.gps = null;
+  chatWakeLock?.release?.().catch?.(() => {});
+  chatWakeLock = null;
+}
+
+function distanceMeters([lat, lon], [toLat, toLon]) {
+  const rad = Math.PI / 180;
+  const a = Math.sin((toLat - lat) * rad / 2) ** 2 + Math.cos(lat * rad) * Math.cos(toLat * rad) * Math.sin((toLon - lon) * rad / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+function refreshMobilityGps(row, task) {
+  const node = document.querySelector('[data-chat-gps="' + CSS.escape(row.id) + '"]');
+  if (node) node.textContent = mobilityGpsText(task);
+}
+
+// While the traveler walks to the first stop, GPS opens the boarding step by itself.
+function syncMobilityGuide(row, task) {
+  const step = mobilitySteps(task)[task.follow];
+  const target = coordinatePair(step?.boardingRide?.fromLocation);
+  if (!step?.boardingRide || globalThis.majungGuidedPreview || !Number.isFinite(task.acquired)) {
+    chatLiveLocation.stop();
+    task.gps = null;
+    return;
+  }
+  if (globalThis.isSecureContext === false || location.protocol === "file:") {
+    task.gps = { status: "unsupported" };
+    return;
+  }
+  task.gps = { status: "waiting" };
+  const started = chatLiveLocation.start({ target,
+    onPosition({ point }) {
+      if (chatMobilityResults.get(row.id) !== task || !task.gps) return;
+      task.gps.distance = target ? distanceMeters(point, target) : NaN;
+      refreshMobilityGps(row, task);
+    },
+    onArrival() {
+      if (chatMobilityResults.get(row.id) !== task || task.follow == null || !inMobilityChat()) return;
+      advanceMobilityGuide(row, task, "next");
+      notify(t("승차 지점 근처예요. 승차 안내를 확인하세요.", "Near the boarding stop. Check the boarding instructions."));
+    },
+    onStatus(status) {
+      if (chatMobilityResults.get(row.id) !== task || !task.gps) return;
+      task.gps.status = status;
+      if (status === "denied" || status === "unsupported") chatLiveLocation.stop();
+      refreshMobilityGps(row, task);
+    },
+  });
+  if (!started && task.gps.status === "waiting") task.gps.status = "unavailable";
+}
+
+function focusMobilityGuide(row) {
+  const card = document.getElementById("chat-mobility-" + row.id);
+  card?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  document.getElementById("chat-guide-" + row.id)?.focus({ preventScroll: true });
+}
+
+function startMobilityGuide(row, task) {
+  if (!freshMobilityResult(row, task) || !mobilitySteps(task).length) return startMobilityLookup(row, task?.namedOrigin);
+  for (const [, other] of chatMobilityResults) if (other !== task && other.follow != null) other.follow = null;
+  task.follow = 0;
+  syncMobilityGuide(row, task);
+  navigator.wakeLock?.request?.("screen").then((lock) => { chatWakeLock = lock; }).catch(() => {});
+  updateMobilityChat(mobilityStepText(mobilitySteps(task)[0]));
+  focusMobilityGuide(row);
+}
+
+async function arriveMobility(row, task) {
+  const stop = getItem(state.itinerary, row.stop);
+  if (stop && isTravelStop(stop) && !hasTransitArrival(stop) && mobilityDestinationMatches(row)) {
+    const attendance = transitAttendanceKey(stop);
+    const result = await withPlannerWriteLock(() => {
+      const conflict = plannerStorageConflict();
+      if (conflict) return { ok: false, message: conflict };
+      if (transitAttendanceKey(stop) !== attendance || hasTransitArrival(stop)) return { ok: false };
+      const previous = stop.transitArrived;
+      stop.transitArrived = { key: attendance, date: itineraryClock().date, at: Date.now() };
+      if (persist()) return { ok: true };
+      if (previous) stop.transitArrived = previous;
+      else delete stop.transitArrived;
+      return { ok: false };
+    });
+    if (!result.ok) {
+      if (result.message) notify(result.message);
+      return;
+    }
+  }
+  stopMobilityGuide(task);
+  task.arrived = Date.now();
+  updateMobilityChat(t("도착을 기록했어요.", "Arrival marked."));
+  focusMobilityGuide(row);
+}
+
+function advanceMobilityGuide(row, task, verb) {
+  const steps = mobilitySteps(task);
+  const step = steps[task.follow];
+  if (verb === "back") task.follow = Math.max(0, task.follow - 1);
+  // The last walk ends at the door, so its button records the arrival.
+  else if (!step || (step.mode === "walk" && !step.boardingRide)) return arriveMobility(row, task);
+  else task.follow += 1;
+  syncMobilityGuide(row, task);
+  updateMobilityChat(mobilityStepText(steps[task.follow]));
+  focusMobilityGuide(row);
+}
+
+function mobilityVoiceCommand(command) {
+  const live = activeMobilityGuide();
+  const last = [...turns()].reverse().find((row) => row.kind === "chat-mobility" && row.tool === "route");
+  const ready = last && chatMobilityResults.get(last.id);
+  if (command === "start" && !live && ready && freshMobilityResult(last, ready)) return startMobilityGuide(last, ready);
+  if (!live) return;
+  const { row, task } = live;
+  if (command === "next") return advanceMobilityGuide(row, task, "next");
+  if (command === "stop") {
+    stopMobilityGuide(task);
+    task.follow = null;
+    updateMobilityChat(t("안내를 끝냈어요.", "Guide ended."));
+    return;
+  }
+  const step = mobilitySteps(task)[task.follow];
+  notify([mobilityStepText(step), mobilityThen(mobilitySteps(task), task.follow)].filter(Boolean).join(". "));
+}
+
 function chatMobilityAction(action) {
   if (!inMobilityChat()) return false;
-  if (action === "chat-route" || action === "chat-weather") {
-    const tool = action === "chat-route" ? "route" : "weather";
+  const [base, target = ""] = action.split("/");
+  if (base === "chat-route" || base === "chat-weather") {
+    const tool = base === "chat-route" ? "route" : "weather";
     const last = turns().at(-1);
     if (last?.kind === "chat-mobility" && last.tool === tool &&
         ["locating", "loading"].includes(chatMobilityResults.get(last.id)?.stage)) return true;
+    const live = tool === "route" && activeMobilityGuide();
+    if (live && (!target || target === live.row.stop)) {
+      focusMobilityGuide(live.row);
+      return true;
+    }
     const label = tool === "route" ? t("현재 위치 길찾기", "Directions from here") : t("내 주변 날씨", "Weather near me");
+    const words = takeChatToolWords() || label;
     if (plannerJourney.blockStaleWrite(label)) return true;
-    const stop = tool === "route" && upcomingTransitStops()[0];
-    turn("user", "text", { text: label });
+    const stops = tool === "route" ? upcomingTransitStops() : [];
+    const stop = stops.find((item) => item.id === decodeURIComponent(target)) || stops[0];
+    turn("user", "text", { text: words });
     const row = turn("assistant", "chat-mobility", { tool, stop: stop?.id || "", to: stop ? itineraryDestination(stop) : "", label: stop ? nameOf(stop) : "" });
     persist();
     if (tool === "weather" || stop) startMobilityLookup(row);
     else updateMobilityChat(t("어디로 갈까요?", "Where would you like to go?"), true);
+    return true;
+  }
+  if (base === "chat-guide") {
+    mobilityVoiceCommand(target);
     return true;
   }
   if (!action.startsWith("chat-mobility-")) return false;
@@ -225,12 +597,53 @@ function chatMobilityAction(action) {
     }
     task.index = Number(encoded);
     updateMobilityChat(travelMinutes(task.result.routes[task.index].minutes), true);
-  } else if (verb === row.tool + "-detail" && mobilityDestinationMatches(row)) openMobilityDetail(row, task);
+  } else if (verb === "start" && task) startMobilityGuide(row, task);
+  else if ((verb === "next" || verb === "back") && Number.isInteger(task?.follow) && !task.arrived) advanceMobilityGuide(row, task, verb);
+  else if (verb === "end" && task) {
+    stopMobilityGuide(task);
+    task.follow = null;
+    updateMobilityChat(t("안내를 끝냈어요.", "Guide ended."));
+  } else if (verb === "focus") focusMobilityGuide(row);
+  else if (verb === row.tool + "-detail" && mobilityDestinationMatches(row)) openMobilityDetail(row, task);
   return true;
 }
 
 function chatMobilityLeave() {
   for (const [id, task] of chatMobilityResults) {
     if (task.stage === "locating" || task.stage === "loading") chatMobilityResults.delete(id);
+    else if (task.follow != null) stopMobilityGuide(task);
   }
+}
+
+// The live bar keeps the current step above the conversation while the traveler keeps talking.
+function chatLiveBar() {
+  const live = activeMobilityGuide();
+  if (!live) return "";
+  const { row, task } = live;
+  const steps = mobilitySteps(task);
+  const step = steps[task.follow];
+  // Coming back from the map screen picks the GPS watch up again.
+  if (!task.gps && step?.boardingRide) syncMobilityGuide(row, task);
+  const count = new Intl.NumberFormat(state.lang);
+  return '<div class="ma-live-bar" role="region" aria-label="' + esc(t("진행 중인 길 안내", "Guide in progress")) + '">' +
+    '<button type="button" data-action="chat-mobility-focus/' + esc(row.id) + '">' + icon("route") +
+    '<span><b dir="auto">' + esc(mobilityStepText(step)) + '</b><small dir="auto">' +
+    esc(mobilityThen(steps, task.follow) || row.label) + '</small></span><small class="ma-live-count">' +
+    esc(count.format(Math.min(task.follow + 1, steps.length)) + "/" + count.format(steps.length)) + '</small></button>' +
+    '<button type="button" class="ma-live-end" data-action="chat-mobility-end/' + esc(row.id) + '" aria-label="' +
+    esc(t("안내 끝내기", "End guide")) + '">' + icon("close") + '</button></div>';
+}
+
+// Leave-by for the home card comes from a route the traveler already asked for, never a hidden lookup.
+function chatRouteGlance(stop) {
+  for (const [id, task] of chatMobilityResults) {
+    const row = findTurn(id);
+    if (row?.stop !== stop.id || task.stage !== "ready" || !freshMobilityResult(row, task)) continue;
+    const route = task.result.routes[task.index];
+    const leave = Date.parse(stopStart(stop)) - (route.minutes + 15) * 60000;
+    const ride = route.rides[0];
+    return [leave > Date.now() ? t("출발", "Leave by") + " " + clockLabel(new Date(leave).toISOString()) : t("지금 출발", "Leave now"),
+      travelMinutes(route.minutes), ride && mobilityLine(ride)].filter(Boolean).join(" · ");
+  }
+  return "";
 }
