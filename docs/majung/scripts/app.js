@@ -1,16 +1,21 @@
 "use strict";
-const storageKey = globalThis.majungGuidedPreview ? "majung.guided-preview.v1"
+const storageKey = globalThis.majungJudgeWalk ? "majung.judge-market.v1"
+  : globalThis.majungGuidedPreview ? "majung.guided-preview.v1"
   : itineraryDemo ? "majung.itinerary-demo.v1" : "majung.travel.v1";
+function travelStorage() {
+  return globalThis.majungJudgeWalk ? sessionStorage : localStorage;
+}
 let lastStoredState = null;
 function restore() {
   try {
-    lastStoredState = localStorage.getItem(storageKey);
+    lastStoredState = travelStorage().getItem(storageKey);
     const data = JSON.parse(lastStoredState);
     if (data?.version === 1 && Array.isArray(data.itinerary) && pages.home)
       return { ...structuredClone(initial), ...data };
   } catch {}
   const defaults = itineraryDemo ? itinerarySample() : structuredClone(initial);
   if (globalThis.majungGuidedPreview) defaults.itinerary = globalThis.majungGuidedPreview.itinerary();
+  if (globalThis.majungJudgeWalk) defaults.itinerary = globalThis.majungTravelExample.itinerary();
   return defaults;
 }
 let state = restore();
@@ -66,6 +71,7 @@ let messageTimer,
   confirmTask,
   returnFocus,
   modelReady = false,
+  chatPhotoStatus = "off",
   imageProvider = "",
   menuProvider = "",
   docentProvider = "",
@@ -81,7 +87,7 @@ function notify(s) {
 function persist() {
   try {
     const serialized = JSON.stringify(state);
-    localStorage.setItem(storageKey, serialized);
+    travelStorage().setItem(storageKey, serialized);
     lastStoredState = serialized;
     return true;
   } catch {
@@ -135,7 +141,7 @@ function openMenuOrder() {
   route("showcard", params);
 }
 function readRoute() {
-  globalThis.majungGuidedPreview?.stopOrder();
+  globalThis.majungTravelExample?.stopOrder();
   closeDialog(false);
   if (pendingTravelPosition?.hash !== location.hash) pendingTravelPosition = null;
   if (travelPositionFeedback?.hash !== location.hash) travelPositionFeedback = null;
@@ -335,6 +341,7 @@ function speakKorean(phrase) {
 }
 function dispatch(id, onComplete) {
   const [action, key, sub] = id.split("/");
+  if (action.startsWith("judge-") && globalThis.majungJudgeWalk?.action(id)) return;
   if (action.startsWith("chat-") && (chatHomeAction(id) || chatMobilityAction(id) || chatPhotoAction(id))) return;
   if (action === "guided-preview-reset" && globalThis.majungGuidedPreview) {
     try { localStorage.removeItem(storageKey); } catch {}
@@ -686,7 +693,8 @@ function dispatch(id, onComplete) {
   if (action === "speak") {
     if (ui.menuOrder && ui.customPhrase && !updateOrderQuantity(true)) return;
     const phrase = ui.customPhrase ? koreanOrderSpeech(ui.customPhrase) : expressions[ui.phrase][2];
-    if (!ui.menuOrder || !globalThis.majungGuidedPreview?.playOrder(phrase, speakKorean)) speakKorean(phrase);
+    if (ui.menuOrder) playMenuOrder(state.lastMenu, phrase);
+    else speakKorean(phrase);
     return;
   }
   if (action === "tick") {

@@ -9,6 +9,53 @@ const chatPhotoNames = {
   docent: ["전시 설명판", "Exhibit label"],
 };
 
+const quickOrderPhrase = "이거 하나 주세요.";
+
+function chatPhotoStatusText(text = t) {
+  if (chatPhotoStatus === "checking") return text("사진 연결 확인 중", "Checking photo service…");
+  if (chatPhotoStatus === "unreachable") return text("사진 서비스에 연결할 수 없어요.", "The photo service is unreachable.");
+  return text("지금은 사진을 읽을 수 없어요.", "Photo reading is unavailable.");
+}
+
+function chatPhotoControl(kind) {
+  const menu = kind === "menu";
+  const available = chatPhotoStatus === "ready" && (!menu || chatPhotoProvider("menu"));
+  const action = available ? (menu ? "chat-photo-menu" : "chat-photo") : "chat-photo-quick-order";
+  const label = available ? (menu ? t("메뉴판 찍기", "Take a menu photo") : t("사진 읽기", "Read a photo")) :
+    t("한국어 주문 카드", "Korean order card");
+  const symbol = available ? "camera" : "chat";
+  if (kind === "composer") return glyphButton(action, label, symbol, "ma-plus");
+  return (available ? "" : '<small class="ma-photo-status">' + esc(chatPhotoStatusText()) + '</small>') +
+    button(action, label, menu ? "primary" : "chip", symbol);
+}
+
+function chatPhotoShortcut(menu = false, composer = false) {
+  const kind = composer ? "composer" : menu ? "menu" : "tools";
+  return '<span class="ma-photo-shortcut" data-photo-shortcut="' + kind + '">' + chatPhotoControl(kind) + '</span>';
+}
+
+function updateChatPhotoControls() {
+  for (const slot of document.querySelectorAll("[data-photo-shortcut]")) {
+    const focused = slot.contains(document.activeElement);
+    slot.innerHTML = chatPhotoControl(slot.dataset.photoShortcut);
+    if (focused) slot.querySelector("button")?.focus();
+  }
+}
+
+function quickOrderCard() {
+  const title = t("한국어 주문 카드", "Korean order card");
+  const retry = chatPhotoStatus === "unreachable" ? button("chat-photo-reconnect", t("사진 연결 다시 확인", "Retry photo connection"), "light") : "";
+  const finish = globalThis.majungJudgeWalk ? button("judge-finish-card", t("체험 마치기", "Finish visit"), "light") : "";
+  dialog(title, '<div class="ma-quick-order"><p>' +
+    esc(t("원하는 메뉴를 가리키며 보여주세요.", "Point to the dish and show this to the staff.")) +
+    '</p><strong lang="ko" dir="ltr">' + quickOrderPhrase + '</strong><p>' +
+    esc(t("이것 하나를 주문하는 말이에요.", "One of these, please.")) + '</p>' +
+    '<audio preload="none" src="assets/one-of-these-ko.wav"></audio>' +
+    button("chat-photo-quick-speak", t("한국어 듣기", "Play Korean"), "primary", "sound") + retry + finish + '</div>', "quick-order");
+  const audio = layer.querySelector("audio");
+  layer.querySelector("dialog").addEventListener("close", () => audio.pause(), { once: true });
+}
+
 function chatPhotoProvider(mode) {
   return {
     auto: chatPhotoAutoAvailable ? imageProvider : "",
@@ -68,6 +115,10 @@ function chatPhotoTypeButtons() {
     button("chat-photo-type/" + kind, pair(chatPhotoNames[kind]), "chip")).join("");
 }
 
+function chatPhotoLanguage(active) {
+  return active.language || (active.mode === "menu" ? menuLanguage() : active.mode === "docent" ? docentLanguage() : state.lang);
+}
+
 function chatPhotoPicker(active) {
   const problem = {
     image: t("사진을 열지 못했어요. 다른 사진을 골라주세요.", "Choose a different photo. This image could not be opened."),
@@ -80,7 +131,8 @@ function chatPhotoPicker(active) {
   const choices = chatPhotoTypeButtons();
   let content;
   if (!choices) {
-    content = '<p>' + esc(photoProviderUnavailable(t)) + '</p>';
+    content = '<p>' + esc(chatPhotoStatusText()) + '</p>' +
+      button("chat-photo-quick-order", t("한국어 주문 카드", "Korean order card"), "primary", "chat");
   } else if (active.pending) {
     const reading = t("사진을 읽고 있어요.", "Reading the photo…");
     content = '<p>' + esc(reading) + '</p><progress class="ma-photo-progress" aria-label="' + esc(reading) + '"></progress>' +
@@ -96,13 +148,16 @@ function chatPhotoPicker(active) {
       '<input type="file" id="chat-photo-file" accept="image/*" hidden>';
     const photo = active.photo ? '<img class="ma-photo-upload-preview" src="' + esc(active.photo) + '" alt="' +
       esc(t("선택한 사진 미리보기", "Selected photo preview")) + '">' : "";
+    const language = active.photo && active.mode !== "receipt" && !showTypes ?
+      photoLanguageField("chat-photo-language", chatPhotoLanguage(active), t("번역 언어", "Translation language")) : "";
     const analyze = active.photo && provider && !showTypes ?
       '<p class="ma-menu-note">' + esc(photoProviderNote(t, provider)) + '</p>' +
       button("chat-photo-analyze", t("보내고 분석하기", "Send and analyze"), "primary", "scan") : "";
     content = (problem ? '<p>' + esc(problem) + '</p>' : '') + photo +
       (active.mode !== "auto" && provider && !showTypes ? '<p>' + esc(pair(chatPhotoNames[active.mode])) + '</p>' : '') +
-      analyze + picker + (showTypes ? '<p>' + esc(typesLabel) + '</p>' + types :
-        '<details><summary>' + esc(typesLabel) + '</summary>' + types + '</details>');
+      language + analyze + picker + (showTypes ? '<p>' + esc(typesLabel) + '</p>' + types :
+        '<details><summary>' + esc(typesLabel) + '</summary>' + types + '</details>') +
+      (active.problem ? button("chat-photo-quick-order", t("한국어 주문 카드", "Korean order card"), "light") : "");
   }
   return '<section class="ma-response-card" id="chat-photo-pick"><h3 id="chat-photo-current" tabindex="-1">' +
     esc(t("사진으로 물어보기", "Ask with a photo")) + '</h3>' + content + '</section>';
@@ -128,7 +183,7 @@ function chatPhotoReply(row) {
         const basis = menuPriceBasis(item.priceBasis, (ko, en) => t(ko, en, language));
         return button("chat-photo-dish/" + row.id + "/" + index, [label, price, basis].filter(Boolean).join(" · "), "light");
       }).join("") + '</div>' +
-      (chosen ? '<h3 dir="ltr" lang="ko">' + esc(menuOrderPhrase(orderFromMenuItem(chosen, language))) + '</h3><div class="actions">' +
+      (chosen ? '<h3 dir="ltr" lang="ko">' + esc(menuOrderPhrase(orderFromMenuItem(chosen, language, row.judgeSample))) + '</h3><div class="actions">' +
         button("chat-photo-speak/" + row.id, t("한국어 듣기", "Play Korean"), "primary", "sound") +
         button("chat-photo-order/" + row.id, t("주문 카드 보기", "Show order card"), "light") + '</div>' : '');
   } else if (kind === "receipt") {
@@ -165,7 +220,7 @@ async function analyzeChatPhoto(active) {
   active.pending = request;
   active.problem = "";
   const mode = active.mode;
-  const language = mode === "menu" ? menuLanguage() : mode === "docent" ? docentLanguage() : state.lang;
+  const language = chatPhotoLanguage(active);
   const timeout = setTimeout(() => request.abort(), 230000);
   let failure = "image";
   chatPhotoRefresh(t("사진을 읽고 있어요.", "Reading the photo…"), true);
@@ -215,11 +270,37 @@ async function analyzeChatPhoto(active) {
 
 function chatPhotoAction(id) {
   if (id !== "chat-photo" && !id.startsWith("chat-photo-")) return false;
-  if (!["home", "assistant"].includes(ui.page)) return false;
   const [action, key, index] = id.split("/");
-  if (action === "chat-photo") {
+  if (action === "chat-photo-quick-speak") {
+    const audio = layer.querySelector(".ma-quick-order audio");
+    if (audio) {
+      audio.currentTime = 0;
+      audio.play().catch(() => { if (audio.isConnected) speakKorean(quickOrderPhrase); });
+    }
+    return true;
+  }
+  if (action === "chat-photo-reconnect") {
+    closeDialog();
+    refreshPhotoStatus();
+    updateChatPhotoControls();
+    return true;
+  }
+  if (action === "chat-photo-quick-order") {
+    quickOrderCard();
+    return true;
+  }
+  if (!["home", "assistant"].includes(ui.page)) return false;
+  if (action === "chat-photo" || action === "chat-photo-menu") {
+    if (chatPhotoStatus !== "ready" || (action === "chat-photo-menu" && !chatPhotoProvider("menu"))) {
+      quickOrderCard();
+      return true;
+    }
     if (plannerJourney.blockStaleWrite(pair(pages.images))) return true;
     if (chatPhotoActive && (!chatPhotoResult(chatPhotoActive.id) || chatPhotoActive.editing)) {
+      if (action === "chat-photo-menu" && !chatPhotoActive.pending) {
+        Object.assign(chatPhotoActive, { mode: "menu", choose: false, problem: "" });
+        chatPhotoRefresh("", true);
+      }
       document.getElementById("chat-photo-current")?.focus();
       return true;
     }
@@ -231,7 +312,7 @@ function chatPhotoAction(id) {
       turns().splice(previousTurns);
       return true;
     }
-    chatPhotoActive = { id: row.id, mode: "auto", photo: "", problem: "", pending: null, choose: false };
+    chatPhotoActive = { id: row.id, mode: action === "chat-photo-menu" ? "menu" : "auto", photo: "", problem: "", pending: null, choose: false };
     studio.follow = true;
     chatPhotoRefresh("", true);
     return true;
@@ -261,8 +342,8 @@ function chatPhotoAction(id) {
     } else if (saved.kind === "menu" && ["chat-photo-speak", "chat-photo-order"].includes(action)) {
       const item = saved.result.items[saved.dishIndex];
       if (!item) return true;
-      const menu = orderFromMenuItem(item, saved.language);
-      if (action === "chat-photo-speak") speakKorean(koreanOrderSpeech(menuOrderPhrase(menu)));
+      const menu = orderFromMenuItem(item, saved.language, row.judgeSample);
+      if (action === "chat-photo-speak") playMenuOrder(menu, koreanOrderSpeech(menuOrderPhrase(menu)));
       else if (!plannerJourney.blockStaleWrite()) {
         const previous = state.lastMenu;
         state.lastMenu = menu;
@@ -284,6 +365,12 @@ function chatPhotoAction(id) {
 }
 
 document.addEventListener("change", event => {
+  if (event.target.id === "chat-photo-language" && chatPhotoActive && !chatPhotoActive.pending &&
+      languageCodes.includes(event.target.value)) {
+    chatPhotoActive.language = event.target.value;
+    loadLanguage(event.target.value).catch(() => {});
+    return;
+  }
   if (!["chat-photo-camera", "chat-photo-file"].includes(event.target.id)) return;
   const active = chatPhotoActive;
   const file = event.target.files?.[0];

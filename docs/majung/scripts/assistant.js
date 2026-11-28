@@ -353,19 +353,31 @@ function matchLocal(query) {
   return { offer: null, values };
 }
 let chatPhotoAutoAvailable = false;
-if (location.protocol !== "file:" && !globalThis.majungGuidedPreview)
-  fetch("/api/status")
-    .then((r) => (r.ok ? r.json() : {}))
-    .then((d) => {
-      modelReady = !!d.ready;
-      imageProvider = ["openai", "codex"].includes(d.imageProvider) ? d.imageProvider : "";
-      chatPhotoAutoAvailable = !!imageProvider && d.photoAutoAvailable === true;
-      const supported = ["ollama", "claude", "openai", "codex"];
-      menuProvider = supported.includes(d.menuProvider) ? d.menuProvider : "";
-      docentProvider = supported.includes(d.docentProvider) ? d.docentProvider : "";
-      receiptProvider = supported.includes(d.receiptProvider) ? d.receiptProvider
-        : d.receiptAvailable ? imageProvider || "ollama" : "";
-      if (["scan", "docent", "settings"].includes(ui.page) ||
-          (["home", "assistant"].includes(ui.page) && document.getElementById("chat-photo-pick"))) render();
-    })
-    .catch(() => {});
+async function refreshPhotoStatus() {
+  if (location.protocol === "file:" || globalThis.majungGuidedPreview || chatPhotoStatus === "checking") return;
+  chatPhotoStatus = "checking";
+  const request = new AbortController();
+  const timeout = setTimeout(() => request.abort(), 10000);
+  try {
+    const response = await fetch("/api/status", { signal: request.signal, cache: "no-store" });
+    if (!response.ok) throw new Error();
+    const d = await response.json();
+    modelReady = !!d.ready;
+    imageProvider = ["openai", "codex"].includes(d.imageProvider) ? d.imageProvider : "";
+    chatPhotoAutoAvailable = !!imageProvider && d.photoAutoAvailable === true;
+    const supported = ["ollama", "claude", "openai", "codex"];
+    menuProvider = supported.includes(d.menuProvider) ? d.menuProvider : "";
+    docentProvider = supported.includes(d.docentProvider) ? d.docentProvider : "";
+    receiptProvider = supported.includes(d.receiptProvider) ? d.receiptProvider
+      : d.receiptAvailable ? imageProvider || "ollama" : "";
+    chatPhotoStatus = imageProvider || menuProvider || docentProvider || receiptProvider ? "ready" : "off";
+  } catch {
+    chatPhotoStatus = "unreachable";
+  } finally {
+    clearTimeout(timeout);
+  }
+  if (typeof updateChatPhotoControls === "function") updateChatPhotoControls();
+  if (["scan", "docent", "settings"].includes(ui.page) ||
+      (["home", "assistant"].includes(ui.page) && document.getElementById("chat-photo-pick"))) render();
+}
+refreshPhotoStatus();

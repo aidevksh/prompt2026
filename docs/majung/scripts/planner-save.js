@@ -77,7 +77,7 @@ function plannerStorageConflict(signature = plannerSaveSignature()) {
     "Your trip changed in another tab. Reload to see the latest itinerary.");
   try {
     if (typeof storageKey !== "undefined") {
-      const raw = localStorage.getItem(storageKey);
+      const raw = (typeof travelStorage === "function" ? travelStorage() : localStorage).getItem(storageKey);
       // persist() writes all settings, even when the traveler is only saving visits.
       if (typeof lastStoredState !== "undefined" && raw !== lastStoredState) return conflict();
       const saved = JSON.parse(raw);

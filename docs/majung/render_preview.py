@@ -6,7 +6,7 @@ from io import BytesIO
 from urllib.parse import urlsplit
 
 from phone_preview import PhonePreview, PhonePreviewServer, shared_image_provider
-from serve import ROOT
+from serve import ORDER_AUDIO, ROOT
 
 
 DEMO_FILES = {
@@ -15,13 +15,11 @@ DEMO_FILES = {
         "majung-demo/storyboard.css",
         "majung-demo/storyboard.js",
         "majung-demo/walk-map.js",
-        "majung-demo/audio/bindaetteok.wav",
-        "majung-demo/audio/gimbap.wav",
-        "majung-demo/audio/tteokbokki.wav",
     )
 }
 # The same stylesheet runs under the docs root in the local preview.
 DEMO_FILES["/majung/assets/photos/market.webp"] = ROOT / "assets" / "photos" / "market.webp"
+DEMO_FILES.update(ORDER_AUDIO)
 
 
 class RenderPreview(PhonePreview):

@@ -101,6 +101,7 @@ class RenderPreviewTests(unittest.TestCase):
             ("/majung-demo/storyboard.js", "javascript", b"function showScene"),
             ("/majung-demo/walk-map.js", "javascript", b"function createStoryboardWalkMap"),
             ("/majung/assets/photos/market.webp", "image/webp", b"WEBP"),
+            ("/assets/one-of-these-ko.wav", "audio/wav", b"WAVE"),
             *[(f"/majung-demo/audio/{name}.wav", "audio/wav", b"WAVE")
               for name in ("bindaetteok", "gimbap", "tteokbokki")],
         ]
@@ -160,7 +161,7 @@ class RenderPreviewTests(unittest.TestCase):
                 self.assertEqual(self.request("GET", path, host="different.onrender.com")[0], 403)
 
     def test_preview_does_not_serve_private_apis_or_server_source(self):
-        for method, path in [("GET", "/phone_preview.py"), ("GET", "/api/status"),
+        for method, path in [("GET", "/phone_preview.py"),
                              ("POST", "/api/menu"), ("POST", "/api/receipt"),
                              ("POST", "/api/docent"), ("POST", "/api/intent")]:
             with self.subTest(method=method, path=path):

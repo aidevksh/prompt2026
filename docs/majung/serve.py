@@ -34,14 +34,19 @@ if BIND != "127.0.0.1" and not any(
     for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 ):
     raise ValueError("MAJUNG_BIND must be localhost or a private LAN IPv4 address")
-FILES = {"/", "/index.html", "/assets/seoul.webp", "/assets/photos/credits.js"}
+ORDER_AUDIO = {
+    f"/majung-demo/audio/{dish}.wav": ROOT.parent / "majung-demo" / "audio" / f"{dish}.wav"
+    for dish in ("bindaetteok", "gimbap", "tteokbokki")
+}
+ORDER_AUDIO["/assets/one-of-these-ko.wav"] = ROOT / "assets" / "one-of-these-ko.wav"
+FILES = {"/", "/index.html", "/assets/seoul.webp", "/assets/photos/credits.js", *ORDER_AUDIO}
 FILES.update(f"/styles/{name}.css" for name in (
     "design", "atlas", "conversation", "command", "voice", "glass", "brand",
     "theme", "mobile", "liquid", "planner", "menu", "travel", "weather-demo",
-    "majung-story-theme", "majung-story-home", "majung-story-travel", "majung-story-images", "chat-home",
+    "majung-story-theme", "majung-story-home", "majung-story-travel", "majung-story-images", "chat-home", "judge-walk",
 ))
 FILES.update(f"/scripts/{name}.js" for name in (
-    "chat-home", "chat-mobility", "chat-photo",
+    "chat-home", "chat-mobility", "chat-photo", "judge-walk",
     "app", "assistant", "catalog", "command", "community", "conditions", "guided-preview",
     "context", "decisions", "dialogue", "discovery", "handsfree", "i18n",
     "menu", "records", "routes", "studio", "transit", "transit-live-location", "transit-map", "views", "vision", "voice", "itinerary",
@@ -936,6 +941,10 @@ class App(SimpleHTTPRequestHandler):
 
     def static_path(self, path):
         return path in FILES or re.fullmatch(r"/(?:locales/[a-z]{2,3}\.js|assets/photos/[a-z]+\.webp)", path)
+
+    def translate_path(self, path):
+        clip = ORDER_AUDIO.get(urlsplit(path).path)
+        return str(clip) if clip else super().translate_path(path)
 
     def do_HEAD(self):
         if not self.local_host():

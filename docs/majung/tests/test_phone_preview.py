@@ -68,10 +68,20 @@ class PhonePreviewTests(unittest.TestCase):
     def test_scope_keeps_static_assets_and_excludes_other_api_routes(self):
         for method, path in [("GET", "/"), ("HEAD", "/scripts/transit.js")]:
             self.assertEqual(self.request(method, path)[0], 200)
-        for method, path in [("GET", "/api/status"), ("GET", "/api/places"), ("GET", "/api/reviews"),
+        for method, path in [("GET", "/api/places"), ("GET", "/api/reviews"),
                              ("GET", "/serve.py"), ("POST", "/api/menu"), ("POST", "/api/photo"), ("POST", "/api/intent")]:
             with self.subTest(method=method, path=path):
                 self.assertEqual(self.request(method, path, origin=PUBLIC_ORIGIN, body={} if method == "POST" else None)[0], 404)
+
+    def test_disabled_photos_report_availability_before_capture(self):
+        self.assertEqual(self.request("GET", "/api/status", password=None)[0], 401)
+        with patch("phone_preview.shared_image_provider") as provider:
+            status, headers, body = self.request("GET", "/api/status")
+        provider.assert_not_called()
+        self.assertEqual(status, 200)
+        self.assertIn("no-store", headers["Cache-Control"])
+        self.assertIn("camera=()", headers["Permissions-Policy"])
+        self.assertFalse(any(json.loads(body).values()))
 
     def test_authorized_transit_reuses_server_provider_with_no_store(self):
         fixture = {"status": "ok", "provider": "google_routes", "routes": []}

@@ -15,6 +15,7 @@ function requestedChatTool(message) {
 }
 
 function chatToolbar() {
+  if (globalThis.majungJudgeWalk) return globalThis.majungJudgeWalk.toolbar();
   return '<div class="ma-toolbar ma-chat-tools"><button class="ma-trip-pill" type="button" data-action="chat-trip" aria-haspopup="dialog">' +
     icon("case") + '<span>' + esc(pair(pages.mytrip)) + '</span></button>' +
     glyphButton("chat-settings", pair(pages.settings), "sliders") + '</div>';
@@ -31,7 +32,7 @@ function chatNowCard({ kind, stop }) {
     return '<section class="ma-chat-now">' + photo + '<div><small>' + esc(when) +
       '</small><h2 dir="auto">' + esc(nameOf(stop)) + '</h2>' +
       (local && state.lang !== "ko" && local !== nameOf(stop) ? '<span lang="ko">' + esc(local) + '</span>' : "") +
-      (arrived ? button("chat-photo", t("메뉴판 찍기", "Take a menu photo"), "primary", "camera") +
+      (arrived ? chatPhotoShortcut(true) +
         button("home-arrival-dismiss/" + stop.id, t("주문 건너뛰기", "Skip ordering"), "ma-chat-skip")
         : button("chat-route", t("길 안내 받기", "Get directions"), "primary", "route")) + '</div></section>';
   }
@@ -45,6 +46,7 @@ function chatNowCard({ kind, stop }) {
 }
 
 function chatHomeView() {
+  if (globalThis.majungJudgeWalk) return globalThis.majungJudgeWalk.view();
   const context = homeJourneyContext();
   const day = itineraryClock().date;
   const date = dateLabel(day, { weekday: "long", month: "long", day: "numeric" });
@@ -60,7 +62,7 @@ function chatHomeView() {
     '<div class="ma-chat-choices" aria-label="' + esc(t("바로 가기", "Quick tools")) + '">' +
     (context.kind === "next" && !turns().length ? "" : button("chat-route", t("길찾기", "Find a route"), "chip", "route")) +
     button("chat-weather", t("내 주변 날씨", "Weather near me"), "chip", "cloud") +
-    (context.kind === "menu" && !turns().length ? "" : button("chat-photo", t("사진 읽기", "Read a photo"), "chip", "camera")) +
+    (context.kind === "menu" && !turns().length ? "" : chatPhotoShortcut()) +
     '</div></div>';
 }
 

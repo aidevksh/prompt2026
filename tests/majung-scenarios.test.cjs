@@ -1078,7 +1078,7 @@ test('모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영�
   await expectPrimary(arrived);
   await arrived.tap();
   await page.waitForURL('**/#home');
-  const homeMenu = home.locator('[data-action="chat-photo"]');
+  const homeMenu = home.locator('[data-action="chat-photo-menu"]');
   await expectPrimary(homeMenu);
   assert.equal(await homeDirections.count(), 0);
   assert.match(await home.innerText(), /Gwangjang Market/);

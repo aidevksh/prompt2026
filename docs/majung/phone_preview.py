@@ -88,8 +88,8 @@ class PhonePreview(App):
         if not self.authorized():
             return
         path = urlsplit(self.path).path
-        if path == "/api/status" and self.server.photos:
-            provider = (shared_image_provider() or ("",))[0]
+        if path == "/api/status":
+            provider = (shared_image_provider() or ("",))[0] if self.server.photos else ""
             return self.reply(200, {"ready": False, "imageProvider": provider, "menuProvider": provider,
                                     "photoAutoAvailable": bool(provider),
                                     "docentProvider": provider, "receiptProvider": provider,

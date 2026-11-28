@@ -149,3 +149,45 @@ test("touch actions in a stale tab preserve the itinerary and expenses saved in 
   assert.equal(history[1].to, "");
   assert.equal(locations.length, 0);
 });
+
+test("denied location offers the hotel and latest confirmed visit without assuming an origin", async () => {
+  const { run, context, locations, routes, history } = trip();
+  const named = n => [n, n];
+  Object.assign(context.state, { trip: { hotel: "Nine Tree" }, saved: [] });
+  Object.assign(context, {
+    hasTransitArrival: s => s.transitArrived?.key === s.name,
+    coordinatePair: () => null, pair: labels => labels[0],
+    places: { palace: [["palace", "palace"]], market: [["market", "market"]] },
+    transitPlaces: () => new Map([["Nine Tree", named("Nine Tree")], ["서울역", named("서울역")]]),
+  });
+  function visited(name, age, props = {}) {
+    return { name, transitArrived: { key: name, at: Date.now() - age }, ...props };
+  }
+  context.state.itinerary.push(visited("early", 90000), visited("last actual", 60000),
+    visited("future", -60000), visited("sample", 1000, { sampleItinerary: true }),
+    { name: "changed visit", transitArrived: { key: "previous name", at: Date.now() - 5000 } },
+    { name: "scheduled but not visited" });
+  run('chatMobilityAction("chat-route")');
+  locations[0].deny("GPS denied");
+  const card = run('chatMobilityReply(findTurn("2"))');
+  assert.match(card, /숙소 · Nine Tree/);
+  assert.match(card, /최근 도착 · last actual/);
+  assert.match(card, /chat-mobility-map\/2\/origin/);
+  assert.doesNotMatch(card, /early|future|sample|changed visit|scheduled but not visited/);
+  assert.equal(routes.length, 0);
+  run('chatMobilityAction("chat-mobility-origin/2/last%20actual")');
+  assert.equal(routes[0].query.from, "last actual");
+  assert.equal(routes[0].query.to, "시장");
+  assert.equal(locations.length, 1);
+  assert.doesNotMatch(JSON.stringify(history), /last actual/);
+});
+
+test("choosing an origin while GPS is pending discards even a late valid GPS fix", async () => {
+  const { run, locations, routes } = trip();
+  run('chatMobilityAction("chat-route")');
+  assert.match(run('chatMobilityReply(findTurn("2"))'), /chat-mobility-choose-origin/);
+  run('chatMobilityAction("chat-mobility-choose-origin/2")');
+  await locations[0].accept([37.55462, 126.97064]);
+  assert.equal(routes.length, 0);
+  assert.equal(run('chatMobilityResults.get("2").stage'), "location-error");
+});

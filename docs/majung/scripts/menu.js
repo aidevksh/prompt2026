@@ -40,7 +40,8 @@ function menuScanner() {
       ? `<div class="ma-menu-camera-frame" aria-hidden="true">${icon("camera")}</div>` : ""}
     ${showCamera ? `<button type="button" class="primary ma-menu-camera"
       data-action="menu-camera" aria-describedby="menu-photo-privacy">${icon("camera")}<span>${esc(camera)}</span></button>` : ""}
-    ${!provider ? `<p class="ma-menu-feedback">${esc(photoProviderUnavailable(text))}</p>` : ""}`;
+    ${!provider ? `<p class="ma-menu-feedback">${esc(chatPhotoStatusText(text))}</p>
+      ${button("chat-photo-quick-order", text("한국어 주문 카드", "Korean order card"), "primary", "chat")}` : ""}`;
   return `<section class="ma-menu-flow" data-menu-stage="${hasDishes ? "dishes" : "photo"}" lang="${esc(language)}" dir="auto"
     aria-labelledby="${hasDishes ? "menu-result-title" : "menu-stage-title"}">
     ${content}
@@ -187,12 +188,20 @@ function koreanQuantity(quantity) {
   return quantity === 20 ? "스무" : tens[Math.floor(quantity / 10)] + ones[quantity % 10];
 }
 
+function menuOrderExample(menu) {
+  return menu?.judgeSample && globalThis.majungJudgeWalk ? globalThis.majungTravelExample : globalThis.majungGuidedPreview;
+}
+
 function menuOrderPhrase(menu) {
   const quantity = Number.isInteger(menu.quantity) && menu.quantity >= 1 && menu.quantity <= 99 ? menu.quantity : 1;
-  const previewPhrase = globalThis.majungGuidedPreview?.orderPhrase(menu, quantity);
+  const previewPhrase = menuOrderExample(menu)?.orderPhrase(menu, quantity);
   if (previewPhrase) return previewPhrase;
   if (menu.priceBasis === "person") return `${menu.original} ${koreanQuantity(quantity)} 사람 먹을 만큼 주세요.`;
   return `${menu.original} ${koreanQuantity(quantity)} 개 주세요.`;
+}
+
+function playMenuOrder(menu, phrase) {
+  if (!menuOrderExample(menu)?.playOrder(phrase, speakKorean)) speakKorean(phrase);
 }
 
 function koreanOrderSpeech(phrase) {
@@ -265,7 +274,7 @@ async function readMenuPhoto() {
   }
 }
 
-function orderFromMenuItem(item, language) {
+function orderFromMenuItem(item, language, judgeSample = false) {
   return {
     original: item.korean,
     printedName: item.original === item.korean ? undefined : item.original,
@@ -274,6 +283,7 @@ function orderFromMenuItem(item, language) {
     price: item.priceBasis === "unclear" ? null : item.price,
     priceBasis: item.priceBasis,
     quantity: 1,
+    ...(judgeSample ? { judgeSample: true } : {}),
   };
 }
 
