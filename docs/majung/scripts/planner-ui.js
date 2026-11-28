@@ -534,9 +534,14 @@ function plannerSavedLine(session) {
   const before = new Set(session.replacing.map(a => a.place));
   const removed = session.replacing.filter(a => !places.has(a.place)).map(a => nameOf(a) + " " + t("빠짐", "Removed"));
   const added = stops.filter(s => !before.has(s.id)).map(s => s.time + " " + plannerStopName(s.id));
+  // A visit that only changed time is part of what was applied too.
+  const moved = stops.flatMap(s => {
+    const old = session.replacing.find(a => a.place === s.id);
+    return old && old.time !== s.time ? [t("{name} {time}로", "{name} to {time}").replace("{name}", plannerStopName(s.id)).replace("{time}", s.time)] : [];
+  });
   const kept = session.input.anchors.filter(a => a.locked && session.input.dates.includes(a.date))
     .map(a => a.time + " " + nameOf(a) + " " + t("그대로", "Unchanged"));
-  return [t("변경안을 적용했어요", "Changes applied"), ...removed, ...added, ...kept].slice(0, 5).join(" · ");
+  return [t("변경안을 적용했어요", "Changes applied"), ...removed, ...moved, ...added, ...kept].slice(0, 6).join(" · ");
 }
 
 // The first draft is tuned with one tap, like saying "with my parents"; the card updates in place.
@@ -602,10 +607,10 @@ function plannerDayResult(session, day, { heading = true, notes = [] } = {}) {
     const moved = before && before.time !== s.time;
     const tag = !diff ? "" : !before ? t("새 일정", "New stop") : !moved ? unchanged :
       s.time < before.time ? t("당김", "Moved earlier") : t("미룸", "Moved later");
-    return { at: s.time, time: moved ? before.time + " → " + s.time : s.time + "–" + s.end, text: plannerStopName(s.id), tag };
+    return { at: s.time, end: s.end, time: moved ? before.time + " → " + s.time : s.time + "–" + s.end, text: plannerStopName(s.id), tag };
   });
   if (!day.stops.length) saved.push(...old);
-  for (const a of saved) entries.push({ at: a.time || "", time: a.time || "", text: nameOf(a), tag: diff ? unchanged : "",
+  for (const a of saved) entries.push({ at: a.time || "", end: a.end || a.time || "", time: a.time || "", text: nameOf(a), tag: diff ? unchanged : "",
     label: sampleStopLabel(a) || (a.locked ? t("고정 약속", "Fixed booking") : t("저장 일정", "Saved stop")) });
   if (diff) for (const a of old.filter(a => !reused.has(a.id)))
     entries.push({ at: a.time || "", time: a.time || "", text: nameOf(a), tag: t("빠짐", "Removed"), removed: true });
@@ -625,13 +630,24 @@ function plannerDayResult(session, day, { heading = true, notes = [] } = {}) {
 }
 
 // Only verified indoor places are suggested. When none is left, the freed hours are named instead.
+// The free hours are the longest span no remaining visit covers, from the removal (or now) on.
 function plannerFreeGap(session, day, entries) {
-  const removed = entries.find(s => s.removed);
+  const removed = entries.filter(s => s.removed).map(s => s.at).sort()[0];
   if (!removed || entries.some(s => s.tag === t("새 일정", "New stop"))) return "";
   const { now } = session.input;
-  const start = day.date === now.date && now.time > removed.at ? now.time : removed.at;
-  const next = entries.find(s => !s.removed && s.at > start);
-  const hours = next ? start + "–" + next.at : t("{time}부터", "from {time}").replace("{time}", start);
+  const minutes = clock => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+  let cursor = day.date === now.date && now.time > removed ? now.time : removed;
+  let best = null;
+  const busy = entries.filter(s => !s.removed && s.at).map(s => [s.at, s.end > s.at ? s.end : s.at])
+    .sort((a, b) => a[0].localeCompare(b[0]));
+  for (const [start, end] of busy) {
+    if (start > cursor && (!best || minutes(start) - minutes(cursor) > minutes(best[1]) - minutes(best[0]))) best = [cursor, start];
+    if (end > cursor) cursor = end;
+  }
+  // A short gap is travel time, not a freed slot.
+  if (best && minutes(best[1]) - minutes(best[0]) < 30) best = null;
+  const hours = best ? best[0] + "–" + best[1] : cursor < "18:00" ? t("{time}부터", "from {time}").replace("{time}", cursor) : "";
+  if (!hours) return "";
   return t("실내로 바꿀 곳이 남아 있지 않아요 · {hours} 비어 있어요", "No indoor stop is left to swap in · {hours} is free")
     .replace("{hours}", hours);
 }

@@ -1358,5 +1358,6 @@ localePacks["zh"] = {
   "Keep your {time} booking, go indoors": "保留{time}的预约，改去室内",
   "Replan": "重新安排",
   "Why: rain you reported at {time} · only today changes": "原因：您在{time}报告下雨 · 只改今天的行程",
-  "Why: rain in the forecast · only today changes": "原因：预报有雨 · 只改今天的行程"
+  "Why: rain in the forecast · only today changes": "原因：预报有雨 · 只改今天的行程",
+  "{name} to {time}": "{name}改到{time}"
 };

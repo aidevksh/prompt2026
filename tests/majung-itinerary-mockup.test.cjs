@@ -133,11 +133,17 @@ test('8-2 a stop removed with nothing in its place names the free hours and one 
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
   const page = await phone(t, browser);
-  const gap = await page.evaluate(() => plannerFreeGap({ input: { now: { date: '2026-11-28', time: '09:00' } } }, { date: '2026-11-28' }, [
-    { at: '10:55', removed: true, tag: '빠짐' },
-    { at: '18:00', tag: '그대로' },
-  ]));
-  assert.equal(gap, '실내로 바꿀 곳이 남아 있지 않아요 · 10:55–18:00 비어 있어요');
+  const free = rows => page.evaluate(rows => plannerFreeGap({ input: { now: { date: '2026-11-28', time: '09:00' } } }, { date: '2026-11-28' }, rows), rows);
+  assert.equal(await free([{ at: '10:55', removed: true, tag: '빠짐' }, { at: '18:00', end: '18:00', tag: '그대로' }]),
+    '실내로 바꿀 곳이 남아 있지 않아요 · 10:55–18:00 비어 있어요');
+  // t1b9's case: museums moved into the freed morning, so the free hours start after the last one.
+  assert.equal(await free([
+    { at: '09:40', removed: true, tag: '빠짐' },
+    { at: '09:40', end: '10:35', tag: '당김' },
+    { at: '11:25', end: '12:45', tag: '당김' },
+    { at: '18:00', end: '18:00', tag: '그대로' },
+  ]), '실내로 바꿀 곳이 남아 있지 않아요 · 12:45–18:00 비어 있어요');
+  assert.equal(await free([{ at: '16:00', removed: true }, { at: '10:00', end: '11:00' }]), '실내로 바꿀 곳이 남아 있지 않아요 · 16:00부터 비어 있어요');
   assert.equal(await page.evaluate(() => plannerFreeGap({ input: { now: { date: '2026-11-28', time: '09:00' } } }, { date: '2026-11-28' },
     [{ at: '10:55', removed: true }, { at: '10:55', tag: '새 일정' }])), '');
 });

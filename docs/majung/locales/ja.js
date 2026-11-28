@@ -1358,5 +1358,6 @@ localePacks["ja"] = {
   "Keep your {time} booking, go indoors": "{time}の予約はそのまま、屋内に変更",
   "Replan": "組み直し",
   "Why: rain you reported at {time} · only today changes": "理由：{time}に知らせた雨 · 今日の予定だけ変わります",
-  "Why: rain in the forecast · only today changes": "理由：雨の予報 · 今日の予定だけ変わります"
+  "Why: rain in the forecast · only today changes": "理由：雨の予報 · 今日の予定だけ変わります",
+  "{name} to {time}": "{name}を{time}に"
 };
