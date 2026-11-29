@@ -1,5 +1,6 @@
 import base64
 import json
+import re
 import unittest
 from collections import OrderedDict
 from datetime import datetime
@@ -12,7 +13,7 @@ from urllib.error import HTTPError, URLError
 
 path.insert(0, str(Path(__file__).resolve().parents[1]))
 from server import travel
-from serve import App, analyze_menu, analyze_receipt
+from serve import ROOT, App, analyze_menu, analyze_receipt
 
 
 SEOUL = (37.5665, 126.978)
@@ -28,6 +29,13 @@ class RequestValidationTests(unittest.TestCase):
                                headers={"Host": "localhost", "Origin": "http://localhost",
                                         "Content-Length": str(len(payload))},
                                reply=lambda status, body: (status, body))
+
+    def test_every_page_script_and_style_is_served(self):
+        # A file the page loads but the server refuses breaks that feature on the server and on Render.
+        page = (ROOT / "index.html").read_text(encoding="utf-8")
+        local = re.findall(r'(?:src|href)="((?:scripts|styles)/[^"?]+)', page)
+        self.assertTrue(local)
+        self.assertEqual([name for name in local if not App.static_path(None, "/" + name)], [])
 
     def test_weather_keeps_planner_and_route_response_shapes(self):
         hourly = {"hourly": {"time": ["2026-12-10T10:00"], "precipitation": [0]}}

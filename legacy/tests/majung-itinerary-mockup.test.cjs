@@ -156,17 +156,25 @@ test('8-2 a stop removed with nothing in its place names the free hours and one 
     [{ at: '10:55', removed: true }, { at: '10:55', tag: '새 일정' }])), '');
 });
 
-test('4-2 “서울숲 산책 내일 10시로 옮겨줘” moves the day as well as the time', async t => {
+test('4-2 “서울숲 산책 내일 10시로 옮겨줘” moves the day and time at once, and Undo puts it back', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
+  const slot = (page, id) => page.evaluate(id => {
+    const row = state.itinerary.find(stop => stop.id === id);
+    return [row.date, row.time, !!row.locked];
+  }, id);
   for (const [locale, words, time] of [['ko-KR', '서울숲 산책 내일 10시로 옮겨줘', '10:00'], ['en-US', 'Move the forest walk to tomorrow', '16:00']]) {
     const page = await phone(t, browser, { locale, time: date + 'T15:40:00+09:00', itinerary: afternoon });
     await ask(page, words);
-    // The proposal shows its values for a “confirm”; the form behind it holds the same values.
-    const form = page.locator('form[data-form=item]').last();
-    await form.waitFor({ state: 'attached' });
-    assert.equal(await form.locator('[name=date]').inputValue(), '2026-11-29', locale);
-    assert.equal(await form.locator('[name=time]').inputValue(), time, locale);
+    // A single move is reversible, so it applies without a confirmation form.
+    const moved = page.locator('.ma-move-card[data-move=moved]').last();
+    await moved.waitFor();
+    assert.equal(await page.locator('form[data-form=item]').count(), 0, locale);
+    assert.deepEqual(await slot(page, 'forest'), ['2026-11-29', time, false], locale);
+    assert.deepEqual(await slot(page, 'dinner'), [date, '18:00', true], locale);
+    await moved.locator('[data-action^="chat/undo-move/"]').tap();
+    await page.locator('.ma-move-card[data-move=undone]').waitFor();
+    assert.deepEqual(await slot(page, 'forest'), [date, '16:00', false], locale);
   }
 });
 
