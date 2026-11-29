@@ -8,7 +8,6 @@
 | --- | --- |
 | [`docs/`](docs/) | 대회 준비 산출물. SI 표준산출물 6종(PDF와 HTML 원본), Track 1 신청·본선 전략, 참가 신청서 최종안 |
 | [`legacy/`](legacy/) | 대회 전 기획·사용자 검증에 쓴 시안 앱, 테스트, 리서치 자료. 원래 README는 [`legacy/README.md`](legacy/README.md) |
-| `render.yaml` | legacy 시안의 Render 미리보기 배포 설정 |
 | `.github/workflows/` | 팀원이 연 PR을 `main`에 자동 병합하는 워크플로 |
 
 ### 대회 규정과 이 저장소의 관계
@@ -52,7 +51,7 @@ python3 -B legacy/docs/majung/serve.py
 | 기상청 예보 (선택) | `MAJUNG_KMA_SERVICE_KEY`. 없으면 ECMWF 예보를 씁니다 |
 | 메뉴판·영수증·도슨트 사진 | `MAJUNG_OPENAI_API_KEY` 또는 Codex CLI와 `MAJUNG_IMAGE_PROVIDER=codex` |
 
-팀 공용 미리보기 주소는 [majung-mobility-preview.onrender.com](https://majung-mobility-preview.onrender.com/)이고 사용자 이름은 `majung`입니다. 비밀번호는 저장소에 적지 않고 팀 내부 채널에서 공유합니다. 설정과 배포 절차는 [`legacy/docs/majung-feature-guide.md`](legacy/docs/majung-feature-guide.md)에 있습니다.
+Render 미리보기 배포는 2026-11-29에 중단했습니다(`render.yaml` 삭제). 대회에 필요한 것은 `docs/`의 산출물이고, legacy 시안은 위 명령으로 로컬에서만 실행합니다. 환경 변수 설명은 [`legacy/docs/majung-feature-guide.md`](legacy/docs/majung-feature-guide.md)에 있습니다. 그 문서의 Render 배포 절차는 기록으로만 남깁니다.
 
 ## 테스트
 
