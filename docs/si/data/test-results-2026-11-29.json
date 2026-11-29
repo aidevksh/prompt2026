@@ -1,0 +1,2776 @@
+[
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "menu-verified price and quantity carry into the current order",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "order quantity buttons update the spoken phrase without typing",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "an English menu keeps the printed serving amount on the card and speaks it in Korean",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "menu photo review distinguishes unclear pricing from an explicitly per-person price",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "receipt matching uses a unique printed menu name and discards that name if the order is corrected",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "receipt may omit a serving-size suffix only when one order matches",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "the receipt summary flags line arithmetic even when the total matches and updates as the line is corrected",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "receipt photo review targets only missing or conflicting fields",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "saving a receipt cannot clear an order changed since the photo review began",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "chat photo order and receipt actions keep a newer trip written in another tab",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "weather follows the selected route and drops stale results after a stop changes",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "editing route inputs refreshes the map link and suppresses old route details",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "changing docent language reuses the displayable original and omits the image",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "the docent opens with a short guide and supports sentence replay, speed and readable fallback",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "photo encoding retains the requested resolution and retries when upload size is exceeded",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "photo tools link to all three scanners and mark the active screen",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "malformed photo results can be retried without accepting a menu, receipt or exhibit guide",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "malformed transit results use the unavailable state",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "the default transit tab retains the six mode guides and Google Maps handoff",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "a chosen mixed transit route advances manually after the route lookup ages",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "transit details show boarding, intermediate stop counts, and exact map pins",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "after boarding, transit guidance lists verified stops in order without source labels",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "the home mobility shortcut opens the route finder with a GPS origin control",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "first-time route search leads with destination and honors arrival mode when using GPS",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "the itinerary comparison routes from the prior stop to the next itinerary item",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "the single Maps handoff becomes primary when no route provider is available",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 1,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "granted",
+  "status": "pass",
+  "parent": "itinerary routing only uses GPS automatically after permission has already been granted"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 1,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "prompt",
+  "status": "pass",
+  "parent": "itinerary routing only uses GPS automatically after permission has already been granted"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 1,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "denied",
+  "status": "pass",
+  "parent": "itinerary routing only uses GPS automatically after permission has already been granted"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "itinerary routing only uses GPS automatically after permission has already been granted",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "a location permission answer cannot replace the origin already picked by the traveler",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "a missed arrival window can look up a route leaving now without changing the itinerary",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "quick travel keeps GPS and saved destinations reachable without entering an address",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "confirming actual arrival returns home without looking up the next route or changing visit times",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "opening embedded trip weather preserves a manually entered route",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "manual arrival opens the menu only for a known food destination",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "home offers an order only after the latest confirmed food arrival and lets the traveler skip it",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "current location leaves now for the same itinerary without validating optional schedule inputs",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "default city weather and trip weather open separate forecast views",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "current weather asks only on tap and sends approximate coordinates in the body",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "weather uses the browser forecast when the host cannot reach Open-Meteo",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "trip weather uses and clears a recent rounded GPS departure origin if route lookup fails",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "location denial, insecure contexts, and leaving the screen preserve manual flows",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "a cancelled location check ignores late callbacks and preserves the current screen",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "choosing GPS before entering a destination still finds a route for departure now",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "retired photo and mobility examples resolve to the ordinary tools",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/test_ui.cjs",
+  "name": "weather rejects a mismatched forecast and keeps the last good sample during a failed refresh",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/chat-mobility.test.cjs",
+  "name": "repeated taps and older responses cannot replace a newer route or persist its GPS fix",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/chat-mobility.test.cjs",
+  "name": "leaving the chat while waiting for location discards the fix without calling the provider",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/chat-mobility.test.cjs",
+  "name": "changing a scheduled destination invalidates the old route before sending GPS to the provider",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/chat-mobility.test.cjs",
+  "name": "the route chosen in chat carries into live guidance without a second provider or GPS lookup",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/chat-mobility.test.cjs",
+  "name": "forecast cards distinguish a cached forecast, an expired lookup, and a new Korea forecast hour",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/chat-mobility.test.cjs",
+  "name": "touch actions in a stale tab preserve the itinerary and expenses saved in another tab",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/chat-mobility.test.cjs",
+  "name": "denied location offers the hotel and latest confirmed visit without assuming an origin",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/chat-mobility.test.cjs",
+  "name": "choosing an origin while GPS is pending discards even a late valid GPS fix",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/transit-live-location.test.cjs",
+  "name": "live position moves and two fresh nearby fixes confirm arrival only once",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/transit-live-location.test.cjs",
+  "name": "inaccurate, far-away, and stale fixes cannot confirm boarding-point arrival",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/transit-live-location.test.cjs",
+  "name": "retargeting preserves live pin updates without sharing old proximity evidence",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/transit-live-location.test.cjs",
+  "name": "stopping and restarting ignore queued callbacks across watches",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/transit-live-location.test.cjs",
+  "name": "temporary location loss recovers and permission denial cancels tracking",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/transit-live-location.test.cjs",
+  "name": "a stationary phone confirms arrival through one uncached follow-up fix",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/transit-live-location.test.cjs",
+  "name": "retargeting ignores in-flight confirmation and new watch fixes cancel the pending check",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/weather-ux.test.cjs",
+  "name": "manual station weather uses a named place in the URL and rejects unknown places",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/weather-ux.test.cjs",
+  "name": "browser forecast fallback keeps current rain and the next three hourly samples",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/weather-ux.test.cjs",
+  "name": "trip weather requests only arrival until opened, then reuses matching forecasts",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/weather-ux.test.cjs",
+  "name": "weather details distinguish the visit time from an estimated route arrival",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/weather-ux.test.cjs",
+  "name": "a selected airport preset requests its current forecast without an arrival estimate",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/weather-ux.test.cjs",
+  "name": "the rain card offers a shorter walk only when it still reaches the visit on time",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/weather-ux.test.cjs",
+  "name": "rain alternatives show shorter walking and save only after confirmation",
+  "status": "pass"
+ },
+ {
+  "suite": "node-unit",
+  "depth": 0,
+  "file": "docs/majung/tests/weather-ux.test.cjs",
+  "name": "later departure requests a new route and rejects an earlier provider departure",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "docs/majung/tests/planner-model.test.mjs",
+  "name": "static file preview keeps the rules without a request",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "docs/majung/tests/planner-model.test.mjs",
+  "name": "each city sends only its own known IDs; unsupported cities send nothing",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "docs/majung/tests/planner-model.test.mjs",
+  "name": "a closure on one day does not remove the place for the rest of the trip",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "docs/majung/tests/planner-model.test.mjs",
+  "name": "rain on one day of a trip is sent as one rainy day, not a rainy trip",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "docs/majung/tests/planner-model.test.mjs",
+  "name": "rapid taps send one request for the latest choice",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "docs/majung/tests/planner-model.test.mjs",
+  "name": "unknown, repeated or malformed model IDs never reach the engine",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-flow.test.cjs",
+  "name": "the now card shows the next stop, today and the forecast without asking for GPS",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-flow.test.cjs",
+  "name": "“How do I get to the market?” answers in the chat and guides step by step to the door",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-flow.test.cjs",
+  "name": "a spoken route question gets a short spoken answer and “start” begins the guide",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-flow.test.cjs",
+  "name": "without GPS or a route the card still ends in a next step",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-flow.test.cjs",
+  "name": "the indoor swap from the forecast says what leaves, what comes and that the booking stays",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-flow.test.cjs",
+  "name": "on departure day the now card says when to leave and shows the formula",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-flow.test.cjs",
+  "name": "the “What’s on today?” chip answers by rule in Japanese too",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-flow.test.cjs",
+  "name": "ja-JP 360px large text keeps the flow on screen in the chosen language",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-flow.test.cjs",
+  "name": "zh-CN 360px large text keeps the flow on screen in the chosen language",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "photo availability is visible before capture and an offline staff card plays Korean without an upload",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "the traveler can retry an unavailable photo connection without refreshing the trip",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "a menu read in the app language can be re-read in another language and a failed reading still leads to the staff card",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "a missing camera offers the photo library and reads the selected menu",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "home and the shared assistant link open the same usable mobile conversation",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "the next destination and nearby forecast use a GPS fix and give inline results without typing",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "without an itinerary or GPS a traveler can choose destination and origin from chat",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "after changing language the settings trigger regains focus and a spoken request shows nearby weather",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "touch shortcuts preserve newer trip data saved in another tab",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "judge walk on a small phone resumes a rainy route and rehearses an order without GPS or a photo provider",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "judge walk uses the real menu upload and Korean order flow when photo analysis is configured",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "connected PC menu requires approval on the home screen",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "connected PC menu requires approval on the judge walk",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "connected PC offline and busy screens keep the Korean fallback and consent on retry",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "connected PC approval on the standalone menu scanner precedes upload and Korean playback",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "automatic detection → menu result and action without typing, even with the camera blocked",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "automatic detection → receipt result and action without typing, even with the camera blocked",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "automatic detection → docent result and action without typing, even with the camera blocked",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "no automatic detection → menu result and action without typing, even with the camera blocked",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "map pins set both endpoints after confirmation and stay out of saved chat",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-home.test.cjs",
+  "name": "a missing map key leaves a usable, touch-only place list in the dialog",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-photo.test.cjs",
+  "name": "camera → menu → halal → order by tap and by voice → receipt check → staff → save and undo",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-photo.test.cjs",
+  "name": "a blocked camera, an unreadable photo and a failed read each end in a next step",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-photo.test.cjs",
+  "name": "stated allergies are marked only from printed words, and questions about a dish do not change the order",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-photo.test.cjs",
+  "name": "ko-KR 360px large text: menu, order and receipt cards fit, read in the chosen language and stay touchable",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-photo.test.cjs",
+  "name": "en-US 360px large text: menu, order and receipt cards fit, read in the chosen language and stay touchable",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-photo.test.cjs",
+  "name": "ja-JP 360px large text: menu, order and receipt cards fit, read in the chosen language and stay touchable",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-photo.test.cjs",
+  "name": "zh-CN 360px large text: menu, order and receipt cards fit, read in the chosen language and stay touchable",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-photo.test.cjs",
+  "name": "ja-JP 375px: menu, order and receipt cards fit, read in the chosen language and stay touchable",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-photo.test.cjs",
+  "name": "zh-CN 375px: menu, order and receipt cards fit, read in the chosen language and stay touchable",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-summary.test.cjs",
+  "name": "“27일부터 사흘 서울 여행”은 플래너를 바로 열고, 0일은 열지 않아요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-summary.test.cjs",
+  "name": "처음 열린 일정은 날짜·시간·장소와 저장 버튼 하나만 보이고 나머지는 펼쳐 봐요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-summary.test.cjs",
+  "name": "비 변경안은 빠지는 방문, 새 방문, 그대로인 예약을 글자로 구분해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-summary.test.cjs",
+  "name": "영어·일본어·중국어도 같은 짧은 일정표와 번역된 펼치기를 보여줘요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-chat-summary.test.cjs",
+  "name": "큰 글씨 360px에서도 적용 버튼이 18:00 고정 예약 행을 가리지 않아요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-flow.test.cjs",
+  "name": "ko 360px large text: three days from the chat are saved, a rain replan keeps the 18:00 booking and survives a reload",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-flow.test.cjs",
+  "name": "ko 375px: three days from the chat are saved, a rain replan keeps the 18:00 booking and survives a reload",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-flow.test.cjs",
+  "name": "en 360px large text: three days from the chat are saved, a rain replan keeps the 18:00 booking and survives a reload",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-flow.test.cjs",
+  "name": "en 375px: three days from the chat are saved, a rain replan keeps the 18:00 booking and survives a reload",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-flow.test.cjs",
+  "name": "ja 360px large text: three days from the chat are saved, a rain replan keeps the 18:00 booking and survives a reload",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-flow.test.cjs",
+  "name": "ja 375px: three days from the chat are saved, a rain replan keeps the 18:00 booking and survives a reload",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-flow.test.cjs",
+  "name": "zh 360px large text: three days from the chat are saved, a rain replan keeps the 18:00 booking and survives a reload",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-flow.test.cjs",
+  "name": "zh 375px: three days from the chat are saved, a rain replan keeps the 18:00 booking and survives a reload",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-flow.test.cjs",
+  "name": "ko 375px: “keep my plan” leaves the rainy day as it was and says so in the chat",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-flow.test.cjs",
+  "name": "en 360px: “keep my plan” leaves the rainy day as it was and says so in the chat",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-flow.test.cjs",
+  "name": "ko 360px large text: when no indoor stop is left the card names truly free hours and offers one next step",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-flow.test.cjs",
+  "name": "en 375px: when no indoor stop is left the card names truly free hours and offers one next step",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-flow.test.cjs",
+  "name": "ja 360px large text: when no indoor stop is left the card names truly free hours and offers one next step",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-flow.test.cjs",
+  "name": "zh 375px: when no indoor stop is left the card names truly free hours and offers one next step",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-mockup.test.cjs",
+  "name": "6-1 “4일부터 4일간 서울, 짜 줘” opens a four-day draft with absolute dates",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-mockup.test.cjs",
+  "name": "6-2 a companion or pace tap updates the same draft, marks what changed and can be undone",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-mockup.test.cjs",
+  "name": "8-2 ko-KR a rain complaint shows the swap in chat and keeps the booking",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-mockup.test.cjs",
+  "name": "8-2 en-US a rain complaint shows the swap in chat and keeps the booking",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-mockup.test.cjs",
+  "name": "8-2 the planner change offers “Keep my plan”, and both choices are recorded in the chat",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-mockup.test.cjs",
+  "name": "8-2 a stop removed with nothing in its place names the free hours and one next step",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-mockup.test.cjs",
+  "name": "4-2 “서울숲 산책 내일 10시로 옮겨줘” moves the day as well as the time",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-itinerary-mockup.test.cjs",
+  "name": "dates read the same in titles and headings",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-live-location.test.cjs",
+  "name": "320px: Walk to Seoul Station",
+  "status": "pass",
+  "parent": "live GPS prompts boarding, then shows the relevant stops and map on phone screens"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-live-location.test.cjs",
+  "name": "390px: Walk to Seoul Station Bus Center",
+  "status": "pass",
+  "parent": "live GPS prompts boarding, then shows the relevant stops and map on phone screens"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-live-location.test.cjs",
+  "name": "live GPS prompts boarding, then shows the relevant stops and map on phone screens",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-live-location.test.cjs",
+  "name": "the suggested and chosen route show one stop count before entering the guide",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-live-location.test.cjs",
+  "name": "a fresh second read confirms arrival when the phone remains still",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-live-location.test.cjs",
+  "name": "the guide keeps the GPS pin centered until the user pans and can resume at the latest position",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-live-location.test.cjs",
+  "name": "the overview map gets GPS only on request and stops when closed or left",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-live-location.test.cjs",
+  "name": "a denied live location request and missing map key leave manual boarding available",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-live-location.test.cjs",
+  "name": "a named boarding stop without coordinates leaves arrival confirmation to the traveler",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-live-location.test.cjs",
+  "name": "ending or stopping live directions clears location updates and ignores late callbacks",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "공항에 언제 가야 하는지 물으면 항공권을 확인하고, 도착 목표를 주면 계산해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "영어로 말한 공항 이동 시간과 계산기 여유를 구분하고 같은 값으로 다시 열어요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "내일 자정 뒤 공항에 도착하고 싶다고 하면 전날 숙소 출발 시각을 계산해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "비행기 시각과 도착 목표를 함께 말해도 기기에서 귀국 출발 시각을 계산해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "공항 도착 목표가 두 개면 하나를 고른 뒤에 출발 시각을 보여줘요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "공항철도 매표소 영업을 물으면 현장에서 확인할 질문을 보여줘요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "귀국 단계에서는 저장한 귀국일을 보고 출발 시각 계산을 따로 열어요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "ko",
+  "status": "pass",
+  "parent": "방향이 모호한 공항 질문은 날짜와 입국·귀국을 직접 골라요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "en",
+  "status": "pass",
+  "parent": "방향이 모호한 공항 질문은 날짜와 입국·귀국을 직접 골라요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "ja",
+  "status": "pass",
+  "parent": "방향이 모호한 공항 질문은 날짜와 입국·귀국을 직접 골라요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "zh",
+  "status": "pass",
+  "parent": "방향이 모호한 공항 질문은 날짜와 입국·귀국을 직접 골라요"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "방향이 모호한 공항 질문은 날짜와 입국·귀국을 직접 골라요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "날짜 없는 비 링크는 오늘 비가 온다고 누른 뒤에만 변경안을 열어요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "짧은 화면에서도 공항 버튼 아래쪽을 바로 눌러요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "내 여행에서 내 일정 글자와 화살표로 같은 목록을 열어요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "en-US",
+  "status": "pass",
+  "parent": "큰 글씨로 저장한 일정에서 입국과 귀국을 바로 열어요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "ja-JP",
+  "status": "pass",
+  "parent": "큰 글씨로 저장한 일정에서 입국과 귀국을 바로 열어요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "zh-CN",
+  "status": "pass",
+  "parent": "큰 글씨로 저장한 일정에서 입국과 귀국을 바로 열어요"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "큰 글씨로 저장한 일정에서 입국과 귀국을 바로 열어요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "비 변경안은 제보한 도시의 그날 오후만 바꾸고, 자정 뒤에는 다시 확인해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-mobile-itinerary.test.cjs",
+  "name": "일반 프로필에서 지난 날짜의 낮 시연을 눌러도 내 일정은 그대로예요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "a stale itinerary preview preserves the airport calculation from another tab",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "오래된 홈과 출발 계산기에서 다른 탭의 새 귀국편을 지켜요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "모델 답을 기다리는 동안 다른 탭에서 고친 여행을 지켜요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "one mobile trip from the home request through a rainy day and departure",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "en-US phone request and consecutive route choices",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "ja-JP phone request and consecutive route choices",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "zh-CN phone request and consecutive route choices",
+  "status": "fail"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "reported rain preserves a manually entered stop and the 18:00 booking after applying",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "ja rain preview replaces the forest walk and keeps the evening booking after reload",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "zh rain preview replaces the forest walk and keeps the evening booking after reload",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "unknown airport and origin require explicit choices before showing a route",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "an airport traveler can check step-free access with staff and return to the chosen route",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "the map opens with the edited hotel and returns to the same arrival plan",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "reported palace closure with a hanbok deadline does not offer the closed palace",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "restaurant phrases ask about the ingredients the traveler named",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "rain without a location asks for the city, then uses the spoken answer",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "Gwangalli rain on a phone shows Busan stops that fit the afternoon",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "step-free questions keep unverified walking directions out of the map",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "choose a manual afternoon stop, edit it, and keep the original times",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "preview and cancel before applying an indoor alternative to the chosen row",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "a saved trip keeps its return date and separate inbound and outbound airports",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "ko-KR",
+  "status": "pass",
+  "parent": "두 날짜와 두 공항을 말하면 고른 날의 이동에만 반영해요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "en-US",
+  "status": "pass",
+  "parent": "두 날짜와 두 공항을 말하면 고른 날의 이동에만 반영해요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "ja-JP",
+  "status": "pass",
+  "parent": "두 날짜와 두 공항을 말하면 고른 날의 이동에만 반영해요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "zh-CN",
+  "status": "pass",
+  "parent": "두 날짜와 두 공항을 말하면 고른 날의 이동에만 반영해요"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "두 날짜와 두 공항을 말하면 고른 날의 이동에만 반영해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "홈에서 말한 내일 00:35 귀국편을 오늘 공항 이동 안내에 써요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "ja-JP keeps the return flight and the airport arrival target separate",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "zh-CN keeps the return flight and the airport arrival target separate",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "明日の午前2時の飛行機に乗ります。空港に行くには何時にホテルを出ればいいですか？",
+  "status": "pass",
+  "parent": "숙소에서 언제 나설지 물으면 항공권 시각을 쓰고 말하지 않은 공항은 직접 골라요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "明日の午前2時の飛行機に乗ります。金浦空港に行くには何時にホテルを出ればいいですか？",
+  "status": "pass",
+  "parent": "숙소에서 언제 나설지 물으면 항공권 시각을 쓰고 말하지 않은 공항은 직접 골라요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "我的航班明天凌晨2点起飞。我应该几点从酒店出发去机场？",
+  "status": "pass",
+  "parent": "숙소에서 언제 나설지 물으면 항공권 시각을 쓰고 말하지 않은 공항은 직접 골라요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "我的航班明天凌晨2点起飞。我应该几点从酒店出发去金浦机场？",
+  "status": "pass",
+  "parent": "숙소에서 언제 나설지 물으면 항공권 시각을 쓰고 말하지 않은 공항은 직접 골라요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "我明天凌晨两点的飞机。需要几点从酒店出发去机场？",
+  "status": "pass",
+  "parent": "숙소에서 언제 나설지 물으면 항공권 시각을 쓰고 말하지 않은 공항은 직접 골라요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "我明天凌晨两点的飞机。需要几点从酒店出发去金浦机场？",
+  "status": "pass",
+  "parent": "숙소에서 언제 나설지 물으면 항공권 시각을 쓰고 말하지 않은 공항은 직접 골라요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "我明天凌晨2点的飞机。需要几点从酒店出发去机场？",
+  "status": "pass",
+  "parent": "숙소에서 언제 나설지 물으면 항공권 시각을 쓰고 말하지 않은 공항은 직접 골라요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "我明天凌晨2点的飞机。需要几点从酒店出发去金浦机场？",
+  "status": "pass",
+  "parent": "숙소에서 언제 나설지 물으면 항공권 시각을 쓰고 말하지 않은 공항은 직접 골라요"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "숙소에서 언제 나설지 물으면 항공권 시각을 쓰고 말하지 않은 공항은 직접 골라요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "ja-JP",
+  "status": "pass",
+  "parent": "후보로 말한 항공편 시각은 비워 두고 이미 정해 둔 같은 날 시각도 지켜요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "zh-CN",
+  "status": "pass",
+  "parent": "후보로 말한 항공편 시각은 비워 두고 이미 정해 둔 같은 날 시각도 지켜요"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "후보로 말한 항공편 시각은 비워 두고 이미 정해 둔 같은 날 시각도 지켜요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "내일 새벽 두 시 비행기면 숙소에서 출발하고 귀국일 아침 관광을 비워요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "예전 공항 카드와 대화가 다른 탭에서 고친 귀국편을 덮어쓰지 않아요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영해 한국어로 주문해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "320px",
+  "status": "pass",
+  "parent": "공유 시연 링크를 열면 일정 입력 없이 우천 경로와 한국어 주문을 체험해요"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "390px",
+  "status": "pass",
+  "parent": "공유 시연 링크를 열면 일정 입력 없이 우천 경로와 한국어 주문을 체험해요"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-scenarios.test.cjs",
+  "name": "공유 시연 링크를 열면 일정 입력 없이 우천 경로와 한국어 주문을 체험해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-storyboard-walk.test.cjs",
+  "name": "320px: Walk to Seoul Station",
+  "status": "pass",
+  "parent": "the moving map prompts boarding at the station or bus stop on phone screens"
+ },
+ {
+  "suite": "browser",
+  "depth": 1,
+  "file": "tests/majung-storyboard-walk.test.cjs",
+  "name": "390px: Walk to the bus transfer center",
+  "status": "pass",
+  "parent": "the moving map prompts boarding at the station or bus stop on phone screens"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-storyboard-walk.test.cjs",
+  "name": "the moving map prompts boarding at the station or bus stop on phone screens",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-storyboard-walk.test.cjs",
+  "name": "back and reset cancel a simulated walk before it can change the next direction",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/majung-storyboard-walk.test.cjs",
+  "name": "reduced motion jumps to arrival and the replay still supports manual progress",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "the home hotel shortcut uses the saved arrival airport without assuming Incheon",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "귀국 출발지를 다시 말하면 지난 경유지와 이름이 겹치는 숙소를 건너뛰어요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "오늘 귀국한다고 말해도 예전에 등록한 귀국편은 그 날짜에 남겨 둬요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "귀국일에는 고른 출발지, 숙소, 저장한 일정, 추천 장소 순으로 보여줘요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "전날 추천은 날짜와 함께 직접 고를 수 있고 입국 목적지에는 섞이지 않아요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "마지막 방문지에서 공항으로 간다고 하면 저장한 그날의 출발지를 써요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "입국 공항을 함께 언급해도 귀국편 공항을 골라요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "두 공항 중 어디인지 물으면 공항 선택을 보여줘요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "다른 도시의 등록 공항으로 택시 경로를 만들지 않아요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "숙소 출발 시각을 귀국편 비행 시각에 덮어쓰지 않아요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "말한 숙소 이름을 입국 카드와 지도 목적지에 그대로 써요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "숙소 이름 속 역명과 마침표를 살리고 이름이 없으면 직접 입력을 열어 둬요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "첫날 관광도 함께 물으면 두 번째 문장을 빼고 입국 목적지를 기억해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "입국 뒤 구경할 곳을 숙소 이동의 도착지로 넣지 않아요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "계단 없는 공항길을 물으면 일반 길찾기 대신 직원에게 보여줄 질문을 남겨요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "계단 회피를 등록했으면 귀국편에서도 확인할 구간을 보여줘요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "말해 둔 여행 기간은 공항 카드에도 여행 기간으로 표시해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "자정 직후 귀국편에도 등록한 명동역 호텔을 지도 출발지로 써요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "관광을 12월 1일까지 저장해도 11월 29일 귀국일과 그날 마지막 장소를 보여줘요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "일본어와 중국어로 말한 숙소와 항공편만 지도와 비행 시각에 써요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "항공편이 세 시인지 묻기만 하면 저장한 귀국 시각을 유지해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "귀국길의 열차나 호텔 출발 시각을 항공편 시각으로 쓰지 않아요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "탑승권 시각을 말하면 호텔 출발 시각과 구분해 그날 귀국편에 써요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-journey.test.cjs",
+  "name": "공항 선택이 저장되지 않으면 이전 편과 대화를 유지해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "서귀포에서 제주시까지 이동할 시간이 있어야 오후 방문을 넣어요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "서울과 부산 박물관은 출발역에서 입구까지 걸어가는 시간을 써요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "도시 이름이 붙은 시청 약속을 그 도시에 남겨요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "광안리 예약이 있는 날에는 제주 관람을 끼워 넣지 않아요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "직접 적은 부산박물관 예약이 있는 날에는 제주 관람을 넣지 않아요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "당일 입국·귀국이면 공항 카드에서 바꾼 두 시각 사이에만 방문해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "귀국길에 서귀포 숙소를 경유하면 돌아가는 시간도 남겨요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "같은 날 다른 도시의 공항을 이용하면 시내 이동으로 가정하지 않아요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "자정 직후 귀국편은 전날 야경이 끝나는 시각까지 확인해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "이미 끝난 예약 뒤에는 그 장소에서 다음 방문까지 이동해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "공항을 고르기 전에도 날짜와 시각이 정해진 귀국편은 비워 둬요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "귀국편 시각이 미정이면 그날 아침 관람을 잡지 않아요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "제주 도착 기록이 있으면 이미 끝난 부산 방문을 남기고 제주 남은 시간만 짜요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "친구와 부모님 모두 가능한 야경을 남기고 저녁 예약을 먼저 지켜요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "이동 후 마지막 입장과 관람 종료가 모두 가능한지 확인해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "정기 휴관일에는 부산과 제주의 박물관을 건너뛰어요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "여행 중 직접 적어 둔 장소는 비가 와도 다시 추천하지 않아요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "일본어와 중국어 화면에서 본 이름으로 예약해도 같은 장소를 알아봐요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "영어로 다시 열어도 이전 언어로 직접 적은 예약을 알아봐요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "덕수궁 야경은 관람 중 비가 오면 다음 마른 시간에 시작해요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-routing.test.cjs",
+  "name": "서울 예보와 당일 비 제보는 해당 도시와 날짜에만 써요",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "Wi-Fi HTTP에서도 저장 항목마다 다른 ID를 만든다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "기본 장소명은 화면 언어를 따르고 저장 ID와 교체 자격을 유지한다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "기존 일본어 기본명만 복원하고 사용자가 편집한 이름과 근거 없는 이름은 보존한다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "부분 재계획은 빈 날짜와 수동 예약을 보존하며 실패한 저장은 다시 적용할 수 있다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "두 탭이 같은 이전 일정에서 동시에 저장하면 먼저 저장한 일정을 보존한다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "다른 탭에 새로 저장한 예약은 이전 미리보기로 덮어쓰지 않는다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "다른 탭에서 고친 연결 교통비는 지난 초안을 다시 눌러도 보존한다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "말한 여행 기간과 방문을 함께 저장하고 실패하면 예시 날짜로 되돌린다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "첫날·예시 도착일부터의 요청과 이미 정한 여행은 방문만 저장한다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "직접 고른 오후 행만 바꾸고 취소와 저장 실패 때에는 원래 행을 유지한다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "잠금·경과·연결 지출·이동 시간이 부족한 제안은 적용하지 않는다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "서울 밖에는 서울 대안을 내지 않고 당일 휴관 후보도 제외한다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "일본어로 표시한 취소와 적용 버튼도 고른 행에만 동작한다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "다른 탭에서 18시 약속을 수정하면 채팅의 예전 변경안도 저장을 멈춘다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "서울 비 재계획은 같은 날의 부산 방문·다른 날짜·교통 예약·끝난 방문을 보존한다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "당일만 다시 짜도 같은 여행의 다른 날에 저장한 박물관은 반복하지 않는다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-save.test.cjs",
+  "name": "자정을 지나면 새 미리보기가 필요하고 일반 프로필에서 과거 시연을 저장하지 않는다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-weather.test.cjs",
+  "name": "방문일에 남은 강수 예보를 해당 한 시간의 시작 시각에 연결한다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-weather.test.cjs",
+  "name": "현재 예보가 없어도 저녁 예보와 박물관 휴관 근거를 각각 보존한다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-weather.test.cjs",
+  "name": "사용자 비 제보와 시연은 시간대별 예보로 표시하지 않고 다른 도시에 서울 자료를 쓰지 않는다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-weather.test.cjs",
+  "name": "저녁에 비가 와도 지금 예보의 확인 여부와 박물관 공지를 함께 보여준다",
+  "status": "pass"
+ },
+ {
+  "suite": "browser",
+  "depth": 0,
+  "file": "tests/planner-weather.test.cjs",
+  "name": "박물관 기본 정보 수집과 자정 뒤 공지 조회는 각각의 한국 날짜로 표시한다",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "tests/test_planner_sources.py",
+  "name": "test_branch_notice_does_not_close_the_main_building · MuseumEvidenceTest",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "tests/test_planner_sources.py",
+  "name": "test_conflicting_or_incomplete_evidence_never_confirms_a_closure · MuseumEvidenceTest",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "tests/test_planner_sources.py",
+  "name": "test_missing_board_has_no_live_confirmation · MuseumEvidenceTest",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "tests/test_planner_sources.py",
+  "name": "test_page_redesign_does_not_overwrite_last_good_basics · MuseumEvidenceTest",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "tests/test_planner_sources.py",
+  "name": "test_single_day_main_building_closure · MuseumEvidenceTest",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_codex_menu_relay.py",
+  "name": "test_visitor_approval_origin_and_image_validation · MenuRelayTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_codex_menu_relay.py",
+  "name": "test_worker_receives_one_approved_image_and_only_its_result_reaches_the_visitor · MenuRelayTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_codex_menu_relay.py",
+  "name": "test_worker_state_menu_only_and_authentication · MenuRelayTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_phone_preview.py",
+  "name": "test_authorized_transit_reuses_server_provider_with_no_store · PhonePreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_phone_preview.py",
+  "name": "test_authorized_weather_accepts_city_and_gps_queries · PhonePreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_phone_preview.py",
+  "name": "test_chat_photo_requires_explicit_provider_and_dispatches_one_specialist · PhonePreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_phone_preview.py",
+  "name": "test_disabled_photos_report_availability_before_capture · PhonePreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_phone_preview.py",
+  "name": "test_each_supported_method_requires_authentication · PhonePreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_phone_preview.py",
+  "name": "test_loopback_preserves_same_origin_post_and_preview_rejects_large_bodies · PhonePreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_phone_preview.py",
+  "name": "test_only_registered_public_host_and_its_https_origin_are_allowed · PhonePreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_phone_preview.py",
+  "name": "test_photo_opt_in_enables_only_authenticated_same_origin_photo_routes · PhonePreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_phone_preview.py",
+  "name": "test_scope_keeps_static_assets_and_excludes_other_api_routes · PhonePreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_a_given_flight_time_is_acknowledged_not_asked_again · DepartureTimeWithoutFlight",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_answers_with_the_travelers_own_time_or_without_times_stay · DepartureTimeWithoutFlight",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_clock_minutes_reads_every_written_form · DepartureTimeWithoutFlight",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_copied_default_time_becomes_a_flight_question · DepartureTimeWithoutFlight",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_hour_only_answers_without_a_given_time_are_also_blocked · DepartureTimeWithoutFlight",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_travel_time_in_every_written_form · DepartureTimeWithoutFlight",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_other_messages_stay_as_they_are · KoreanQuestionParagraph",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_trailing_question_moves_to_its_own_paragraph · KoreanQuestionParagraph",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_replies_that_already_have_a_question_or_are_not_about_access_stay · MissingKoreanQuestion",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_topic_question_is_added_when_the_model_left_it_out · MissingKoreanQuestion",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_a_new_flight_question_does_not_reuse_numbers_from_an_earlier_one · PlannerOrderApi",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_chat_reply_keeps_the_korean_question_in_its_own_paragraph · PlannerOrderApi",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_chat_turns_thinking_off_so_it_does_not_hold_the_shared_model · PlannerOrderApi",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_evening_airport_arrival_before_a_morning_flight · PlannerOrderApi",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_form_values_copied_from_field_defaults_are_dropped · PlannerOrderApi",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_invalid_ids_are_rejected · PlannerOrderApi",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_only_stated_preferences_and_bounded_rain_days_are_sent · PlannerOrderApi",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_rapid_requests_only_run_the_latest_waiting_one · PlannerOrderApi",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_regional_camel_case_ids_reach_the_model · PlannerOrderApi",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_stated_numbers_give_the_computed_leave_time_not_the_models_arithmetic · PlannerOrderApi",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_think_false_only_for_thinking_models · PlannerOrderApi",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_planner_order.py",
+  "name": "test_unreachable_model_and_time_limit_fail_closed · PlannerOrderApi",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_render_preview.py",
+  "name": "test_codex_worker_uses_the_verifier_without_an_openai_key · RenderPreviewConfigTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_render_preview.py",
+  "name": "test_invalid_configuration_exits_before_binding · RenderPreviewConfigTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_render_preview.py",
+  "name": "test_photo_opt_in_requires_a_server_gpt_key · RenderPreviewConfigTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_render_preview.py",
+  "name": "test_application_requires_credentials_and_exact_public_hostname · RenderPreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_render_preview.py",
+  "name": "test_demo_assets_are_available_only_after_authentication · RenderPreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_render_preview.py",
+  "name": "test_demo_audio_supports_single_byte_ranges · RenderPreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_render_preview.py",
+  "name": "test_live_location_script_is_served_with_the_phone_app · RenderPreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_render_preview.py",
+  "name": "test_map_config_only_serves_the_separate_browser_key_with_authentication · RenderPreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_render_preview.py",
+  "name": "test_mobility_posts_reach_the_expected_providers_without_caching · RenderPreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_render_preview.py",
+  "name": "test_new_design_stylesheets_load_with_the_app · RenderPreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_render_preview.py",
+  "name": "test_post_requires_the_public_https_origin_before_using_the_provider · RenderPreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_render_preview.py",
+  "name": "test_preview_does_not_serve_private_apis_or_server_source · RenderPreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_render_preview.py",
+  "name": "test_render_binds_publicly_and_probes_health_without_credentials · RenderPreviewTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_transit_stops.py",
+  "name": "test_adjacent_stops_still_include_confirmed_korean_and_english_signs · TransitStopsTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_transit_stops.py",
+  "name": "test_ambiguous_english_sign_does_not_hide_a_confirmed_korean_route · TransitStopsTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_transit_stops.py",
+  "name": "test_bundled_bus_short_code_matches_its_published_branch · TransitStopsTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_transit_stops.py",
+  "name": "test_bundled_bus_stops_to_gwangjang_market · TransitStopsTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_transit_stops.py",
+  "name": "test_bundled_seoul_bus_stops_match_the_published_order · TransitStopsTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_transit_stops.py",
+  "name": "test_bundled_subway_stops_match_the_published_order · TransitStopsTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_transit_stops.py",
+  "name": "test_bus_matches_an_english_endpoint_by_coordinates_and_preserves_direction · TransitStopsTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_transit_stops.py",
+  "name": "test_different_patterns_with_the_same_endpoints_and_count_do_not_guess · TransitStopsTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_transit_stops.py",
+  "name": "test_express_and_local_stop_counts_choose_the_published_sequences · TransitStopsTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_transit_stops.py",
+  "name": "test_numbered_english_station_name_matches_official_pronunciation · TransitStopsTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_default_menu_uses_legacy_vision_model_even_with_codex_installed · RequestValidationTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_image_status_preserves_scoped_providers_and_shared_opt_in · RequestValidationTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_legacy_menu_claude_configuration_takes_priority_over_scoped_openai · RequestValidationTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_legacy_vision_uses_windows_ocr_without_a_local_model · RequestValidationTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_local_docent_checks_ocr_and_translates_from_its_excerpt · RequestValidationTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_malformed_post_bodies_get_a_client_error · RequestValidationTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_menu_never_offers_a_number_as_a_confirmed_price_if_its_basis_is_unclear · RequestValidationTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_photo_endpoints_use_codex_and_reject_a_mismatched_provider · RequestValidationTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_receipt_does_not_count_the_final_total_as_a_purchased_item · RequestValidationTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_weather_accepts_location_in_post_body · RequestValidationTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_weather_keeps_planner_and_route_response_shapes · RequestValidationTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_alternatives_keep_bus_and_rail_segments_in_order · TransitTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_fare_and_walk_duration_are_optional · TransitTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_google_key_or_route_can_be_missing · TransitTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_gps_origin_requests_departure_now_and_keeps_transit_attribution · TransitTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_malformed_provider_routes_do_not_hide_a_valid_alternative · TransitTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_provider_errors_distinguish_credentials_and_rate_limit · TransitTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_provider_failure_is_available_to_the_map_fallback · TransitTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_reject_invalid_coordinates_and_arrival · TransitTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_route_keeps_complete_walking_geometry_in_order · TransitTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_route_schedule_includes_walking · TransitTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_transit_applies_buffer_and_removes_duplicate_routes · TransitTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_transit_response_enriches_each_ride_from_the_official_sequences · TransitTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_unavailable_stop_metadata_does_not_hide_the_ride · TransitTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_walking_steps_appear_in_order_and_only_use_provider_instructions · TransitTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_weather_alternative_searches_a_later_departure_in_korea_time · TransitTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_city_weather_can_show_direct_kma_during_an_open_meteo_outage · WeatherTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_city_weather_leaves_unavailable_kma_fields_empty · WeatherTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_city_weather_uses_the_direct_kma_feed_when_configured · WeatherTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_ecmwf_returns_probability_and_uses_the_configured_host · WeatherTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_far_date_never_requests_provider · WeatherTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_following_weather_hours_keep_provider_conditions_across_midnight · WeatherTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_grid_and_issue_rollover · WeatherTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_kma_outage_uses_labeled_ecmwf_sample · WeatherTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_kma_parses_rain_and_request_key_once · WeatherTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_kma_success_does_not_call_the_fallback · WeatherTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_missing_weather_fields_stay_missing · WeatherTests",
+  "status": "pass"
+ },
+ {
+  "suite": "python",
+  "depth": 0,
+  "file": "docs/majung/tests/test_travel.py",
+  "name": "test_provider_error_marks_cached_value_stale · WeatherTests",
+  "status": "pass"
+ }
+]

@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>마중 시퀀스 다이어그램</title>
+<link rel="stylesheet" href="../assets/doc.css">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js"></script>
+<script src="../assets/mermaid-init.js"></script>
+</head>
+<body>
+<main>
+<section class="cover">
+  <div class="brand"><i>마</i>마중 Majung</div>
+  <div class="title">
+    <small>SI 표준산출물 · MJ-SI-04</small>
+    <h1>시퀀스 다이어그램</h1>
+    <p>주요 기능 10종의 호출 순서, 외부 연동, 실패 시 대체 경로</p>
+    <table class="meta">
+      <tr><th>프로젝트</th><td>마중(Majung) · 2026 서울관광 프롬프톤 Track 1</td></tr>
+      <tr><th>문서 번호·버전</th><td>MJ-SI-04 · v1.0 · 2026-11-29</td></tr>
+      <tr><th>대상 버전</th><td><code>legacy/docs/majung</code> · main <code>498d20c</code></td></tr>
+      <tr><th>관련 문서</th><td>프로세스 흐름도 MJ-SI-02 · ERD MJ-SI-03 · 통합테스트 시나리오 MJ-SI-06</td></tr>
+      <tr><th>작성</th><td>마중 팀</td></tr>
+    </table>
+  </div>
+  <div class="foot">메시지 번호(autonumber)별 근거 위치는 각 시퀀스 아래 ‘근거’ 줄에 적었다. 경로는 <code>legacy/docs/majung/</code> 기준이며 scripts/·server/ 접두어는 생략했다.</div>
+</section>
+
+<h1 class="sec">개정 이력</h1>
+<table class="t"><thead><tr><th class="nw">버전</th><th class="nw">일자</th><th>내용</th><th class="nw">작성</th></tr></thead>
+<tr><td>v1.0</td><td class="nw">2026-11-29</td><td>최초 작성(인터페이스 22종, 시퀀스 10종)</td><td>마중 팀</td></tr></table>
+<h2>목차</h2>
+<ol class="toc">
+  <li><span>1</span>참여자</li><li><span>2</span>인터페이스 목록</li><li><span>3</span>외부 연동</li><li><span>4</span>LLM과 규칙 코드의 역할</li>
+  <li><span>SD-01</span>일정 요청 → 초안 → 저장</li><li><span>SD-02</span>비 재계획</li><li><span>SD-03</span>길찾기와 GPS 단계 안내</li><li><span>SD-04</span>내 주변 날씨</li>
+  <li><span>SD-05</span>메뉴판 사진(로컬·Render 중계)</li><li><span>SD-06</span>영수증 → 여행 지갑</li><li><span>SD-07</span>도슨트</li><li><span>SD-08</span>휴관 공지 근거</li>
+  <li><span>SD-09</span>심사 체험</li><li><span>SD-10</span>Render 로그인·헬스체크</li>
+</ol>
+
+<h1 class="sec page">1. 참여자</h1>
+<table class="t compact">
+<thead><tr><th class="nw">별칭</th><th>참여자</th><th>구현</th></tr></thead>
+<tr><td>Traveler · Judge · Teammate</td><td>여행자, 심사위원, 팀원(미리보기 사용자)</td><td>—</td></tr>
+<tr><td>Dialogue</td><td>대화 처리: 규칙 처리기 → 로컬 모델 → 기기 답변</td><td>dialogue.js</td></tr>
+<tr><td>PlannerUI · RuleEngine · SaveContext · PlannerData</td><td>플래너 화면, 일정 규칙 엔진, 저장 맥락(보존·교체 대상), 날씨·휴관 근거</td><td>planner-ui.js, planner-engine.js, planner-save.js, planner-data.js</td></tr>
+<tr><td>ChatMobility · Conditions</td><td>채팅 길찾기·날씨 카드, 예보 조회·캐시</td><td>chat-mobility.js, transit.js, conditions.js</td></tr>
+<tr><td>ChatPhoto · Records · DocentPage</td><td>채팅 사진 카드, 영수증 대조·지출, 도슨트 화면</td><td>chat-photo.js, records.js, vision.js</td></tr>
+<tr><td>JudgeWalk</td><td>심사 체험 4단계</td><td>judge-walk.js</td></tr>
+<tr><td>Server · LocalServer</td><td>로컬 서버(정적 파일 + /api)</td><td>serve.py, travel.py, transit_stops.py, planner_sources.py</td></tr>
+<tr><td>RenderPreview · MenuRelay · CodexWorker</td><td>공개 미리보기(인증), 메뉴판 중계 슬롯, 팀 PC의 Codex 작업자</td><td>render_preview.py, menu_relay.py, codex_menu_worker.py</td></tr>
+<tr><td>GoogleRoutes · KMA · OpenMeteo · OpenAI · Ollama · CodexCLI · MuseumSite</td><td>외부 시스템</td><td>3장</td></tr>
+<tr><td>LocalStorage · Geolocation · AudioTTS</td><td>브라우저 저장소, 위치, 음성</td><td>—</td></tr>
+</table>
+
+<h1 class="sec page">2. 인터페이스 목록</h1>
+<p class="small muted">로컬 <code>serve.py</code> 공통: Host가 바인드 주소와 같아야 함, POST는 Origin 일치·경로 허용 목록·크기 제한(사진 6,000,000바이트, 그 외 180,000)·JSON 객체 검사, 응답 <code>no-store</code>. 공개 미리보기 래퍼 공통: Basic 인증(<code>hmac.compare_digest</code>), 공개 호스트·HTTPS Origin, 사진이 아닌 본문 4,096바이트, 사진 동시 1건, 보안 헤더, 요청 로그 없음.</p>
+<table class="t compact">
+<thead><tr><th class="nw">메서드·경로</th><th>목적</th><th>요청 → 응답(주요)</th><th>검증·실패</th></tr></thead>
+<tr><td class="nw">GET /api/status</td><td>모델·사진 공급자 상태</td><td>→ ready, model, imageProvider, photoAutoAvailable, menu/receipt/docentProvider</td><td>Ollama 확인 2초, 실패 시 ready=false</td></tr>
+<tr><td class="nw">GET /api/maps-config</td><td>지도 브라우저 키</td><td>→ browserKey</td><td>경로 키와 같으면 빈 값</td></tr>
+<tr><td class="nw">GET /api/weather</td><td>서울 시간별 예보(플래너·홈)</td><td>→ hourly, kma{issuedAt, stale}</td><td>600초 캐시, 실패 503 → 브라우저 직접 조회</td></tr>
+<tr><td class="nw">GET·POST /api/weather</td><td>지점·시각 예보</td><td>lat, lon, at(KST) → status, source, temperature, rainChance, rainMm, hours[3], stale</td><td>형식 오류 400, 5일 창 밖 outside_window, KMA → ECMWF</td></tr>
+<tr><td class="nw">POST /api/transit</td><td>대중교통 경로</td><td>from, to, arrival|departure, buffer 0–60, lang → status, routes[minutes, walkMinutes, transfers, fareKrw, rides(intermediateStops), steps, polyline]</td><td>lang 허용 목록, 출발=도착 금지, 100일 이내. 오류 구분 credentials·rate_limit·provider_error</td></tr>
+<tr><td class="nw">POST /api/photo</td><td>사진 종류 판별 + 분석</td><td>image, lang, provider → kind, result, ignoredInstructions?</td><td>공유 공급자 없으면 503</td></tr>
+<tr><td class="nw">POST /api/menu</td><td>메뉴판 분석</td><td>image, lang, provider → items[original, translated, korean, price, priceBasis], needsRetake</td><td>base64·JPEG·4MB, 공급자 불일치 409, 없음 503</td></tr>
+<tr><td class="nw">POST /api/receipt</td><td>영수증 분석</td><td>image, provider → merchant, date, items, adjustments, total, needsReview</td><td>위와 같음</td></tr>
+<tr><td class="nw">POST /api/docent</td><td>설명판 해설</td><td>image 또는 sourceText(≤1000), lang → status, sourceText, title, explanation</td><td>sourceText 모드에서는 image 금지, 검증 2회 실패 시 원문만</td></tr>
+<tr><td class="nw">POST /api/vision</td><td>짧은 요약(레거시)</td><td>image, lang, mode → original, translation, amount</td><td>현재 클라이언트 호출처 없음</td></tr>
+<tr><td class="nw">GET·POST /api/reviews</td><td>공유 후기</td><td>쿠키 majung_author → reviews(최대 200) / 작성·삭제</td><td>소유자 아니면 403, 본문 ≤800, 별점 1–5</td></tr>
+<tr><td class="nw">GET /api/planner-evidence</td><td>당일 휴관 근거</td><td>date → base, closedIds, notices{status, checkedAt}</td><td>날짜 형식 400, 실패 시 unknown</td></tr>
+<tr><td class="nw">POST /api/planner-order</td><td>LLM 장소 순서</td><td>candidates(≤40), days, companion, pace, interests, rain, rainDays → order, model, ms</td><td>400, 1건씩 처리(12초), 바쁨 503, 최신 아님 409, 모델 없음 503</td></tr>
+<tr><td class="nw">POST /api/intent</td><td>대화 의도 해석</td><td>query, lang, history(8턴), context → action(카탈로그 안), values, message</td><td>180KB, 모델 없음 503</td></tr>
+<tr><td class="nw">GET /api/places</td><td>장소 검색</td><td>lang, q → Wikipedia 결과 + photoCredit</td><td>9초, 실패 503</td></tr>
+<tr><td class="nw">GET·HEAD /healthz</td><td>Render 헬스체크</td><td>→ 200</td><td>인증 없음</td></tr>
+<tr><td class="nw">POST /api/menu (중계)</td><td>메뉴판을 팀 PC의 Codex로</td><td>image, lang, provider=codex, menuBridgeApproved=true → items</td><td>처리 중 429, 작업자 없음 503, 최대 85초</td></tr>
+<tr><td class="nw">POST /_majung/menu-worker/next</td><td>작업자 롱폴</td><td>Bearer 토큰 → {} 또는 {id, image, lang}</td><td>토큰 SHA-256 상수시간 비교, 불일치 401, 동시 폴링 409, 최대 18초</td></tr>
+<tr><td class="nw">POST /_majung/menu-worker/result</td><td>작업자 결과 제출</td><td>id(32 hex), result(≤128KB) → {}</td><td>만료·id 불일치 409</td></tr>
+</table>
+<p class="small muted">공개 미리보기(Render)에서는 <code>/api/intent·planner-order·planner-evidence·reviews·places·vision</code>이 404다. 이 환경의 일정은 규칙 초안만 나온다.</p>
+
+<h1 class="sec page">3. 외부 연동</h1>
+<table class="t compact">
+<thead><tr><th>연동</th><th>용도</th><th>설정(환경 변수)</th><th>없거나 실패하면</th></tr></thead>
+<tr><td>Google Routes</td><td>대중교통 경로·대안(TRANSIT, KR)</td><td><code>MAJUNG_GOOGLE_ROUTES_KEY</code></td><td>unconfigured·unavailable·no_route → Google·네이버 지도 링크</td></tr>
+<tr><td>Google Maps JS</td><td>인앱 지도·GPS 핀</td><td><code>MAJUNG_GOOGLE_MAPS_BROWSER_KEY</code>(경로 키와 달라야 함)</td><td>지도 실패 안내 → 지도 앱</td></tr>
+<tr><td>기상청 단기예보</td><td>격자 예보(TMP·POP·PTY·SKY·PCP)</td><td><code>MAJUNG_KMA_SERVICE_KEY</code></td><td>ECMWF로</td></tr>
+<tr><td>Open-Meteo (ECMWF IFS)</td><td>지점 5일·서울 2일 예보</td><td>선택 <code>MAJUNG_OPEN_METEO_API_KEY</code></td><td>서버 캐시·stale → 브라우저 직접 조회</td></tr>
+<tr><td>OpenAI Responses</td><td>사진 분석(strict JSON schema, store=false)</td><td><code>MAJUNG_OPENAI_API_KEY</code>, <code>MAJUNG_OPENAI_MODEL</code>, Render는 <code>MAJUNG_ENABLE_PHOTOS=1</code></td><td>503 → 한국어 주문 카드·직접 입력</td></tr>
+<tr><td>Anthropic Messages</td><td>메뉴·도슨트 공급자 선택 가능</td><td><code>MAJUNG_MENU_/DOCENT_ANTHROPIC_KEY</code></td><td>다음 공급자</td></tr>
+<tr><td>Codex CLI</td><td>읽기 전용·도구 비활성 <code>codex exec</code></td><td><code>MAJUNG_IMAGE_PROVIDER=codex</code>, 중계는 <code>MAJUNG_CODEX_WORKER_TOKEN_SHA256</code></td><td>503 → 한국어 주문 카드</td></tr>
+<tr><td>Ollama (127.0.0.1:11434)</td><td>대화 의도, 장소 순서, 로컬 비전</td><td><code>MAJUNG_MODEL</code>, <code>MAJUNG_VISION_MODEL</code></td><td>규칙 답변·규칙 초안</td></tr>
+<tr><td>서울역사박물관 웹</td><td>이름·주소 주 1회, 당일 휴관 공지</td><td>서버 시작 시 수집</td><td>unknown(‘영업 중’으로 단정하지 않음)</td></tr>
+<tr><td>서울 정류장 공공데이터</td><td>중간 역·정류장 이름</td><td>gz 스냅샷 배포</td><td>정차 수만 표시</td></tr>
+<tr><td>Web Speech · Geolocation · 카메라</td><td>음성·위치·촬영</td><td>HTTPS, Permissions-Policy self</td><td>큰 글씨 표시, 출발지 버튼, 앨범 선택</td></tr>
+</table>
+
+<h1 class="sec page">4. LLM과 규칙 코드의 역할</h1>
+<table class="t">
+<thead><tr><th>기능</th><th>LLM이 정하는 것</th><th>규칙 코드가 정하는 것</th></tr></thead>
+<tr><td>대화 의도 <code>/api/intent</code></td><td>카탈로그 안의 액션 1개, 필드 값, 짧은 메시지(규칙 처리기가 못 잡은 경우만)</td><td>액션 허용 목록·필드 필터, 말하지 않은 기본값·항공편 시각 제거, 출발 시각 계산, 시각 단정 금지, 실행은 사용자 확인 후</td></tr>
+<tr><td>장소 순서 <code>/api/planner-order</code></td><td>후보 ID의 순서(스키마로 enum 제한)</td><td>날짜·시각·운영시간·이동·고정 약속·휴관·비. 점수 = 관심×200 + 동행 22 + (n−순위)×4 − 이동시간</td></tr>
+<tr><td>사진 분석(메뉴·영수증·도슨트)</td><td>원문·번역·가격·품목 추출, 해설 문장</td><td>스키마 강제, 가격 범위·근거 단위, 날짜·합계 행 정리, 해설 문자 체계·충실성 검증(2회), 영수증 대조와 합계 계산</td></tr>
+<tr><td>사진 속 문구</td><td>지시문이 있으면 <code>instructionsInImage</code>로 보고</td><td>지시를 실행하지 않고 경고만 표시</td></tr>
+</table>
+
+<h1 class="sec page">SD-01. 일정 요청 → 초안 → 동행 변경 → 저장</h1>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor U as Traveler
+    participant D as Dialogue
+    participant P as PlannerUI
+    participant E as RuleEngine
+    participant S as Server
+    participant L as Ollama
+    participant ST as LocalStorage
+    U->>D: 27일부터 3일간 서울 일정 짜줘
+    D->>D: 기간 해석, 도시 서울
+    D->>ST: user 턴과 planner-link 턴 저장
+    D->>P: planner scope=request start end city=seoul
+    P->>E: 규칙 초안(조건 미확인)
+    P-->>U: 초안 표시, 저장 버튼 비활성
+    par 오늘 서울 날씨
+        P->>S: GET /api/weather
+        S-->>P: 시간별 강수
+    and 당일 운영 공지
+        P->>S: GET /api/planner-evidence
+        S-->>P: closedIds, notices
+    end
+    P->>E: 조건 반영 초안, 저장 버튼 활성
+    P->>S: POST /api/planner-order 후보·동행·속도·관심·rainDays
+    alt 로컬 모델 있음
+        S->>L: api/chat 후보 ID enum 스키마
+        L-->>S: order
+        S-->>P: 200 order
+        P->>E: 순서를 점수 힌트로 재계산
+    else 모델 없음·바쁨·Render
+        S-->>P: 503 / 409 / 404, 규칙 초안 유지
+    end
+    U->>P: 부모님과
+    P-->>U: 같은 초안 갱신, 바뀐 방문 표시, 되돌리기
+    U->>P: 여행 날짜와 일정 저장
+    P->>ST: 잠금·충돌·겹침 검사 후 저장
+    P->>D: 일정을 저장했어요 · 방문 n곳
+</pre></div>
+<p class="small muted">근거: dialogue.js:927-933·1157-1206, planner-ui.js:99-213·295-343·506-557·801-860, planner-data.js:29-117, planner-model.js:104-148, planner-engine.js:280-347, planner-save.js:94-193, serve.py:340-416·989-1020·1129-1133.</p>
+
+<h1 class="sec page">SD-02. 비 재계획 (고정 예약 유지)</h1>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor U as Traveler
+    participant D as Dialogue
+    participant P as PlannerUI
+    participant SC as SaveContext
+    participant E as RuleEngine
+    participant S as Server
+    participant ST as LocalStorage
+    U->>D: 오늘 비 와서 다시 짜줘
+    D->>D: report=rain, replan=1, 오늘
+    alt 도시를 정할 수 없음
+        D-->>U: 비가 오는 곳이 어느 도시예요
+        U->>D: 서울
+    end
+    D->>P: planner scope=today report=rain
+    P->>SC: 저장 맥락(제보된 비, 오늘만)
+    SC-->>P: 보존 anchors, 교체 replaceIds
+    P->>S: GET /api/planner-evidence
+    S-->>P: 휴관 공지 상태
+    P->>E: rain=true, anchors, closedIds
+    E-->>P: 실내 후보, 고정 약속 30분 전 종료
+    P->>S: POST /api/planner-order rain=true
+    S-->>P: order 또는 실패 시 규칙 유지
+    P-->>U: 변경안 카드(빠짐·새 일정·예약 그대로·이유)
+    alt 변경안 적용
+        U->>P: Apply change
+        P->>ST: 교체 대상만 저장, anchors 유지
+        P->>D: 변경안을 적용했어요 · 18시 약속 그대로
+    else 원래대로
+        U->>P: Keep my plan
+        P->>D: 원래 일정을 유지했어요
+    else 시간 경과·다른 탭 변경
+        P-->>U: 변경안 다시 확인 또는 새로고침
+    end
+</pre></div>
+<p class="small muted">근거: planner-ui.js:100-123·154-156·194-211·288-314·594-653·796-815, planner-save.js:42-61·104-164, planner-data.js:30-38, planner-engine.js:238-243·307-310, planner-model.js:81-92. 홈 날씨 카드의 ‘Swap indoors’도 같은 결과 카드로 이어진다(chat-home.js:204-210, itinerary.js:53-82·133-160).</p>
+
+<h1 class="sec page">SD-03. 길찾기 → 경로 → GPS 단계 안내 → 도착</h1>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor U as Traveler
+    participant C as ChatMobility
+    participant G as Geolocation
+    participant S as Server
+    participant R as GoogleRoutes
+    participant T as StopData
+    participant ST as LocalStorage
+    U->>C: 길찾기
+    C->>C: 다음 일정을 목적지로
+    C->>G: getCurrentPosition(250m 이내)
+    alt 위치 사용 가능
+        G-->>C: 좌표
+    else 거부·부정확·HTTPS 아님
+        G-->>C: 오류
+        C-->>U: 출발지 버튼, 지도에서 고르기
+        U->>C: 숙소·최근 장소·역·지도 핀
+    end
+    C->>S: POST /api/transit from to buffer 15 lang
+    S->>R: computeRoutes TRANSIT 대안 포함
+    R-->>S: routes
+    S->>T: 노선 순서 대조(중간 정류장)
+    S-->>C: status ok, routes
+    alt ok
+        C-->>U: 소요·도착·빠른 길·덜 걷는 길·도착 무렵 비
+    else no_route·unavailable·unconfigured
+        C-->>U: 다시 확인, 다른 출발지, Google·네이버 지도
+    end
+    U->>C: Start
+    opt GPS 출발이고 승차 구간 있음
+        C->>G: watchPosition(승차 지점)
+        G-->>C: 45m 안, 정확도 30m 이하 2회
+        C-->>U: 승차 안내로 자동 진행
+    end
+    U->>C: 타는 곳 도착 → 탔어요
+    C-->>U: 내릴 역과 중간 역 목록
+    U->>C: 내렸어요 → 도착했어요
+    C->>ST: transitArrived 기록
+    C-->>U: 방문 기록, 음식점이면 메뉴판 찍기
+</pre></div>
+<p class="small muted">근거: chat-home.js:51-52, chat-mobility.js:205-376·399-411·426-431·455-504·544-626·650-703, transit.js:119-140·1303-1319, transit-live-location.js:7-10·95-123, serve.py:1055-1062, travel.py:462-526, transit_stops.py:85-130.</p>
+
+<h1 class="sec page">SD-04. 내 주변 날씨 (위치 허용·거부)</h1>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor U as Traveler
+    participant C as ChatMobility
+    participant G as Geolocation
+    participant W as Conditions
+    participant S as Server
+    participant K as KMA
+    participant M as OpenMeteo
+    U->>C: 내 주변 날씨
+    C->>G: getCurrentPosition(3km 이내)
+    alt 위치 허용
+        G-->>C: 좌표
+        C->>W: 좌표 소수 둘째 자리, 현재 시각
+        W->>S: POST /api/weather lat lon at
+    else 거부·미지원·HTTPS 아님
+        G-->>C: 오류
+        C-->>U: 서울 도심 날씨 버튼
+        U->>C: 서울 도심 날씨
+        W->>S: GET /api/weather 37.57 126.98
+    end
+    S->>S: 범위·형식·5일 창 검사
+    opt KMA 키 있음, 한국 범위
+        S->>K: 단기예보 격자 nx ny
+        K-->>S: TMP POP PTY SKY PCP
+    end
+    opt KMA 없음·실패
+        S->>M: ecmwf_ifs025
+        M-->>S: hourly
+    end
+    S-->>W: source, temperature, rainChance, hours, stale
+    opt 서버 실패
+        W->>M: 브라우저에서 직접 조회
+        M-->>W: hourly
+    end
+    W-->>C: 예보 또는 1시간 안의 이전 값(stale)
+    C-->>U: 요약, 출처, 시각, 날씨 자세히
+</pre></div>
+<p class="small muted">근거: chat-mobility.js:399-419·462-465·499·506-511, conditions.js:175-181·379-434, serve.py:266-272·1013-1023·1053-1054, travel.py:93-137·163-202·248-278.</p>
+
+<h1 class="sec page">SD-05. 메뉴판 사진: 로컬·OpenAI 경로와 Render 중계 → Codex 작업자</h1>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor U as Traveler
+    participant C as ChatPhoto
+    participant S as LocalServer
+    participant O as OpenAI
+    participant R as RenderPreview
+    participant Q as MenuRelay
+    participant W as CodexWorker
+    participant CX as CodexCLI
+    U->>C: 메뉴판 찍기(촬영 또는 앨범)
+    C->>C: JPEG 최대 2048px, base64 4MB 이하
+    alt 로컬 serve.py 또는 Render 사진 활성
+        C->>S: POST /api/menu image lang provider
+        S->>S: Origin·크기·공급자·JPEG 검증
+        S->>O: v1/responses strict json_schema, store false
+        O-->>S: items, needsRetake, instructionsInImage
+        S->>S: 정규화, 가격 검증
+        S-->>C: 200 items
+    else Render 중계(menuViaLocalCodex)
+        W->>R: POST menu-worker/next(Bearer, 최대 18초)
+        C-->>U: 이 메뉴판을 보낼까요(PC·Codex 전송 고지)
+        U->>C: 보내고 분석하기
+        C->>R: POST /api/menu provider=codex, menuBridgeApproved
+        R->>Q: submit(진행 중 작업 없음, 작업자 온라인)
+        Q-->>W: id, image, lang
+        W->>CX: codex exec 읽기 전용, output-schema
+        CX-->>W: JSON
+        W->>R: POST menu-worker/result id result
+        R->>Q: complete
+        Q-->>R: 85초 안의 결과
+        R-->>C: 200 items
+    end
+    Note over C,R: 409 공급자 변경 · 429 처리 중 · 503 오프라인 → 재시도 또는 한국어 주문 카드
+    C-->>U: 번역 메뉴·가격, 선택 후 한국어 듣기
+</pre></div>
+<p class="small muted">근거: chat-photo.js:20-46·1054-1103·1163-1187·1245-1273, vision.js:23-41, serve.py:743-781·810-835·1038-1094, render_preview.py:113-149, menu_relay.py:33-86, codex_menu_worker.py:19-88, codex_menu.py:12-50.</p>
+
+<h1 class="sec page">SD-06. 영수증 분석 → 주문 대조 → 여행 지갑</h1>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor U as Traveler
+    participant C as ChatPhoto
+    participant S as Server
+    participant V as VisionLLM
+    participant RC as Records
+    participant ST as LocalStorage
+    U->>C: 영수증 촬영
+    C->>S: POST /api/receipt(또는 /api/photo)
+    S->>V: 영수증 지시문과 스키마
+    V-->>S: merchant date items adjustments total
+    S->>S: 날짜 ISO, 금액 범위, 합계 행 제외
+    S-->>C: readable 결과
+    C->>C: 결과 검증, 현재 주문 스냅샷
+    C->>RC: receiptComparison(주문 대 청구)
+    RC-->>C: rows, unmatched, 계산 차이
+    alt 합계 없음·검토 필요
+        C-->>U: 확인하고 저장, 다시 찍기
+        U->>RC: 원본 보며 수정 후 저장
+        RC->>ST: 중복 확인 후 expenses 추가
+    else 차이 있음
+        C-->>U: 차이 배지, 직원에게 보여줄 문장
+        U->>C: Save as charged
+        C->>ST: expenses 추가
+    else 일치·주문 없음
+        U->>C: 여행 지갑에 저장
+        C->>ST: expenses 추가, 주문 비움
+    end
+    C-->>U: 저장 완료 + 실행 취소
+</pre></div>
+<p class="small muted">근거: chat-photo.js:113-124·544-691·1070-1098·1280-1286, serve.py:202-241·905-935·1119, records.js:79-95·171-205, app.js:935-989.</p>
+
+<h1 class="sec page">SD-07. 도슨트 (언어 변경 시 원문 재사용)</h1>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor U as Traveler
+    participant C as DocentPage
+    participant S as Server
+    participant V as VisionLLM
+    U->>C: 해설 언어 선택, 설명판 촬영
+    C->>S: POST /api/docent image lang provider
+    alt 공급자 Ollama
+        S->>V: 전사(Windows OCR 힌트)
+        V-->>S: sourceText
+    else OpenAI·Claude·Codex
+        S->>V: 전사와 설명 동시
+        V-->>S: sourceText, title, explanation
+    end
+    alt 원문 없음
+        S-->>C: unreadable
+    else 원문 있음
+        S->>S: 문자 체계 2/3 검사, 용어 검사
+        S->>V: 충실성 검사
+        V-->>S: 판정
+        S-->>C: readable·partial 또는 2회 실패 시 translation_unavailable
+    end
+    C-->>U: 짧은 해설, 해설 듣기
+    U->>C: 해설 언어 변경
+    C->>S: POST /api/docent sourceText lang(이미지 없음)
+    S-->>C: 새 언어 해설
+</pre></div>
+<p class="small muted">근거: vision.js:298-455, serve.py:169-199·713-719·842-898·1084-1088. 채팅 카드의 언어 변경은 메뉴 카드에만 있고 사진을 다시 보낸다(chat-photo.js:771-773).</p>
+
+<h1 class="sec page">SD-08. 휴관 공지 근거</h1>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    participant SV as Server
+    participant PS as PlannerSources
+    participant MU as MuseumSite
+    participant P as PlannerUI
+    participant D as PlannerData
+    participant E as RuleEngine
+    SV->>PS: start_catalog(서버 시작)
+    PS->>PS: museum.json 복원
+    loop 7일마다, 실패 시 5분 뒤
+        PS->>MU: 이용안내 페이지
+        MU-->>PS: 공식 명칭·주소
+        PS->>PS: 캐시 원자적 교체
+    end
+    P->>D: plannerConditions(오늘·서울)
+    D->>SV: GET /api/planner-evidence
+    SV->>PS: evidence(day)
+    PS->>MU: 공지 게시판(3초, 실패 시 curl)
+    MU-->>PS: 공지 제목
+    PS->>PS: 본관·날짜·휴관 판정
+    PS-->>SV: base, closedIds, notices
+    SV-->>D: 200
+    alt closed, 방문일이 오늘
+        D-->>P: closedIds history
+        P->>E: 서울역사박물관 제외
+    else no_match·unknown·오류
+        D-->>P: 공지 상태만
+        P->>E: 정규시간 기준
+    end
+</pre></div>
+<p class="small muted">근거: serve.py:989-994·1228, planner_sources.py:13-178, planner-data.js:29-60, planner-engine.js:307, planner-ui.js:454-483. 공지가 없다는 사실만으로 ‘영업 중’이라고 표시하지 않는다.</p>
+
+<h1 class="sec page">SD-09. 심사 체험 (/?judge=market#home)</h1>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor J as Judge
+    participant B as Browser
+    participant R as RenderPreview
+    participant JW as JudgeWalk
+    participant CP as ChatPhoto
+    participant A as AudioTTS
+    J->>B: judge=market으로 열기
+    B->>R: GET / (Basic 인증)
+    R-->>B: index.html, 스크립트
+    B->>JW: 심사 체험 등록
+    B->>B: sessionStorage 예시 일정
+    B->>R: GET /api/status
+    R-->>B: 사진 공급자 상태
+    JW-->>J: 1 다음 일정 광장시장
+    J->>JW: Get directions
+    JW-->>J: 2 강수 80%, 덜 걷는 길·빠른 길
+    J->>JW: 덜 걷는 길
+    JW-->>J: 3 150번 버스, 승하차 정류장
+    J->>JW: Simulate arrival
+    JW-->>J: 4 메뉴판 찍기 또는 예시 메뉴
+    alt 사진 분석 가능
+        J->>CP: 메뉴판 찍기(SD-05)
+    else 사진 불가
+        J->>CP: 한국어 주문 카드
+        CP->>A: one-of-these-ko.wav
+    else 예시 메뉴
+        J->>CP: 메뉴 선택
+        CP->>A: 녹음 음성, 실패 시 speechSynthesis
+    end
+    J->>JW: Finish visit
+    JW-->>J: 체험 완료
+</pre></div>
+<p class="small muted">근거: judge-walk.js:3-159, app.js:2-7, assistant.js:357-366, chat-photo.js:42-80, render_preview.py:40-93. 위치·날씨·경로는 예시 데이터이며 서버의 경로·날씨 API를 부르지 않는다.</p>
+
+<h1 class="sec page">SD-10. Render 로그인 · /healthz · /api/status</h1>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    participant RP as RenderPlatform
+    participant RS as RenderPreview
+    actor U as Teammate
+    participant B as Browser
+    RP->>RS: render_preview.py 시작, 환경 변수 검증
+    RP->>RS: GET /healthz
+    RS-->>RP: 200(인증 없음)
+    U->>B: onrender.com 주소
+    B->>RS: GET /
+    RS->>RS: Host 확인, Authorization 비교
+    RS-->>B: 401 WWW-Authenticate Basic
+    U->>B: majung과 비밀번호
+    B->>RS: GET / Authorization Basic
+    RS-->>B: 200 index.html, 보안 헤더
+    B->>RS: GET /api/status
+    alt 중계 설정됨
+        RS-->>B: menuViaLocalCodex, menuProvider codex 또는 빈 값
+    else 사진 활성(OpenAI)
+        RS-->>B: imageProvider openai
+    else 기본
+        RS-->>B: ready false, 공급자 빈 값
+    end
+    B->>B: 메뉴판 찍기 또는 한국어 주문 카드 결정
+</pre></div>
+<p class="small muted">근거: render.yaml:9-16, render_preview.py:30-31·75-97·159-183, phone_preview.py:23·37-38·46-99, menu_relay.py:39-41, assistant.js:366-376. 공개 저장소 전환(2026-11-29)에 따라 비밀번호는 저장소 문서에서 제거했고, Render의 <code>MAJUNG_PREVIEW_PASSWORD</code>를 새 값으로 교체해야 한다.</p>
+</main>
+</body>
+</html>

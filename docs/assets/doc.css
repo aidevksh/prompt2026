@@ -1,0 +1,94 @@
+/* Shared print stylesheet for Majung deliverables (A4, rendered to PDF with Chrome). */
+:root {
+  --ink: #251c37; --muted: #5a536a; --line: #d9d2e4; --soft: #f4f0fa; --wash: #ebe2fb;
+  --accent: #392460; --accent-2: #6a4aa0; --mint: #e8f2eb; --mint-ink: #26523b;
+  --warn: #fff1d1; --warn-ink: #6a4700; --danger: #fde7e9; --danger-ink: #8c1d2a;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; color: var(--ink); background: #fff; font: 10pt/1.62 "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Segoe UI", system-ui, sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+a { color: var(--accent-2); text-decoration: none; }
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88em; }
+main { max-width: 186mm; margin: 0 auto; }
+@media screen { body { background: #efebf5; } main { background: #fff; margin: 24px auto; padding: 18mm 14mm; box-shadow: 0 6px 24px #251c371a; } }
+
+/* cover */
+.cover { min-height: 255mm; display: flex; flex-direction: column; justify-content: space-between; break-after: page; padding: 6mm 2mm 0; }
+.cover .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 13pt; color: var(--accent); }
+.cover .brand i { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: #fff; font-style: normal; font-size: 12pt; }
+.cover .title { margin-top: 48mm; }
+.cover .title small { display: block; font-size: 11pt; font-weight: 700; color: var(--accent-2); letter-spacing: .04em; }
+.cover .title h1 { margin: 6px 0 10px; font-size: 30pt; line-height: 1.2; letter-spacing: -.02em; }
+.cover .title p { margin: 0; font-size: 12pt; color: var(--muted); }
+.cover table.meta { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin-top: 18mm; }
+.cover table.meta th { width: 34mm; text-align: left; color: var(--muted); font-weight: 700; padding: 6px 8px; border-top: 1px solid var(--line); }
+.cover table.meta td { padding: 6px 8px; border-top: 1px solid var(--line); }
+.cover .foot { font-size: 8.5pt; color: var(--muted); border-top: 2px solid var(--accent); padding-top: 8px; }
+
+/* headings */
+h1, h2, h3, h4 { line-height: 1.3; break-after: avoid; }
+h1.sec { font-size: 16pt; margin: 0 0 4mm; padding-bottom: 2mm; border-bottom: 2px solid var(--accent); color: var(--accent); }
+h2 { font-size: 13pt; margin: 8mm 0 3mm; }
+h3 { font-size: 11pt; margin: 6mm 0 2mm; color: var(--accent); }
+h4 { font-size: 10pt; margin: 4mm 0 1.5mm; }
+.page { break-before: page; }
+p { margin: 0 0 2.4mm; }
+ul, ol { margin: 0 0 3mm; padding-left: 5.5mm; }
+li { margin: .6mm 0; }
+.lead { font-size: 10.5pt; }
+.muted { color: var(--muted); }
+.small { font-size: 8.6pt; }
+
+/* tables */
+table.t { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 8.8pt; line-height: 1.5; }
+table.t th, table.t td { border: 1px solid var(--line); padding: 4px 6px; text-align: left; vertical-align: top; }
+table.t th { background: var(--soft); font-weight: 700; color: var(--ink); }
+table.t thead { display: table-header-group; }
+table.t tr { break-inside: avoid; }
+table.t td.c, table.t th.c { text-align: center; }
+table.t td.nw, table.t th.nw { white-space: nowrap; }
+table.t.kv th { width: 30mm; }
+table.compact { font-size: 8.2pt; }
+table.compact th, table.compact td { padding: 3px 5px; }
+
+/* boxes */
+.box { border: 1px solid var(--line); border-radius: 6px; padding: 3mm 4mm; margin: 2mm 0 4mm; break-inside: avoid; }
+.box.hl { background: var(--wash); border-color: transparent; }
+.box.ok { background: var(--mint); color: var(--mint-ink); border-color: transparent; }
+.box.warn { background: var(--warn); color: var(--warn-ink); border-color: transparent; }
+.box.danger { background: var(--danger); color: var(--danger-ink); border-color: transparent; }
+.box b.t { display: block; margin-bottom: 1mm; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; }
+.tag { display: inline-block; padding: 0 6px; border-radius: 99px; font-size: 7.8pt; font-weight: 700; background: var(--soft); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+.tag.p0 { background: var(--accent); color: #fff; border-color: transparent; }
+.tag.ok { background: var(--mint); color: var(--mint-ink); border-color: transparent; }
+.tag.warn { background: var(--warn); color: var(--warn-ink); border-color: transparent; }
+.tag.no { background: var(--danger); color: var(--danger-ink); border-color: transparent; }
+blockquote { margin: 2mm 0 3mm; padding: 2.5mm 4mm; border-left: 3px solid var(--accent-2); background: var(--soft); }
+pre.code { white-space: pre-wrap; background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 3mm; font-size: 8pt; line-height: 1.45; break-inside: avoid; }
+
+/* toc */
+.toc { columns: 2; column-gap: 8mm; font-size: 9.5pt; margin: 2mm 0 6mm; padding: 0; list-style: none; }
+.toc li { break-inside: avoid; padding: 1mm 0; border-bottom: 1px dotted var(--line); }
+.toc li span { color: var(--muted); margin-right: 3mm; font-family: ui-monospace, Menlo, monospace; }
+
+/* figures & diagrams */
+figure { margin: 3mm 0 5mm; break-inside: avoid; }
+figure figcaption { font-size: 8.6pt; color: var(--muted); margin-top: 1.5mm; }
+.diagram { border: 1px solid var(--line); border-radius: 6px; padding: 3mm; background: #fff; text-align: center; break-inside: avoid; }
+.diagram svg { max-width: 100%; height: auto; }
+pre.mermaid { margin: 0; background: transparent; font-size: 8pt; }
+
+/* screen spec layout */
+.screen { display: grid; grid-template-columns: 62mm 1fr; gap: 5mm; align-items: start; break-inside: avoid; margin: 2mm 0 5mm; }
+.screen img { width: 62mm; border: 1px solid var(--line); border-radius: 8px; display: block; }
+.screen .spec table.t { margin-top: 0; }
+.screen-head { display: grid; grid-template-columns: auto 1fr auto; gap: 3mm; align-items: baseline; margin: 0 0 2mm; padding: 2mm 3mm; background: var(--soft); border-radius: 6px; break-after: avoid; }
+.screen-head b { font-size: 11pt; }
+.screen-head code { color: var(--accent); font-weight: 700; }
+.screen-head span { color: var(--muted); font-size: 8.6pt; }
+.num { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 99px; background: #e5484d; color: #fff; font-size: 7.6pt; font-weight: 800; }
+
+@media print { .diagram svg { max-height: 236mm; } }
