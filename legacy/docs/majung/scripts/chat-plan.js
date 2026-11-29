@@ -225,9 +225,14 @@ function chatPlanSources(session, notes) {
     conditions.venueEvidence ? "" : t("정규시간 기준 / 당일 공지 미확인", "Regular hours / same-day notices unverified");
   const more = '<a class="ma-plan-more" href="#planner?' + esc(new URLSearchParams(findTurn(session.chat)?.params || {}).toString()) + '">' +
     esc(t("플래너에서 자세히", "Open in planner")) + '</a>';
-  return '<p class="ma-plan-src">' + [mode, hours].filter(Boolean).map(esc).join(" · ") + ' · ' + plannerEvidence(session) +
+  // Links sit on their own line at full tap size; the source line names the weather service as text.
+  const weather = conditions.checkedAt && /^https?:\/\//.test(conditions.sourceUrl || "") && !conditions.sample && conditions.rainSource !== "reported"
+    ? '<a class="ma-plan-more" target="_blank" rel="noopener noreferrer" href="' + esc(conditions.sourceUrl) + '">' +
+      esc(t("날씨 출처", "Weather source")) + ' · Open-Meteo</a>' : "";
+  return '<p class="ma-plan-src">' + [mode, hours].filter(Boolean).map(esc).join(" · ") + ' · ' + plannerEvidence(session, { link: false }) +
     ' · ' + esc(t("이동 시간은 추정치", "Travel times are estimates")) + '</p>' +
-    notes.map(note => '<p class="ma-plan-note">' + esc(note) + '</p>').join("") + more;
+    notes.map(note => '<p class="ma-plan-note">' + esc(note) + '</p>').join("") +
+    '<div class="ma-plan-links">' + weather + more + '</div>';
 }
 
 // The kind and dates with the card's state beside them, then the title on its own line.
