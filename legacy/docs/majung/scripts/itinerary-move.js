@@ -300,11 +300,12 @@ function itineraryMoveCard(row) {
     '<small class="ma-day-label">' + icon("calendar") + esc(label) + '</small>';
   if (row.state === "blocked") {
     // What stays: the stop itself and, when it was in the way, the other stop or booking.
+    // Spaces between the parts keep each row readable as one sentence, also for screen readers.
     const stays = '<div class="ma-move-diff"><p class="ma-move-row" data-change="kept"><b>' + esc(t("그대로", "Unchanged")) +
-      '</b><time>' + esc(moveWhen(row.before)) + '</time><strong>' + esc(nameOf(row.before)) + '</strong></p>' +
+      '</b> <time>' + esc(moveWhen(row.before)) + '</time> <strong>' + esc(nameOf(row.before)) + '</strong></p>' +
       (row.other ? '<p class="ma-move-row" data-change="' + (row.other.locked ? "fixed" : "other") + '"><b>' +
-        esc(row.other.locked ? t("고정 약속", "Fixed booking") : t("겹치는 일정", "In the way")) + '</b><time>' +
-        esc(moveWhen(row.other) + (row.other.end ? "–" + row.other.end : "")) + '</time><span>' + esc(nameOf(row.other)) + '</span></p>' : "") +
+        esc(row.other.locked ? t("고정 약속", "Fixed booking") : t("겹치는 일정", "In the way")) + '</b> <time>' +
+        esc(moveWhen(row.other) + (row.other.end ? "–" + row.other.end : "")) + '</time> <span>' + esc(nameOf(row.other)) + '</span></p>' : "") +
       '</div>';
     const detail = row.other ? "" : row.text.split(" · ").slice(1).join(" · ");
     const retry = row.suggest && !row.done ? button("chat/move/" + row.id, moveSuggestLabel(row), "chip", "clock") : "";
@@ -314,10 +315,10 @@ function itineraryMoveCard(row) {
   const name = nameOf(row.after);
   const later = (row.kept || []).find(stop => stop.date === row.after.date && stop.time > row.after.time);
   const diff = '<div class="ma-move-diff">' +
-    '<p class="ma-move-row" data-change="before"><b>' + esc(t("옮기기 전", "Before")) + '</b><time>' + esc(moveWhen(row.before)) +
-    '</time><del>' + esc(nameOf(row.before)) + '</del></p>' +
-    '<p class="ma-move-row" data-change="after"><b>' + esc(t("옮긴 뒤", "After")) + '</b><time>' + esc(moveWhen(row.after)) +
-    '</time><strong>' + esc(name) + '</strong>' + (later ? '<small>' + esc(t("{time} 고정 약속 전", "Before your {time} booking")
+    '<p class="ma-move-row" data-change="before"><b>' + esc(t("옮기기 전", "Before")) + '</b> <time>' + esc(moveWhen(row.before)) +
+    '</time> <del>' + esc(nameOf(row.before)) + '</del></p>' +
+    '<p class="ma-move-row" data-change="after"><b>' + esc(t("옮긴 뒤", "After")) + '</b> <time>' + esc(moveWhen(row.after)) +
+    '</time> <strong>' + esc(name) + '</strong>' + (later ? ' <small>' + esc(t("{time} 고정 약속 전", "Before your {time} booking")
       .replace("{time}", later.time)) + '</small>' : '') + '</p></div>';
   const kept = (row.kept || []).map(stop => lock + esc(moveWhen(stop) + " · " + nameOf(stop)) +
     ' <b>' + esc(t("예약 그대로", "Booking unchanged")) + '</b></p>').join("");
