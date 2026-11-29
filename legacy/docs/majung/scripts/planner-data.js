@@ -33,13 +33,15 @@ async function plannerConditions(now, sampleScenario = "", city) {
     : today && seoul ? plannerWeather(now) : { note: "해당 날짜·지역 날씨 미확인" };
   const checkVenue = today && seoul && (!sampleScenario || reported) &&
     ["http:", "https:"].includes(location.protocol);
-  const [conditions, venueEvidence] = await Promise.all([
-    weather, checkVenue ? plannerVenueEvidence(now.date) : null,
+  // Rain the traveler reported still comes with the forecast's numbers when there are any.
+  const [conditions, venueEvidence, forecast] = await Promise.all([
+    weather, checkVenue ? plannerVenueEvidence(now.date) : null, reported && today && seoul ? plannerWeather(now) : null,
   ]);
   const closed = venueEvidence?.notices.status === "closed" &&
     venueEvidence.closedIds.includes("history") && now.date === koreaClock().date;
+  const numbers = forecast && { tempByHour: forecast.tempByHour, chanceByHour: forecast.chanceByHour, chanceSource: forecast.chanceSource };
   return {
-    ...result, ...conditions, venueEvidence,
+    ...result, ...conditions, ...numbers, venueEvidence,
     ...(closed ? { closedIds: ["history"], closureDate: now.date } : {}),
     note: conditions.note + " · " + (closed ? "서울역사박물관 당일 휴관 공지" : unverifiedClosure),
   };
@@ -75,13 +77,39 @@ function plannerRainByHour(hourly, now) {
   return rainByHour;
 }
 
+// Temperature at each hour and the chance of rain in the hour after it, from now to midnight.
+// Each value comes from the first model that has it (KMA, then Open-Meteo, then ECMWF); a missing value stays out.
+function plannerHourlyNumbers(hourly, now) {
+  const tempByHour = {}, chanceByHour = {};
+  let chanceSource = "";
+  if (!Array.isArray(hourly?.time)) return { tempByHour, chanceByHour, chanceSource };
+  const models = [["_kma_seamless", "kma"], ["_best_match", "open-meteo"], ["", "open-meteo"], ["_ecmwf_ifs025", "ecmwf"]];
+  const value = (field, index) => index < 0 ? null :
+    models.map(([suffix, source]) => [hourly[field + suffix]?.[index], source]).find(([number]) => Number.isFinite(number));
+  const at = new Date(now.date + "T00:00:00Z");
+  for (let hour = Number(now.time.slice(0, 2)); hour < 24; hour++) {
+    const key = String(hour).padStart(2, "0") + ":00";
+    at.setUTCHours(hour);
+    const temp = value("temperature_2m", hourly.time.indexOf(at.toISOString().slice(0, 16)));
+    // Like precipitation, the chance is stamped at the end of its hour.
+    at.setUTCHours(hour + 1);
+    const chance = value("precipitation_probability", hourly.time.indexOf(at.toISOString().slice(0, 16)));
+    if (temp) tempByHour[key] = temp[0];
+    if (chance && chance[0] >= 0 && chance[0] <= 100) {
+      chanceByHour[key] = chance[0];
+      chanceSource ||= chance[1];
+    }
+  }
+  return { tempByHour, chanceByHour, chanceSource };
+}
+
 async function plannerWeather(now) {
   const sourceUrl = "https://open-meteo.com/en/docs";
   const query = new URLSearchParams({
     latitude: "37.57",
     longitude: "126.98",
     timezone: "Asia/Seoul",
-    hourly: "temperature_2m,precipitation",
+    hourly: "temperature_2m,precipitation,precipitation_probability",
     models: "kma_seamless,ecmwf_ifs025,best_match",
     forecast_days: "2",
   });
@@ -98,7 +126,7 @@ async function plannerWeather(now) {
       if (Object.values(rainByHour).some((value) => value !== null)) {
         const rain = rainByHour[forecastAt.slice(11)];
         return {
-          rain, rainByHour,
+          rain, rainByHour, ...plannerHourlyNumbers(hourly, now),
           rainSource: "forecast",
           weatherDate: now.date,
           forecastAt,

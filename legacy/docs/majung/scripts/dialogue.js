@@ -1211,7 +1211,7 @@ async function sendTravelRequest(q, starter, proposal) {
         postChatReply(reply);
       } else {
         // The draft, today's suggestion or the rain preview opens as a card in the conversation.
-        chatPlanStart(params);
+        chatPlanStart(params, q);
       }
       return;
     }

@@ -9,17 +9,32 @@
 const chatPlanRows = () => turns().filter(row => row.kind === "chat-plan");
 const chatPlanMode = session => session.replan ? "replan" : session.scope === "today" ? "today" : "draft";
 
+const chatPlanPrefs = () => ({ companion: plannerPreferences.companion, pace: plannerPreferences.pace,
+  interests: [...plannerPreferences.interests] });
+
 function chatPlanOpen(row) {
-  if (row.prefs) Object.assign(plannerPreferences, { companion: row.prefs.companion || "any", pace: row.prefs.pace || "easy" });
+  if (row.prefs) Object.assign(plannerPreferences, { companion: row.prefs.companion || "any", pace: row.prefs.pace || "easy",
+    ...(Array.isArray(row.prefs.interests) ? { interests: [...row.prefs.interests] } : {}) });
   enterPlanner(new URLSearchParams(row.params), row.id);
 }
 
+// Interests named in the request ("야경 위주로", "I love night views") are the traveler's own choice.
+const chatPlanInterestWords = {
+  history: /역사|궁궐|고궁|\bhistor(?:y|ic)|\bpalaces?\b|歴史|宮殿|历史|宫殿|古迹/i,
+  nature: /자연|공원|\bnature\b|\bparks?\b|自然|公園|公园/i,
+  view: /야경|전망|\bnight ?views?\b|\bviews?\b|skyline|夜景|展望|景色|风景/i,
+  activity: /체험|\bactivit(?:y|ies)\b|hands-on|体験|体验/i,
+  shopping: /쇼핑|\bshopping\b|ショッピング|買い物|购物/i,
+  art: /미술|전시|\bart\b|galler(?:y|ies)|美術|美术|艺术|展覧|展览/i,
+};
+
 // A request in the chat starts a new card; the card before it stays as it was last shown.
-function chatPlanStart(params) {
+function chatPlanStart(params, words = "") {
   if (ui.page !== "assistant") enterAssistant();
   for (const row of chatPlanRows()) if (row.status === "live") chatPlanFreeze(row, "replaced");
-  const row = turn("assistant", "chat-plan", { params: { ...params }, status: "live",
-    prefs: { companion: plannerPreferences.companion, pace: plannerPreferences.pace },
+  const interests = Object.keys(chatPlanInterestWords).filter(key => chatPlanInterestWords[key].test(words));
+  if (interests.length) plannerPreferences.interests = interests;
+  const row = turn("assistant", "chat-plan", { params: { ...params }, status: "live", prefs: chatPlanPrefs(),
     ...(params.report ? { reportedAt: itineraryClock().time } : {}) });
   chatPlanOpen(row);
   // Voice reads one short line; the card holds the rest.
@@ -50,9 +65,11 @@ function chatPlanDraw(session, focusStatus = false) {
   session.earlier = !!host.querySelector(".planner-earlier[open]");
   const active = host.contains(document.activeElement) ? document.activeElement : null;
   const group = active?.dataset?.planner === "quick" && active.dataset.group;
+  const view = active?.dataset?.planner === "view";
   host.innerHTML = chatPlanInner(session, row);
   if (focusStatus || active?.matches('[role="status"]')) host.querySelector('[role="status"]')?.focus({ preventScroll: !focusStatus });
   else if (group) host.querySelector('[data-planner="quick"][data-group="' + group + '"]')?.focus({ preventScroll: true });
+  else if (view) host.querySelector('[data-planner="view"]')?.focus({ preventScroll: true });
 }
 
 // The fixed booking of the day after now: the card keeps it and says so.
@@ -109,10 +126,31 @@ function chatPlanBadge(session, row) {
   if (row.status === "kept") return t("그대로 둠", "Kept");
   if (row.status === "saved") return mode === "replan" ? t("적용함", "Applied") : t("저장함", "Saved to trip");
   const { conditions } = session;
-  if ((mode !== "draft" && (session.report || conditions.rain === true))) return t("비", "Rain");
-  if (mode === "today" && conditions.rain === false && conditions.rainSource === "forecast") return t("비 소식 없음", "No rain expected");
   if (mode === "draft") return session.previous ? t("바뀜", "Draft updated") : t("저장 안 함", "Not saved");
-  return "";
+  const rain = session.report || conditions.rain === true ? t("비", "Rain") :
+    mode === "today" && conditions.rain === false && conditions.rainSource === "forecast" ? t("비 소식 없음", "No rain expected") : "";
+  return [rain, mode === "today" ? chatPlanTemperatures(conditions, session.input.now) : ""].filter(Boolean).join(" · ");
+}
+
+// "-2° → 5°": now and the warmest hour left today, only when the forecast has both (8-1).
+function chatPlanTemperatures(conditions, now) {
+  const temps = Object.entries(conditions.tempByHour || {}).filter(([hour, value]) =>
+    hour >= now.time.slice(0, 2) + ":00" && hour <= "21:00" && Number.isFinite(value)).sort();
+  if (!temps.length) return "";
+  const first = Math.round(temps[0][1]);
+  const high = Math.round(Math.max(...temps.map(([, value]) => value)));
+  return high > first ? first + "° → " + high + "°" : first + "°";
+}
+
+function chatPlanOutlook(session) {
+  const { chanceByHour, chanceSource } = session.conditions;
+  if (!chanceByHour) return "";
+  const hours = [];
+  for (let hour = Number(session.input.now.time.slice(0, 2)); hour < 24; hour++) {
+    const key = String(hour).padStart(2, "0") + ":00";
+    hours.push({ hour: key, chance: chanceByHour[key] });
+  }
+  return rainOutlook(hours, chanceSource);
 }
 
 function chatPlanKind(session) {
@@ -123,11 +161,11 @@ function chatPlanKind(session) {
 function chatPlanWhy(session, row) {
   if (chatPlanMode(session) !== "replan" || session.scope !== "today") return "";
   const c = session.conditions;
-  if (c.sample && c.rain) return t("이유: 시연용 비 · 오늘 일정만 바뀌어요", "Why: sample rain · only today changes");
-  if (c.rainSource === "reported") return t("이유: {time}에 알려준 비 · 오늘 일정만 바뀌어요", "Why: rain you reported at {time} · only today changes")
-    .replace("{time}", row.reportedAt || session.input.now.time);
-  if (c.rain === true) return t("이유: 비 예보 · 오늘 일정만 바뀌어요", "Why: rain in the forecast · only today changes");
-  return t("오늘 일정만 바뀌어요", "Only today changes");
+  const outlook = c.sample ? "" : chatPlanOutlook(session);
+  const reason = c.sample && c.rain ? t("시연용 비", "sample rain") :
+    c.rainSource === "reported" ? t("{time}에 알려준 비", "rain you reported at {time}").replace("{time}", row.reportedAt || session.input.now.time) :
+    c.rain === true && !outlook ? t("비 예보", "rain in the forecast") : "";
+  return rainWhyLine(reason, outlook) || t("오늘 일정만 바뀌어요", "Only today changes");
 }
 
 // For the booking of the day, the time to leave the stop before it (8-1). Only known places get one.
@@ -192,12 +230,12 @@ function chatPlanSources(session, notes) {
     notes.map(note => '<p class="ma-plan-note">' + esc(note) + '</p>').join("") + more;
 }
 
-// The kind and dates above, then the title with the card's state beside it.
+// The kind and dates with the card's state beside them, then the title on its own line.
 function chatPlanHead(kind, range, from, badge, title) {
-  return '<small class="ma-day-label">' + icon("calendar") + '<span>' + esc(kind) + '</span> · ' +
+  return '<div class="ma-plan-head"><small class="ma-day-label">' + icon("calendar") + '<span>' + esc(kind) + '</span> · ' +
     '<span class="planner-range">' + esc(range) + '</span>' + (from ? ' · <span>' + esc(from) + '</span>' : '') + '</small>' +
-    '<div class="ma-plan-head">' + (title ? '<h3 class="ma-plan-title">' + esc(title) + '</h3>' : '') +
-    (badge ? '<b class="ma-plan-badge">' + esc(badge) + '</b>' : '') + '</div>';
+    (badge ? '<b class="ma-plan-badge">' + esc(badge) + '</b>' : '') + '</div>' +
+    (title ? '<h3 class="ma-plan-title">' + esc(title) + '</h3>' : '');
 }
 
 function chatPlanInner(session, row) {
@@ -217,6 +255,21 @@ function chatPlanInner(session, row) {
     view.label = chatPlanShortDay(view.date) || view.label;
     for (const entry of view.entries) if (entry.at) entry.time = entry.at;
   }
+  // 6-2: after a change the card shows what changed; one chip switches the same card to the whole plan and back.
+  const changes = mode === "draft" && !!session.previous && session.preview.days.some(day => plannerDayChanged(session, day));
+  const full = !changes || !!session.full;
+  let shown = views;
+  if (!full) {
+    const unchanged = t("그대로", "Unchanged");
+    const stopsOn = date => session.preview.days.find(day => day.date === date)?.stops || [];
+    shown = views.filter(view => plannerDayChanged(session, { date: view.date, stops: stopsOn(view.date) }));
+    for (const view of shown) view.entries = view.entries.filter(entry => entry.tag && entry.tag !== unchanged);
+  }
+  const same = shown.length < views.length ? '<p class="ma-plan-same">' + esc(t("다른 날은 그대로예요", "The other days stay the same")) + '</p>' : "";
+  const taste = chatPlanKeptTaste(session);
+  // The label names what the next tap shows, so the switch needs no pressed state.
+  const toggle = changes ? '<button type="button" class="ma-plan-view" data-planner="view">' +
+    esc(full ? t("바뀐 점만 보기", "Show changes only") : t("전체 일정 보기", "Show full plan")) + '</button>' : "";
   const kept = row.status === "kept";
   const saved = !!session.saveResult?.ok;
   // Today's suggestion offers one other choice: new stops, or the first ones again when none is left.
@@ -234,10 +287,29 @@ function chatPlanInner(session, row) {
   return (lead ? '<p class="ma-plan-lead">' + esc(lead) + '</p>' : '') +
     '<div class="ma-response-card ma-day-card ma-plan-card' + (compact ? ' ma-plan-compact' : '') + '">' +
     chatPlanHead(chatPlanKind(session), plannerTitle(session), from, chatPlanBadge(session, row), chatPlanTitle(session)) +
-    '<p class="planner-source">' + plannerSituation(session).join(" · ") + '</p>' + empty +
-    views.map(view => plannerDayHtml(view, multi, "planner", 4)).join("") + earlier +
+    '<p class="planner-source">' + plannerSituation(session, { rain: !why }).join(" · ") + '</p>' + empty +
+    shown.map(view => plannerDayHtml(view, multi, "planner", 4)).join("") + same + (full ? earlier : "") +
+    (taste ? '<p class="ma-plan-kept">' + esc(taste) + '</p>' : '') +
     (why ? '<p class="ma-day-why">' + esc(why) + '</p>' : '') + actions + chatPlanSources(session, notes) + '</div>' +
-    (kept ? "" : plannerQuickChoices(session));
+    (kept ? "" : plannerQuickChoices(session, saved ? "" : toggle));
+}
+
+const chatPlanTags = id => (plannerVisits[id] || plannerRegional[id])?.tags || [];
+
+// 6-2: a stop the traveler's own interest put in the draft that the change left in place, in one line.
+function chatPlanKeptTaste(session) {
+  const chosen = session.input.interests || [];
+  if (chatPlanMode(session) !== "draft" || !session.previous || !chosen.length) return "";
+  const before = new Set(session.previous.days.flatMap(day => day.stops.map(stop => stop.id)));
+  const kept = session.preview.days.flatMap(day => day.stops.filter(stop => before.has(stop.id) &&
+    chatPlanTags(stop.id).some(tag => chosen.includes(tag))).map(stop => ({ ...stop, date: day.date })));
+  if (!kept.length) return "";
+  const tastes = chosen.filter(tag => kept.some(stop => chatPlanTags(stop.id).includes(tag)) && plannerInterests[tag])
+    .map(tag => pair(plannerInterests[tag]));
+  const stops = kept.slice(0, 2).map(stop => chatPlanShortDay(stop.date) + " " + stop.time + " " + plannerStopName(stop.id)).join(", ") +
+    (kept.length > 2 ? " " + t("외 {n}곳", "+{n} more").replace("{n}", kept.length - 2) : "");
+  return t("고른 취향 그대로 · {taste} · {stops}", "Kept for what you chose · {taste} · {stops}")
+    .replace("{taste}", tastes.join(", ")).replace("{stops}", stops);
 }
 
 // What the card showed, kept with the conversation so it reads the same after a reload.
@@ -245,7 +317,7 @@ function chatPlanSnapshot(session, row) {
   const { views } = plannerDaySections(session);
   chatPlanLeaveBy(session, views);
   return { kind: chatPlanKind(session), mode: chatPlanMode(session), range: plannerTitle(session), title: chatPlanTitle(session),
-    multi: session.displayDates.length > 1, why: chatPlanWhy(session, row),
+    multi: session.displayDates.length > 1, why: chatPlanWhy(session, row), taste: chatPlanKeptTaste(session),
     days: views.map(view => ({ label: view.label, shown: view.shown, gap: view.gap,
       entries: view.entries.map(e => ({ time: e.time, text: e.text, tag: e.tag, label: e.label, removed: !!e.removed })) })) };
 }
@@ -263,6 +335,7 @@ function chatPlanFrozen(row) {
     (snap.mode === "replan" ? t("적용함", "Applied") : t("저장함", "Saved to trip")) : t("지난 초안", "Earlier draft");
   return '<div class="ma-response-card ma-day-card ma-plan-card ma-plan-frozen">' + chatPlanHead(snap.kind, snap.range, "", badge, snap.title) +
     snap.days.map(day => plannerDayHtml(day, snap.multi, "ma-plan", 4)).join("") +
+    (snap.taste ? '<p class="ma-plan-kept">' + esc(snap.taste) + '</p>' : '') +
     (snap.why ? '<p class="ma-day-why">' + esc(snap.why) + '</p>' : '') +
     (row.statusText ? '<p class="ma-plan-done">' + esc(row.statusText) +
       (row.status === "saved" ? ' <a href="#plan">' + esc(t("내 일정 보기", "View saved itinerary")) + '</a>' : '') + '</p>' : '') + '</div>';
@@ -333,7 +406,7 @@ function chatPlanFollow(row, words) {
 function chatPlanTuned(session, words, group) {
   const row = findTurn(session.chat);
   if (!row) return;
-  row.prefs = { companion: plannerPreferences.companion, pace: plannerPreferences.pace };
+  row.prefs = chatPlanPrefs();
   if (!words) {
     persist();
     return;

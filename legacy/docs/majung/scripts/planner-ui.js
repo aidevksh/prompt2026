@@ -556,7 +556,8 @@ function plannerSavedLine(session) {
 }
 
 // The first draft is tuned with one tap, like saying "with my parents"; the card updates in place.
-function plannerQuickChoices(session) {
+// `extra` is the chat card's switch between what changed and the whole plan.
+function plannerQuickChoices(session, extra = "") {
   if (session.replan || session.report || session.scope === "today" || session.saveResult?.ok ||
       !session.preview.days.some(day => day.stops.length)) return "";
   const quick = (group, value, label, active) => '<button type="button" data-planner="quick" data-group="' + group +
@@ -565,7 +566,7 @@ function plannerQuickChoices(session) {
   return '<div class="planner-options planner-quick" role="group" aria-label="' + esc(t("코스 고치기", "Adjust the plan")) + '">' +
     quick("companion", "parents", t("부모님과", "With parents"), plannerPreferences.companion === "parents") +
     quick("companion", "kids", t("아이와", "With kids"), plannerPreferences.companion === "kids") +
-    quick("pace", relaxed ? "full" : "easy", relaxed ? t("더 알차게", "Fit more in") : t("더 여유롭게", "Slower pace"), false) + '</div>';
+    quick("pace", relaxed ? "full" : "easy", relaxed ? t("더 알차게", "Fit more in") : t("더 여유롭게", "Slower pace"), false) + extra + '</div>';
 }
 
 // A day note can mix a hard limit ("leave for the airport at 20:35") with guesses
@@ -732,14 +733,18 @@ function plannerTitle(session) {
 }
 
 // What the draft is based on: sample or reported rain, a regional demo, or an update in progress (escaped HTML).
-function plannerSituation(session) {
+// A chat card that already gives the rain in its "Why" line leaves it out here (`rain: false`).
+function plannerSituation(session, { rain = true } = {}) {
   const { input } = session;
   const showReport = session.report && !session.demo && !session.scenario;
   const conditions = session.conditions;
   const situation = [];
-  if (conditions.sample && (conditions.rain || conditions.closedIds.length)) situation.push(plannerEvidence(session));
+  const window = session.afternoon && showReport ? "12:00–18:00" : "";
+  if (!rain) {
+    if (window && conditions.rainSource === "reported") situation.push(window);
+  } else if (conditions.sample && (conditions.rain || conditions.closedIds.length)) situation.push(plannerEvidence(session));
   else if (conditions.rainSource === "reported") situation.push(esc(t("여행자가 알려준 비 · 실내 우선",
-    "Rain reported by you · indoors first") + (session.afternoon && showReport ? " · 12:00–18:00" : "")));
+    "Rain reported by you · indoors first") + (window ? " · " + window : "")));
   if (input.city !== "seoul") situation.push(esc(t("지역 시연 예시 · 당일 운영 미확인", "Regional demo · same-day hours unverified")));
   if (session.pending) situation.push(esc(t("추천 갱신 중…", "Updating…")));
   return situation;
@@ -812,6 +817,7 @@ screens.assistant = () => {
 // It returns the draft before the change so the same card can mark what moved.
 function plannerTune(session, group, value) {
   const previous = session.preview;
+  session.full = false;
   session.undo = { group, value: group === "companion" ? plannerPreferences.companion : plannerPreferences.pace };
   if (group === "companion") plannerPreferences.companion = plannerPreferences.companion === value ? "any" : value;
   if (group === "pace") plannerPreferences.pace = value;
@@ -858,6 +864,11 @@ async function plannerAct(btn, session) {
     return;
   }
   if (group === "undo-save") return chatPlanUndoSave(session);
+  if (group === "view") {
+    session.full = !session.full;
+    plannerDrawResult();
+    return;
+  }
   if (group === "save") {
     if (session.awaitingConditions || session.saveResult?.ok) return;
     if (plannerPreviewExpired(session)) {
