@@ -46,7 +46,7 @@ FILES.update(f"/styles/{name}.css" for name in (
     "majung-story-theme", "majung-story-home", "majung-story-travel", "majung-story-images", "chat-home", "chat-flow", "judge-walk",
 ))
 FILES.update(f"/scripts/{name}.js" for name in (
-    "chat-home", "chat-mobility", "chat-photo", "judge-walk",
+    "chat-home", "chat-mobility", "chat-photo", "chat-plan", "judge-walk",
     "app", "assistant", "catalog", "command", "community", "conditions", "guided-preview",
     "context", "decisions", "dialogue", "discovery", "handsfree", "i18n",
     "menu", "records", "routes", "studio", "transit", "transit-live-location", "transit-map", "views", "vision", "voice", "itinerary",

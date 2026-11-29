@@ -303,7 +303,8 @@ function planPreview(input) {
       let best = null;
       for (const [id, visit] of visits) {
         const place = directory[id];
-        if (used.has(id) || (city === "seoul" && !place?.source)) continue;
+        // "Something else" in the chat leaves out the stops the traveler already saw.
+        if (used.has(id) || input.exclude?.includes(id) || (city === "seoul" && !place?.source)) continue;
         if (day.date === (conditions.closureDate ?? now.date) && conditions.closedIds.includes(id)) continue;
         const outdoors = visit.outdoor ?? (place?.type === "palaces");
         const checkRain = outdoors && localRain && day.date === (conditions.weatherDate ?? now.date);

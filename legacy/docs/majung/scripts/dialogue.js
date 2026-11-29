@@ -284,8 +284,8 @@ function renderReply(row) {
     }
     case "planner-city":
       return msg + '<div class="actions planner-city-links">' +
-        Object.entries(plannerCities).map(([city, names]) => '<a class="chip" href="#planner?' +
-          esc(new URLSearchParams({ ...row.params, city }).toString()) + '">' + esc(pair(names)) + '</a>').join("") + '</div>';
+        Object.entries(plannerCities).map(([city, names]) => '<button type="button" class="chip" data-chat-plan-city="' + city +
+          '" data-row="' + esc(row.id) + '">' + esc(pair(names)) + '</button>').join("") + '</div>';
     case "arrival-visit": {
       const transfer = new URLSearchParams(row.transfer || { scope: "trip", journey: "arrival" });
       if (!transfer.has("city") && row.city) transfer.set("city", row.city);
@@ -306,6 +306,8 @@ function renderReply(row) {
         esc(row.params?.journey === "departure" ? t("귀국 · 공항으로", "Departure · to airport") :
           row.params?.journey === "arrival" ? t("입국 · 숙소로", "Arrival · to accommodation") :
           t("추천 코스 미리보기", "Preview your suggested itinerary")) + "</a>";
+    case "chat-plan":
+      return chatPlanReply(row);
     case "itinerary-day": {
       const current = ordered().filter(item => item.date === row.date);
       const changed = current.length !== row.rows.length || current.some((item, i) =>
@@ -1154,6 +1156,11 @@ async function sendTravelRequest(q, starter, proposal) {
     return;
   }
   if (!starter) {
+    // "부모님이랑 가" while a draft is open in the chat changes that draft (mockup 6-2).
+    if (chatPlanSpoken(q)) {
+      studio.draft = "";
+      return;
+    }
     const arrival = plannerArrivalVisit(q);
     const params = arrival?.params || plannerChatRequest(q);
     let reply;
@@ -1201,9 +1208,8 @@ async function sendTravelRequest(q, starter, proposal) {
         if (ui.page !== "assistant") enterAssistant();
         postChatReply(reply);
       } else {
-        turn("assistant", "planner-link", { params });
-        persist();
-        route("planner", params);
+        // The draft, today's suggestion or the rain preview opens as a card in the conversation.
+        chatPlanStart(params);
       }
       return;
     }

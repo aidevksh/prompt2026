@@ -64,12 +64,12 @@
 .planner .planner-range { font-size: 1.05rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums }
 .planner .planner-source { font-size: .85rem }
 .planner .planner-source:empty { display: none }
-.planner-day { margin-top: .6rem; border-top: 1px solid var(--line); padding-top: .45rem }
-.planner-day h3 { font-size: .95rem }
-.planner-day ol { list-style: none; margin: 0; padding: 0 }
-.planner-day li { display: grid; grid-template-columns: 6.4em 1fr; gap: .6rem; align-items: baseline; padding: .4rem 0 }
+:is(.planner-day, .ma-plan-day) { margin-top: .6rem; border-top: 1px solid var(--line); padding-top: .45rem }
+:is(.planner-day, .ma-plan-day) :is(h3, h4) { font-size: .95rem }
+:is(.planner-day, .ma-plan-day) ol { list-style: none; margin: 0; padding: 0 }
+:is(.planner-day, .ma-plan-day) li { display: grid; grid-template-columns: 6.4em 1fr; gap: .6rem; align-items: baseline; padding: .4rem 0 }
 .planner-when { display: grid; justify-items: start; gap: .15rem }
-.planner-day time { font-size: .83rem; font-variant-numeric: tabular-nums; color: var(--muted) }
+:is(.planner-day, .ma-plan-day) time { font-size: .83rem; font-variant-numeric: tabular-nums; color: var(--muted) }
 /* Each change has a word on it; the outline only repeats what the word says. */
 .planner-tag {
   padding: .05rem .4rem;
@@ -147,3 +147,31 @@
 .ma-day-why { margin: .35rem 0 0; color: var(--muted); font-size: .85rem }
 /* A chosen draft tweak says so with a check mark, not only with its fill. */
 .planner-quick [aria-pressed=true]::before { content: "✓ "; }
+/* The itinerary card in the home conversation: the planner's rows inside a chat card,
+   with the tweaks as chips under it (mockup 6-1, 6-2, 8-1, 8-2). */
+#planner-result.ma-plan { padding: 0; border: 0; border-radius: 0; background: none; gap: .5rem }
+.ma-plan .ma-plan-lead { color: var(--ink); margin: 0 }
+.ma-plan-head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap }
+.ma-plan-card .ma-day-label { margin: 0; gap: 4px }
+.ma-plan-card .ma-day-label .planner-range { font-size: inherit; font-weight: 650; color: inherit }
+.ma-plan-badge { padding: .1rem .55rem; border: 1px solid var(--line); border-radius: 999px; font-size: .78rem; color: var(--ink) }
+.ma-answer .ma-plan-card .ma-plan-title { margin: .4rem 0 .2rem }
+.ma-plan-card .ma-day-why { margin-top: .5rem }
+.ma-plan-card .ma-plan-src, .ma-plan-card .ma-plan-note { margin: .5rem 0 0; font-size: .8rem; color: var(--muted) }
+.ma-plan-more { display: inline-flex; align-items: center; min-height: 24px }
+.ma-plan :is(.planner-other, [data-planner=demo]) { width: 100%; margin-top: .4rem; min-height: 44px }
+.ma-plan .planner-day > .chip { display: inline-flex; align-items: center }
+.ma-answer .ma-plan-frozen { border-inline-start-color: var(--line) }
+.ma-plan-frozen .ma-plan-done { margin: .5rem 0 0; color: var(--ink) }
+.ma-plan-frozen .ma-plan-done a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .35rem }
+/* 6-1: an untouched multi-day draft is one line per day, so saving stays near the first screen. */
+.ma-plan-compact .planner-day { display: grid; grid-template-columns: 5.4em minmax(0, 1fr); column-gap: .6rem; align-items: baseline }
+.ma-plan-compact .planner-day > h4 { grid-column: 1; grid-row: 1 / span 2; margin: 0; font-size: .85rem }
+.ma-plan-compact .planner-day > :not(h4) { grid-column: 2; margin: 0 }
+.ma-plan-compact .planner-day ol { display: block; line-height: 1.55 }
+.ma-plan-compact .planner-day li { display: inline; padding: 0 }
+.ma-plan-compact .planner-day li:not(:last-child)::after { content: " · "; color: var(--muted) }
+.ma-plan-compact .planner-day :is(.planner-when, span, small) { display: inline }
+.ma-plan-compact .planner-day time { margin-inline-end: .3em; white-space: nowrap }
+.ma-plan-compact .planner-day small { margin-inline-start: .25em; font-size: .78rem }
+.ma-answer .ma-plan-card { padding: 12px 14px }
