@@ -152,7 +152,7 @@ const plannerJourney = (() => {
   function requestedVisitDates(cityId) {
     const period = state.conversation?.findLast(row => {
       const p = row.params;
-      return row.kind === "planner-link" && p?.scope === "request" && !p.journey && p.start < p.end;
+      return ["planner-link", "chat-plan"].includes(row.kind) && p?.scope === "request" && !p.journey && p.start < p.end;
     })?.params;
     if (period && !period.fromArrival && (!period.city || period.city === cityId) && period.end >= itineraryClock().date) {
       return t("요청한 관광 기간", "Requested dates") + " · " + period.start + " – " + period.end;

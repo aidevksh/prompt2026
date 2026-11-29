@@ -187,7 +187,8 @@ function plannerEntry(scope, dates = "") {
     (dates ? '<small>' + esc(dates) + '</small>' : '') + '</span>' + icon("chevron") + '</a>';
 }
 
-function enterPlanner(params) {
+// A chat card passes its row id: the session then draws into that card instead of the planner page.
+function enterPlanner(params, chat = "") {
   const city = params.get("city");
   const chosen = Object.hasOwn(plannerCities, city);
   plannerPreferences.city = chosen ? city : plannerTripCity() || "seoul";
@@ -208,10 +209,14 @@ function enterPlanner(params) {
     demo: false, scenario: "", details: false, options: false, sources: false,
     journey: ["arrival", "departure"].includes(params.get("journey")),
     afternoon: params.get("window") === "afternoon", cityChosen: chosen, stepfree: !!state.stepfree, revision: 0,
+    chat, exclude: [],
   };
   generatePlanner();
 }
-function leavePlanner() { plannerSession = null; }
+// The draft in the home conversation stays live while the chat is on screen.
+function leavePlanner() {
+  if (!(plannerSession?.chat && (ui.page === "home" || ui.page === "assistant"))) plannerSession = null;
+}
 
 function plannerDates(session, now) {
   if (session.scope === "today") return [now.date];
@@ -223,6 +228,10 @@ function plannerDates(session, now) {
 }
 
 function plannerDrawResult(focusStatus = false) {
+  if (plannerSession?.chat) {
+    chatPlanDraw(plannerSession, focusStatus);
+    return;
+  }
   const host = shell.querySelector("#planner-result");
   if (ui.page === "planner" && host) {
     plannerSession.sources = !!host.querySelector(".planner-sources[open]");
@@ -324,7 +333,7 @@ async function generatePlanner(previous) {
   if (hotelCity && hotelCity !== city) trip.hotel = "";
   const input = { ...plannerPreferences, interests: [...plannerPreferences.interests],
     dates: session.context.dates, itineraryDates: session.context.itineraryDates, now, anchors: session.context.anchors,
-    trip, stepfree: session.stepfree, conditions: session.conditions };
+    trip, stepfree: session.stepfree, conditions: session.conditions, exclude: session.exclude || [] };
   if (session.journey && session.scope === "request") input.trip = plannerJourney.tripForPreview(input.trip, city);
   session.input = input;
   session.previous = previous;
@@ -493,7 +502,8 @@ function plannerSources(session, notes = []) {
 }
 
 // One action per step: save a new draft or apply a change. The dates are in the title.
-function plannerActions(session) {
+// A chat card names its own save button, drops it once saved and offers undo instead.
+function plannerActions(session, chat = null) {
   const hasStops = session.preview.days.some(day => day.stops.length);
   const result = session.saveResult;
   let feedback = "";
@@ -503,17 +513,18 @@ function plannerActions(session) {
     if (result.reload) feedback += '<button type="button" data-planner="reload">' + esc(t("새로고침", "Refresh")) + '</button>';
   }
   if (!hasStops && !feedback) return "";
-  const saveText = session.replan ? t("변경안 적용", "Apply changes") :
+  const saveText = chat?.save || (session.replan ? t("변경안 적용", "Apply changes") :
     session.context.saveTripDates ? t("여행 날짜와 일정 저장", "Save trip dates and itinerary") :
-    t("이 일정 저장", "Save this itinerary");
+    t("이 일정 저장", "Save this itinerary"));
+  const done = !!chat && !!result?.ok;
   // Undo returns to the draft before the last companion or pace tap.
   const undo = session.undo && session.previous && !result?.ok ? '<button type="button" class="planner-undo" data-planner="undo" data-group="' +
     esc(session.undo.group) + '" data-value="' + esc(session.undo.value) + '">' + esc(t("바꾸기 전으로", "Undo change")) + '</button>' : "";
   return '<div class="planner-primary">' +
-    (hasStops ? '<button type="button" class="planner-save" data-planner="save"' +
+    (hasStops && !done ? '<button type="button" class="planner-save" data-planner="save"' +
       (session.awaitingConditions || result?.ok || result?.reload ? ' disabled' : '') + '>' + esc(saveText) + '</button>' : '') +
     undo + (session.replan && hasStops && !result?.ok ? '<button type="button" class="planner-keep" data-planner="keep">' +
-      esc(t("원래대로 둘래", "Keep my plan")) + '</button>' : '') + feedback + '</div>';
+      esc(t("원래대로 둘래", "Keep my plan")) + '</button>' : '') + feedback + (done ? chat.done || "" : "") + '</div>';
 }
 
 // The conversation keeps what was saved or applied, so the chat shows the result after the preview.
@@ -591,7 +602,7 @@ function plannerDayChanged(session, day) {
   return !session.replan && !!session.previous && key(plannerPreviousStops(session, day.date)) !== key(day.stops);
 }
 
-function plannerDayResult(session, day, { heading = true, notes = [] } = {}) {
+function plannerDayView(session, day, notes = []) {
   const byTime = (a, b) => (a.time || "").localeCompare(b.time || "");
   const compare = plannerDayChanged(session, day);
   const old = (compare ? plannerPreviousStops(session, day.date) : session.replacing.filter(a => a.date === day.date)).sort(byTime);
@@ -607,11 +618,12 @@ function plannerDayResult(session, day, { heading = true, notes = [] } = {}) {
     const moved = before && before.time !== s.time;
     const tag = !diff ? "" : !before ? t("새 일정", "New stop") : !moved ? unchanged :
       s.time < before.time ? t("당김", "Moved earlier") : t("미룸", "Moved later");
-    return { at: s.time, end: s.end, time: moved ? before.time + " → " + s.time : s.time + "–" + s.end, text: plannerStopName(s.id), tag };
+    return { at: s.time, end: s.end, time: moved ? before.time + " → " + s.time : s.time + "–" + s.end, text: plannerStopName(s.id), tag, place: s.id };
   });
   if (!day.stops.length) saved.push(...old);
   for (const a of saved) entries.push({ at: a.time || "", end: a.end || a.time || "", time: a.time || "", text: nameOf(a), tag: diff ? unchanged : "",
-    label: sampleStopLabel(a) || (a.locked ? t("고정 약속", "Fixed booking") : t("저장 일정", "Saved stop")) });
+    label: sampleStopLabel(a) || (a.locked ? t("고정 약속", "Fixed booking") : t("저장 일정", "Saved stop")),
+    place: plannerBookedPlace(a) || "", name: a.name || "", locked: !!a.locked });
   if (diff) for (const a of old.filter(a => !reused.has(a.id)))
     entries.push({ at: a.time || "", time: a.time || "", text: nameOf(a), tag: t("빠짐", "Removed"), removed: true });
   entries.sort((a, b) => a.at.localeCompare(b.at) || !!b.removed - !!a.removed);
@@ -619,14 +631,25 @@ function plannerDayResult(session, day, { heading = true, notes = [] } = {}) {
   const label = plannerDatesLabel([day.date]);
   const { shown, folded } = plannerDayNotes(day, entries.length > 0);
   if (folded.length) notes.push(label + ' · ' + folded.join(' · '));
-  return '<section class="planner-day">' + (heading ? '<h3>' + esc(label) + '</h3>' : '') +
-    (shown ? '<p>' + esc(shown) + '</p>' : '') +
-    (entries.length ? '<ol>' + entries.map(s => '<li' + (s.removed ? ' class="planner-removed"' : '') +
+  return { date: day.date, label, shown, gap, entries };
+}
+
+// `kind` is "planner" for the live rows and "ma-plan" for a card kept in the conversation.
+// Inside a chat card, the day headings sit under the card title (level 4).
+function plannerDayHtml(view, heading = true, kind = "planner", level = 3) {
+  return '<section class="' + kind + '-day">' + (heading ? '<h' + level + '>' + esc(view.label) + '</h' + level + '>' : '') +
+    (view.shown ? '<p>' + esc(view.shown) + '</p>' : '') +
+    (view.entries.length ? '<ol>' + view.entries.map(s => '<li' + (s.removed ? ' class="planner-removed"' : '') +
       '><div class="planner-when">' + (s.tag ? '<b class="planner-tag">' + esc(s.tag) + '</b>' : '') +
-      '<time>' + esc(s.time) + '</time></div><span>' + (s.removed ? '<del>' + esc(s.text) + '</del>' : esc(s.text)) +
+      '<time>' + esc(s.time) + '</time></div> <span>' + (s.removed ? '<del>' + esc(s.text) + '</del>' : esc(s.text)) +
       (s.label ? ' <small>' + esc(s.label) + '</small>' : '') + '</span></li>').join("") + '</ol>' : '') +
-    (gap ? '<p class="planner-gap">' + esc(gap) + '</p>' + button("go/explore", t("실내 장소 찾기", "Find indoor places"), "chip", "compass") : '') +
+    (view.gap ? '<p class="planner-gap">' + esc(view.gap) + '</p>' +
+      (kind === "planner" ? button("go/explore", t("실내 장소 찾기", "Find indoor places"), "chip", "compass") : '') : '') +
     '</section>';
+}
+
+function plannerDayResult(session, day, { heading = true, notes = [] } = {}) {
+  return plannerDayHtml(plannerDayView(session, day, notes), heading);
 }
 
 // Only verified indoor places are suggested. When none is left, the freed hours are named instead.
@@ -695,23 +718,23 @@ function plannerDayCount(count) {
   }
 }
 
-function plannerResult(session) {
-  const { input, preview, scope, requested } = session;
-  const { now } = input;
-  const showReport = session.report && !session.demo && !session.scenario;
-  const unconfirmed = showReport && (!session.reportDate || !session.reportCity);
+// The title carries the dates, so the stops follow it directly.
+function plannerTitle(session) {
+  const { input, scope, requested } = session;
   const dates = session.displayDates;
-  const byDate = new Map(preview.days.map(day => [day.date, day]));
-  const days = dates.map(date => byDate.get(date) || { date, stops: [],
-    reason: t("이번 비 제보 범위 밖이라 저장한 일정을 유지해요.", "Your saved stops are kept outside this rain report.") });
-  // The title carries the dates, so the stops follow it directly.
   let period = "";
   if (scope === "trip" && state.trip.sampleDates) period = t("예시 여행 기간", "Sample trip dates");
   if (scope === "request" && requested.fromArrival) period = state.trip.sampleDates ?
     t("예시 도착일부터", "From the sample arrival date") : t("저장된 도착일부터", "From your saved arrival date");
   const when = !dates.length ? "" : scope === "today" ? t("오늘", "Today") + (state.lang === "ko" ? " " : " · ") + plannerDatesLabel(dates) :
     plannerDatesLabel(dates) + (dates.length > 1 ? " · " + plannerDayCount(dates.length) : "");
-  const title = [period, when, pair(plannerCities[input.city])].filter(Boolean).join(" · ");
+  return [period, when, pair(plannerCities[input.city])].filter(Boolean).join(" · ");
+}
+
+// What the draft is based on: sample or reported rain, a regional demo, or an update in progress (escaped HTML).
+function plannerSituation(session) {
+  const { input } = session;
+  const showReport = session.report && !session.demo && !session.scenario;
   const conditions = session.conditions;
   const situation = [];
   if (conditions.sample && (conditions.rain || conditions.closedIds.length)) situation.push(plannerEvidence(session));
@@ -719,18 +742,37 @@ function plannerResult(session) {
     "Rain reported by you · indoors first") + (session.afternoon && showReport ? " · 12:00–18:00" : "")));
   if (input.city !== "seoul") situation.push(esc(t("지역 시연 예시 · 당일 운영 미확인", "Regional demo · same-day hours unverified")));
   if (session.pending) situation.push(esc(t("추천 갱신 중…", "Updating…")));
+  return situation;
+}
+
+// The days from the first visit on, with the days before it folded, plus the notes moved to the sources.
+function plannerDaySections(session) {
+  const { preview, scope, requested } = session;
+  const dates = session.displayDates;
+  const byDate = new Map(preview.days.map(day => [day.date, day]));
+  const days = dates.map(date => byDate.get(date) || { date, stops: [],
+    reason: t("이번 비 제보 범위 밖이라 저장한 일정을 유지해요.", "Your saved stops are kept outside this rain report.") });
+  const firstVisitDay = Math.max(0, days.findIndex(day => day.stops.length));
+  const firstShown = scope === "request" && requested.lateArrival ? 0 : firstVisitDay;
+  const notes = [];
+  const views = days.slice(firstShown).map(day => plannerDayView(session, day, notes));
+  const shown = views.map(view => plannerDayHtml(view, dates.length > 1)).join("");
+  const earlier = plannerEarlierDays(session, days.slice(0, firstShown), notes);
+  return { shown, earlier, notes, views };
+}
+
+function plannerResult(session) {
+  const { input, preview, scope } = session;
+  const showReport = session.report && !session.demo && !session.scenario;
+  const unconfirmed = showReport && (!session.reportDate || !session.reportCity);
+  const dates = session.displayDates;
   // Rows carry the change tags; the sentence stays only when nothing on the card moved.
   const change = preview.days.some(day => plannerDayChanged(session, day)) ? ""
     : plannerChange(session.previous, preview.days, session.undo?.group);
   const emptyToday = scope === "today" && input.dates.length > 0 && !preview.days.some(d => d.stops.length);
-  const firstVisitDay = Math.max(0, days.findIndex(day => day.stops.length));
-  const firstShown = scope === "request" && requested.lateArrival ? 0 : firstVisitDay;
-  const notes = [];
-  const shown = days.slice(firstShown).map(day =>
-    plannerDayResult(session, day, { heading: dates.length > 1, notes })).join("");
-  const earlier = plannerEarlierDays(session, days.slice(0, firstShown), notes);
-  return '<h2 class="planner-range">' + esc(title) + '</h2>' +
-    '<p class="planner-source">' + situation.join(" · ") + '</p>' +
+  const { shown, earlier, notes } = plannerDaySections(session);
+  return '<h2 class="planner-range">' + esc(plannerTitle(session)) + '</h2>' +
+    '<p class="planner-source">' + plannerSituation(session).join(" · ") + '</p>' +
     (unconfirmed ? '<p>' + esc(t("이 링크로는 비가 온 날짜와 도시를 확인할 수 없어요.",
       "This link does not confirm when and where it rained.")) + '</p>' +
       '<button type="button" data-planner="confirm-rain">' + esc(pair(plannerCities[input.city]) + ' · ' +
@@ -766,10 +808,26 @@ screens.assistant = () => {
     plannerEntry("today") + '</div>' + assistantScreen();
 };
 
-document.addEventListener("click", async (e) => {
+// A companion or pace change, from a chip, Route options or the traveler's words.
+// It returns the draft before the change so the same card can mark what moved.
+function plannerTune(session, group, value) {
+  const previous = session.preview;
+  session.undo = { group, value: group === "companion" ? plannerPreferences.companion : plannerPreferences.pace };
+  if (group === "companion") plannerPreferences.companion = plannerPreferences.companion === value ? "any" : value;
+  if (group === "pace") plannerPreferences.pace = value;
+  return previous;
+}
+
+document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-planner]");
   if (!btn || !plannerSession) return;
-  const session = plannerSession;
+  // A chat card answers only for its own session, and the planner page only for its own.
+  if ((btn.closest("[data-chat-plan]")?.dataset.chatPlan || "") !== (plannerSession.chat || "")) return;
+  plannerAct(btn, plannerSession);
+});
+
+async function plannerAct(btn, session) {
+  const chat = session.chat;
   // Quick choices and undo in the result card act like the same option in Route options.
   const tuned = btn.dataset.planner === "quick" || btn.dataset.planner === "undo";
   const undoing = btn.dataset.planner === "undo";
@@ -794,10 +852,12 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if (group === "keep") {
+    if (chat) return chatPlanKeep(session);
     plannerChatRecord(t("원래 일정을 유지했어요.", "I kept your original plan."));
     route("home");
     return;
   }
+  if (group === "undo-save") return chatPlanUndoSave(session);
   if (group === "save") {
     if (session.awaitingConditions || session.saveResult?.ok) return;
     if (plannerPreviewExpired(session)) {
@@ -811,8 +871,11 @@ document.addEventListener("click", async (e) => {
     session.pending = false;
     btn.disabled = true;
     const context = session.context;
+    // The chat card can undo the save: these are the records the save replaces.
+    const before = { itinerary: state.itinerary, trip: state.trip };
     const result = await plannerCommitDraft(session.preview, context);
-    if (result.ok) plannerChatRecord(plannerSavedLine(session));
+    if (result.ok && chat) chatPlanSaved(session, result, before);
+    else if (result.ok) plannerChatRecord(plannerSavedLine(session));
     if (plannerSession === session && session.context === context) {
       if (result.refresh) generatePlanner();
       session.saveResult = result;
@@ -820,19 +883,23 @@ document.addEventListener("click", async (e) => {
     }
     return;
   }
-  session.options = !!shell.querySelector(".planner-settings[open]");
-  session.details = !!shell.querySelector(".planner-details[open]");
+  if (!chat) {
+    session.options = !!shell.querySelector(".planner-settings[open]");
+    session.details = !!shell.querySelector(".planner-details[open]");
+  }
   const tuning = group === "companion" || group === "pace";
-  const previous = tuning && !undoing ? session.preview : null;
-  if (tuning) session.undo = undoing ? null : { group, value: group === "companion" ? plannerPreferences.companion : plannerPreferences.pace };
+  let previous = null;
+  if (tuning && undoing) {
+    session.undo = null;
+    if (group === "companion") plannerPreferences.companion = plannerPreferences.companion === value ? "any" : value;
+    if (group === "pace") plannerPreferences.pace = value;
+  } else if (tuning) previous = plannerTune(session, group, value);
   if (group === "scope") session.scope = value;
   if (group === "city") {
     plannerPreferences.city = value;
     session.cityChosen = true;
     if (session.scenario === "closure") session.scenario = "";
   }
-  if (group === "companion") plannerPreferences.companion = plannerPreferences.companion === value ? "any" : value;
-  if (group === "pace") plannerPreferences.pace = value;
   if (group === "interest") {
     const values = plannerPreferences.interests;
     plannerPreferences.interests = values.includes(value) ? values.filter(v => v !== value) : [...values, value];
@@ -842,6 +909,11 @@ document.addEventListener("click", async (e) => {
   if (group === "demo") {
     session.demo = !session.demo;
     if (session.demo) session.scope = "today";
+  }
+  // "Something else" in the chat: new stops for today, or back to the first suggestion when none is left.
+  if (group === "other") {
+    const shown = session.preview.days.flatMap(day => day.stops.map(stop => stop.id));
+    session.exclude = shown.length ? [...session.exclude, ...shown] : [];
   }
   if (group === "replan" || group === "indoors") {
     session.replan = true;
@@ -858,10 +930,12 @@ document.addEventListener("click", async (e) => {
     }
   }
   generatePlanner(previous);
+  // In the chat, a chip is said like a sentence: it joins the conversation and the card follows it.
+  if (chat) return chatPlanTuned(session, tuned && !undoing ? btn.textContent : "", group);
   const controls = shell.querySelector(".planner-controls");
   controls.innerHTML = plannerControlPanel(session);
   if (group === "city") shell.querySelector("#planner-journey").outerHTML = plannerJourneyPanel();
   if (tuned) (shell.querySelector('#planner-result [data-planner="quick"][data-group="' + group + '"]') ||
     shell.querySelector("#planner-result"))?.focus({ preventScroll: true });
   else controls.querySelector('[data-planner="' + group + '"][data-value="' + value + '"]')?.focus({ preventScroll: true });
-});
+}
