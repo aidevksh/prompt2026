@@ -6,8 +6,8 @@ services:
     plan: free
     region: singapore
     autoDeployTrigger: commit
-    buildCommand: python3 -m py_compile docs/majung/render_preview.py
-    startCommand: python3 -B docs/majung/render_preview.py
+    buildCommand: python3 -m py_compile legacy/docs/majung/render_preview.py
+    startCommand: python3 -B legacy/docs/majung/render_preview.py
     healthCheckPath: /healthz
     envVars:
       - key: MAJUNG_PREVIEW_PASSWORD
