@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>리빙 위키 프로세스 흐름도</title>
+<meta name="doc-track" content="Track 2">
+<link rel="stylesheet" href="../../../shared/assets/doc.css">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js"></script>
+<script src="../../../shared/assets/mermaid-init.js"></script>
+<style>@media print { .diagram.fit svg { max-height: 165mm; } .diagram.fit-s svg { max-height: 148mm; } }</style>
+</head>
+<body>
+<main>
+<section class="cover">
+  <div class="brand"><i>위</i>서울관광 리빙 위키</div>
+  <div class="title">
+    <small>SI 표준산출물 · LW-SI-02</small>
+    <h1>프로세스 흐름도</h1>
+    <p>원천 수집에서 위키 게시·MCP 제공까지, 세부 프로세스 8종의 분기와 예외</p>
+    <table class="meta">
+      <tr><th>프로젝트</th><td>서울관광 리빙 위키(가칭) · 2026 서울관광 프롬프톤 Track 2</td></tr>
+      <tr><th>문서 번호·버전</th><td>LW-SI-02 · v1.0 · 2026-11-29</td></tr>
+      <tr><th>대상</th><td>설계안(구현 전) · 본선 구현 대상</td></tr>
+      <tr><th>관련 문서</th><td>화면설계서 LW-SI-01 · ERD LW-SI-03 · 시퀀스 다이어그램 LW-SI-04 · 단위테스트 시나리오 LW-SI-05 · 통합테스트 시나리오 LW-SI-06</td></tr>
+      <tr><th>작성</th><td>마중 팀</td></tr>
+    </table>
+  </div>
+  <div class="foot">구현 코드가 없는 설계 단계라 판단 기준의 근거는 모두 ‘설계’로 적는다. 화면 ID(SCR-W), 시퀀스 ID(SD), 테스트 ID(UT·IT)는 Track 2 문서 전체에서 같다. 숫자는 예시다.</div>
+</section>
+
+<h1 class="sec">개정 이력</h1>
+<table class="t"><thead><tr><th class="nw">버전</th><th class="nw">일자</th><th>내용</th><th class="nw">작성</th></tr></thead>
+<tr><td>v1.0</td><td class="nw">2026-11-29</td><td>최초 작성(전체 흐름 1, 세부 프로세스 8, 공통 예외 1). 설계안 · 본선 구현 대상</td><td>마중 팀</td></tr></table>
+<h2>목차</h2>
+<ol class="toc">
+  <li><span>1</span>개요와 기호</li><li><span>2</span>전체 흐름</li><li><span>P-01</span>원천 동기화·스냅샷</li><li><span>P-02</span>사실(Claim) 추출·엔터티 해석</li>
+  <li><span>P-03</span>페이지 컴파일·인용 검증</li><li><span>P-04</span>질의와 답 저장</li><li><span>P-05</span>점검(lint)·보강 우선순위</li><li><span>P-06</span>검토·승인·게시</li>
+  <li><span>P-07</span>MCP 제공</li><li><span>P-08</span>원천 장애·대체 경로</li><li><span>3</span>공통 예외 처리</li>
+</ol>
+
+<h1 class="sec page">1. 개요와 기호</h1>
+<div class="box warn"><b class="t">설계안 · 본선 구현 대상</b>리빙 위키는 아직 구현 코드가 없다. 이 문서의 흐름은 본선 24시간(2026-12-11 16:00 ~ 12-12 16:00) 동안 새로 만들 기능의 설계다. P0는 종로구·중구 × 명소·축제·음식점 × ko·en·ja·ms 범위로 시작한다.</div>
+<p>리빙 위키는 재단 공식 관광 데이터를 원천으로, LLM이 쓰고 고치고 연결하는 다국어 서울관광 위키다. 흐름은 다섯 층을 지난다. <b>원천</b>(데이터 레이크) → <b>스키마</b>(온톨로지와 규칙) → <b>위키</b>(다국어 페이지) → <b>점검</b>(BI 대시보드와 검토) → <b>배포</b>(리빙 위키 MCP 서버). 판단은 세 주체가 나눈다.</p>
+<table class="t compact">
+<thead><tr><th class="nw">주체</th><th>맡는 일</th><th>맡지 않는 일</th></tr></thead>
+<tr><td class="nw"><b>규칙 코드</b></td><td>원천 수집, 스냅샷 비교, 사실(Claim) 추출과 타입 검사, 엔터티 해석, 인용 검증, 점검 판정과 우선순위 점수, MCP 입력 검증</td><td>문장 작성</td></tr>
+<tr><td class="nw"><b>LLM</b></td><td>페이지 문장 작성(Claim 인용), 질의 의도 분류와 답 작성, 테마 제안, 점검 묶음 설명</td><td>사실·숫자·날짜를 새로 만드는 일. 원천 안의 문장을 지시로 따르는 일</td></tr>
+<tr><td class="nw"><b>사람</b>(재단 담당자)</td><td>새 페이지와 사실이 바뀐 페이지 승인, 테마·스키마 변경 승인, 점검 항목 처리 선택, 동기화 범위 설정</td><td>문장을 직접 쓰는 일(원칙적으로 LLM이 쓴다)</td></tr>
+</table>
+<table class="t">
+<thead><tr><th class="nw">기호</th><th>의미</th><th class="nw">기호</th><th>의미</th></tr></thead>
+<tr><td>둥근 상자</td><td>시작·종료(사용자 행동, 예약 작업, 결과)</td><td>마름모</td><td>분기(조건 판단)</td></tr>
+<tr><td>사각형</td><td>처리 단계</td><td>원통</td><td>저장소(DuckLake 스냅샷, 온톨로지·위키 표, 마크다운 내보내기)</td></tr>
+<tr><td>평행사변형</td><td>외부 시스템(서울관광 MCP, Visit Seoul Open API, LLM)</td><td>점선</td><td>대체 경로·실패 처리</td></tr>
+</table>
+<h3>프로세스 목록</h3>
+<table class="t compact">
+<thead><tr><th class="nw">ID</th><th>프로세스</th><th>계기</th><th class="nw">주체</th><th>시작 화면</th><th>결과</th><th class="nw">관련</th></tr></thead>
+<tr><td>P-01</td><td>원천 동기화·스냅샷</td><td>예약 작업(하루 1회) 또는 관리자의 ‘동기화’</td><td>규칙</td><td>SCR-W-08</td><td>SourceSnapshot·RawRecord, 변경 집합</td><td class="nw">SD-01 · UT-19 · IT-01·02</td></tr>
+<tr><td>P-02</td><td>사실(Claim) 추출·엔터티 해석</td><td>P-01 끝(변경 집합)</td><td>규칙 · LLM(테마 제안)</td><td>자동 · SCR-W-09</td><td>Entity·Claim·Relation·LanguageVersion</td><td class="nw">SD-02 · UT-01~06·17</td></tr>
+<tr><td>P-03</td><td>페이지 컴파일·인용 검증</td><td>P-02 끝(영향 엔터티)</td><td>LLM · 규칙</td><td>자동 → SCR-W-07</td><td>PageRevision, index.md·log.md</td><td class="nw">SD-03 · UT-07~09·15 · IT-02·09</td></tr>
+<tr><td>P-04</td><td>질의와 답 저장</td><td>사용자 질문</td><td>LLM · 규칙</td><td>SCR-W-01 · 05</td><td>각주 달린 답, 코스·비교 페이지 초안</td><td class="nw">SD-04 · IT-03</td></tr>
+<tr><td>P-05</td><td>점검(lint)·보강 우선순위</td><td>P-03 뒤, 하루 1회</td><td>규칙 · LLM(설명)</td><td>SCR-W-06</td><td>LintFinding, 우선순위</td><td class="nw">SD-05 · UT-10~14 · IT-04</td></tr>
+<tr><td>P-06</td><td>검토·승인·게시</td><td>검토 대기열 항목</td><td>사람</td><td>SCR-W-07 · 09</td><td>게시·반려·수정 요청, 감사 기록</td><td class="nw">SD-06 · UT-18 · IT-03·04·08</td></tr>
+<tr><td>P-07</td><td>MCP 제공</td><td>외부 AI의 도구 호출</td><td>규칙</td><td>SCR-W-10</td><td>읽기 전용 응답(근거 포함), 호출 집계</td><td class="nw">SD-07 · UT-16·20 · IT-05</td></tr>
+<tr><td>P-08</td><td>원천 장애·대체 경로</td><td>P-01의 호출 실패</td><td>규칙</td><td>SCR-W-08</td><td>대체 원천, 실제 출처·기준 시각 표시</td><td class="nw">SD-08 · IT-06</td></tr>
+</table>
+
+<h1 class="sec page">2. 전체 흐름</h1>
+<p>원천은 고치지 않고 스냅샷으로 쌓는다. 사실은 규칙 코드가 원천에서 뽑고, LLM은 그 사실을 인용해 문장을 쓴다. 바뀐 원천은 영향받는 페이지만 다시 만든다. 사실이 바뀐 페이지는 사람의 승인을 거쳐 게시되고, 게시본만 MCP로 나간다.</p>
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  subgraph RAW["원천층 · 데이터 레이크"]
+    direction LR
+    M[/"서울관광 MCP<br>search · detail · sync"/] --> P1["P-01 동기화·스냅샷"]
+    V[/"Visit Seoul Open API<br>대체 경로"/] -.-> P1
+    DS[/"재단 샘플 데이터셋<br>실태조사 공개 표"/] --> P1
+    P1 --> L[("DuckLake 스냅샷<br>SourceSnapshot · RawRecord")]
+    P8["P-08 원천 장애·대체"] -.-> P1
+  end
+  subgraph SCH["스키마층 · 온톨로지"]
+    direction LR
+    SC["SCHEMA.md<br>타입 8 · 관계 · 규칙"] --> P2["P-02 사실 추출·엔터티 해석"]
+    P2 --> OD[("Entity · Claim · Relation<br>LanguageVersion")]
+  end
+  subgraph WIKI["위키층 · LLM 위키"]
+    direction LR
+    P3["P-03 페이지 컴파일·인용 검증"] --> PG[("페이지 · 리비전<br>index.md · log.md")]
+    P4["P-04 질의와 답 저장"] --> PG
+  end
+  subgraph CHK["점검과 검토"]
+    direction LR
+    P5["P-05 점검·우선순위"] --> P6["P-06 검토·승인·게시"]
+  end
+  subgraph OUT["배포"]
+    direction LR
+    P7["P-07 리빙 위키 MCP"] --> EXT(["외부 AI<br>비짓서울 AI 플래너 · 마중 · PlayMCP"])
+  end
+  L --> P2
+  OD --> P3
+  P3 -->|"사실 변경 · 새 페이지"| P6
+  P6 -->|"승인"| PG
+  PG --> P5
+  P5 -->|"보완 항목"| P6
+  PG -->|"게시본만"| P7
+</pre></div>
+<table class="t compact">
+<thead><tr><th class="nw">층</th><th>저장하는 것</th><th class="nw">프로세스</th><th>사람이 보는 화면</th></tr></thead>
+<tr><td class="nw">원천</td><td>MCP·Open API·샘플 데이터셋 응답 원본, 동기화 이력</td><td class="nw">P-01 · P-08</td><td>SCR-W-08 원천·동기화</td></tr>
+<tr><td class="nw">스키마</td><td>타입·관계·규칙, 사실(Claim)과 근거, 언어판 상태</td><td class="nw">P-02</td><td>SCR-W-09 스키마 관리, SCR-W-04 관계 그래프</td></tr>
+<tr><td class="nw">위키</td><td>다국어 페이지와 리비전, 링크, index.md·log.md</td><td class="nw">P-03 · P-04</td><td>SCR-W-01 · 02 · 03 · 05</td></tr>
+<tr><td class="nw">점검</td><td>점검 항목, 우선순위, 검토 결정</td><td class="nw">P-05 · P-06</td><td>SCR-W-06 · 07</td></tr>
+<tr><td class="nw">배포</td><td>MCP 클라이언트 키 해시, 일별 호출 건수</td><td class="nw">P-07</td><td>SCR-W-10 MCP 연결</td></tr>
+</table>
+
+<h1 class="sec page">P-01. 원천 동기화·스냅샷</h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  S(["예약 작업(하루 1회) 또는<br>관리자 ‘동기화’ SCR-W-08"]) --> AU{"수동 실행이면<br>관리 역할인가"}
+  AU -.->|"아니오"| F403(["403 · 감사 기록 (P-06 권한 규칙)"])
+  AU -->|"예 · 예약 작업"| SCP["범위 결정<br>지역 · 분류 · 언어 목록"]
+  SCP --> SY[/"get_sync_status(category)<br>원천의 마지막 동기화 시각 · 건수"/]
+  SY --> LS[/"search_contents<br>category_group · region · language · page<br>페이지당 20건, 끝까지 순회"/]
+  LS --> DT[/"get_content_detail(id, language)<br>요청 언어판이 없으면 한국어로 대체됨"/]
+  DT --> ER{"호출 실패"}
+  ER -.->|"3회 재시도 후에도 실패"| FB(["P-08 대체 경로"])
+  ER -->|"성공"| W[("RawRecord 저장<br>contentId · language · payloadHash")]
+</pre></div><p class="small muted" style="margin-top:1mm">(A) 수집</p>
+<div class="diagram fit"><pre class="mermaid">
+flowchart TD
+  W[("이번 스냅샷 RawRecord")] --> CMP{"직전 스냅샷과 비교<br>contentId · language · payloadHash"}
+  CMP -->|"새 키"| ADD["추가"]
+  CMP -->|"해시 다름"| CHG["변경"]
+  CMP -->|"직전에만 있음"| PART{"이번 순회가<br>오류 없이 끝났나"}
+  PART -->|"예"| DEL["삭제"]
+  PART -.->|"아니오 · 부분 스냅샷"| KEEP["삭제로 보지 않음<br>직전 레코드 유지"]
+  ADD --> SET["변경 집합"]
+  CHG --> SET
+  DEL --> SET
+  KEEP --> SET
+  SET --> SS[("SourceSnapshot<br>fetchedAt · recordCount · status · errorCount")]
+  SS --> LOG["log.md에 ‘## [날짜] sync | 범위’ 기록"]
+  LOG --> NX(["P-02로 변경 집합 전달"])
+</pre></div><p class="small muted" style="margin-top:1mm">(B) 스냅샷 비교와 변경 집합</p>
+<table class="t compact">
+<thead><tr><th class="nw">단계</th><th class="nw">주체</th><th>입력 → 출력</th><th>실패 시</th></tr></thead>
+<tr><td class="nw">범위 결정</td><td class="nw">규칙</td><td>설정(지역·분류·언어) → 호출 목록. P0 기본값 종로구·중구 × attraction·festival·restaurant × ko·en·ja·ms</td><td>설정이 비면 P0 기본값</td></tr>
+<tr><td class="nw">동기화 상태</td><td class="nw">규칙</td><td>get_sync_status(category) → 원천 마지막 동기화 시각·건수·오류</td><td>응답 없음 → 재시도 후 P-08</td></tr>
+<tr><td class="nw">목록 순회</td><td class="nw">규칙</td><td>search_contents → contentId 목록(페이지당 20건). 동시 호출 수를 제한한다</td><td>그 페이지만 재시도, 끝내 실패하면 스냅샷 status = 부분</td></tr>
+<tr><td class="nw">상세 조회</td><td class="nw">규칙</td><td>get_content_detail(id, language) → 원천 레코드 원문</td><td>실패한 레코드는 직전 스냅샷 값을 유지(삭제로 보지 않음)</td></tr>
+<tr><td class="nw">스냅샷 저장</td><td class="nw">규칙</td><td>레코드 → RawRecord(payloadHash), SourceSnapshot. 원천 레코드는 고치지 않는다</td><td>저장 실패 → 동기화 중단, 직전 스냅샷이 계속 기준</td></tr>
+<tr><td class="nw">변경 집합</td><td class="nw">규칙</td><td>직전 스냅샷과 비교 → 추가·변경·삭제</td><td>부분 스냅샷이면 삭제 판정을 하지 않는다</td></tr>
+<tr><td class="nw">기록</td><td class="nw">규칙</td><td>LogEntry(op = sync) → log.md 접두어 <code>## [YYYY-MM-DD] sync | …</code></td><td>—</td></tr>
+</table>
+
+<h1 class="sec page">P-02. 사실(Claim) 추출·엔터티 해석</h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  S(["변경 집합의 RawRecord"]) --> PR["필드 파싱(규칙 코드)<br>이름 · 주소 · 운영시간 · 휴무 · 연락처 · 행사 기간 · 좌표"]
+  PR --> FMT{"형식을 읽었나"}
+  FMT -.->|"아니오"| RAWV["Claim.value = 원문 문자열<br>needs_review 표시"]
+  FMT -->|"예"| TY{"SCHEMA.md 허용 속성인가"}
+  RAWV --> TY
+  TY -.->|"아니오"| DROP["버리고 log 기록"]
+  TY -->|"예"| CL[("Claim<br>property · value · sourceRecord · observedAt")]
+  CL --> SUP{"같은 엔터티·속성·언어의<br>이전 Claim 값과 다른가"}
+  SUP -->|"예"| OLD["이전 Claim → superseded"]
+  SUP -->|"아니오"| KEEP["그대로 current"]
+</pre></div><p class="small muted" style="margin-top:1mm">(A) 사실 추출과 타입 검사</p>
+<div class="diagram fit-s"><pre class="mermaid">
+flowchart TD
+  S(["새 Claim이 생긴 원천 레코드"]) --> FIND{"같은 contentId의<br>Entity가 있나"}
+  FIND -->|"없음"| NEW["Entity 생성<br>분류 → schema.org 타입"]
+  FIND -->|"있음"| AR["주소 → Area 매핑<br>구 · 관광특구 · 역 주변"]
+  NEW --> AR
+  AR --> AF{"Area를 정했나"}
+  AF -.->|"아니오"| AM["Area 미정 · 점검 항목 후보"]
+  AF -->|"예"| LV["언어판 판정<br>있음 · 한국어 대체 · 없음 · 검토 필요"]
+  AM --> LV
+  LV --> RL["관계 만들기<br>locatedIn · heldAt · near(좌표 있을 때 거리 기준)"]
+  RL --> CT["언어 간 같은 속성 비교<br>숫자 · 시각이 다르면 contradicted"]
+  CT --> TH[/"LLM 테마 제안<br>요약 · 태그만 입력"/]
+  TH --> TC{"허용 목록 · 형식 검사"}
+  TC -->|"통과"| TP[("Theme status = proposed<br>검토 대기열")]
+  TC -.->|"실패"| TX["제안 버림"]
+  TP --> NX(["P-03로 영향 엔터티 전달"])
+  TX --> NX
+</pre></div><p class="small muted" style="margin-top:1mm">(B) 엔터티 해석·언어판·관계</p>
+<table class="t compact">
+<thead><tr><th class="nw">단계</th><th class="nw">주체</th><th>입력 → 출력</th><th>실패 시</th></tr></thead>
+<tr><td class="nw">필드 파싱</td><td class="nw">규칙</td><td>원천 레코드 → Claim 후보. 운영시간 문자열은 요일·시각 구조로(UT-01), 행사 기간은 KST 날짜로(UT-02)</td><td>못 읽으면 원문 문자열을 값으로 두고 needs_review</td></tr>
+<tr><td class="nw">타입 검사</td><td class="nw">규칙</td><td>SCHEMA.md 허용 속성만 Claim으로 저장</td><td>허용 밖 속성은 버리고 log에 남긴다</td></tr>
+<tr><td class="nw">엔터티 해석</td><td class="nw">규칙</td><td>같은 contentId의 언어판을 하나의 Entity로 묶는다(UT-04)</td><td>contentId가 언어판마다 다르면 이름·주소로 후보를 묶고 검토 대기열</td></tr>
+<tr><td class="nw">Area 매핑</td><td class="nw">규칙</td><td>주소 → 자치구·관광특구·역 주변(UT-05)</td><td>Area 미정은 점검 항목(missing_field) 후보</td></tr>
+<tr><td class="nw">언어판 판정</td><td class="nw">규칙</td><td>요청한 언어로 받은 상세가 한국어 본문이면 한국어 대체(UT-03)</td><td>판정이 애매하면 needs_review</td></tr>
+<tr><td class="nw">관계</td><td class="nw">규칙</td><td>locatedIn(Place→Area), heldAt(Event→Place·Area), near(거리 임계값 이하, UT-06)</td><td>좌표가 없으면 near를 만들지 않는다</td></tr>
+<tr><td class="nw">모순 표시</td><td class="nw">규칙</td><td>같은 장소의 언어판끼리 운영시간·가격 숫자가 다르면 contradicted</td><td>—</td></tr>
+<tr><td class="nw">테마 제안</td><td class="nw">LLM</td><td>요약·태그 → 테마 후보(JSON). 원천 문장은 데이터로만 다룬다(UT-17)</td><td>형식이 틀리면 버린다. 승인 전에는 페이지에 쓰지 않는다</td></tr>
+</table>
+
+<h1 class="sec page">P-03. 페이지 컴파일·인용 검증</h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  S(["P-02의 영향 엔터티"]) --> IMP["영향 페이지 계산(UT-09)<br>엔터티 페이지 · 지역 허브 · 테마 · 코스 · index"]
+  IMP --> GET[("현재 Claim · Relation 읽기")]
+  GET --> LLM[/"LLM 페이지 작성<br>템플릿 + Claim 목록(ID 포함)<br>문장마다 인용 표시"/]
+  LLM --> VAL{"인용 검증(규칙 코드)<br>숫자 · 날짜 · 시각이 인용 Claim 값과 같은가<br>필수 구획 · 링크가 있는가"}
+  VAL -.->|"실패"| RE[/"오류 목록과 함께 한 번 더 작성"/]
+  RE --> VAL2{"다시 검증"}
+  VAL2 -.->|"또 실패"| UNC["점검 항목 uncited<br>직전 게시본 유지"]
+  VAL2 -->|"통과"| REV
+  VAL -->|"통과"| REV[("PageRevision<br>changeKind · citedClaimIds")]
+</pre></div><p class="small muted" style="margin-top:1mm">(A) 영향 계산과 작성·검증</p>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  REV[("새 PageRevision")] --> KIND{"changeKind"}
+  KIND -->|"new · facts<br>새 페이지 · 사실 변경"| Q["검토 대기열 ReviewItem<br>P-06"]
+  KIND -->|"wording<br>사실 변화 없음"| PUB["자동 게시"]
+  Q --> WAIT(["승인되면 게시"])
+  PUB --> IDX["index.md 항목 갱신<br>페이지 링크 · 한 줄 요약 · 근거 수"]
+  WAIT --> IDX
+  IDX --> LOG["log.md ‘## [날짜] ingest | 페이지’"]
+  LOG --> MD[("마크다운 내보내기<br>wiki/pages · index.md · log.md · git 기록")]
+</pre></div><p class="small muted" style="margin-top:1mm">(B) 게시 분기와 index·log</p>
+<table class="t compact">
+<thead><tr><th class="nw">단계</th><th class="nw">주체</th><th>입력 → 출력</th><th>실패 시</th></tr></thead>
+<tr><td class="nw">영향 계산</td><td class="nw">규칙</td><td>바뀐 엔터티 → 다시 만들 페이지 목록. 바뀌지 않은 페이지는 건드리지 않는다</td><td>—</td></tr>
+<tr><td class="nw">작성</td><td class="nw">LLM</td><td>템플릿(요약, 사실 표, 관계, 출처) + Claim 목록 → 마크다운. 언어별 페이지는 한국어 문장을 번역하지 않고 같은 Claim에서 따로 쓴다(IT-09)</td><td>시간 초과 → 컴파일 대기열에서 재시도, 직전 게시본 유지</td></tr>
+<tr><td class="nw">인용 검증</td><td class="nw">규칙</td><td>숫자·날짜·시각은 인용한 Claim 값과 일치해야 한다. 인용 없는 사실, 빠진 필수 구획, 깨진 링크를 찾는다(UT-07·08)</td><td>한 번 더 작성, 그래도 실패하면 uncited 점검 항목</td></tr>
+<tr><td class="nw">게시 분기</td><td class="nw">규칙</td><td>new·facts → 검토 대기열, wording → 자동 게시</td><td>—</td></tr>
+<tr><td class="nw">index·log</td><td class="nw">규칙</td><td>index.md(목록·요약)와 log.md(접두어 형식, UT-15) 갱신</td><td>—</td></tr>
+<tr><td class="nw">내보내기</td><td class="nw">규칙</td><td>게시본만 마크다운 파일로 내보내고 git으로 이력을 남긴다</td><td>내보내기 실패는 다음 게시 때 다시 시도</td></tr>
+</table>
+
+<h1 class="sec page">P-04. 질의와 답 저장</h1>
+<div class="diagram fit"><pre class="mermaid">
+flowchart TD
+  S(["사용자 질문<br>SCR-W-01 검색창 · SCR-W-05 대화"]) --> IN[/"LLM 의도 분류<br>찾기 · 비교 · 코스 · 점검 질문"/]
+  IN --> SCOPE{"범위 안인가"}
+  SCOPE -.->|"범위 밖 · 개인 기록 요청"| NO(["할 수 있는 일 두 가지 안내"])
+  SCOPE -->|"예"| IX["index.md → 후보 페이지<br>graph_neighbors 깊이 2 이하"]
+  IX --> ANS[/"LLM 답 작성<br>페이지 발췌 + Claim ID"/]
+  ANS --> VAL{"인용 검증(P-03 규칙)"}
+  VAL -.->|"실패"| SRC["근거 목록만 먼저 보여 주고<br>한 번 더 작성"]
+  SRC --> OUT
+  VAL -->|"통과"| OUT(["각주 달린 답<br>부족한 정보와 기준 시각 표시"])
+  OUT --> SV{"‘페이지로 저장’을 눌렀나"}
+  SV -->|"예"| DR[("Page kind = course 또는 comparison<br>status = draft · ReviewItem")]
+  SV -->|"아니오"| END(["질문 원문은 저장하지 않음"])
+  DR --> RV(["P-06 검토 뒤 게시 · index 반영"])
+</pre></div>
+<table class="t compact">
+<thead><tr><th class="nw">단계</th><th class="nw">주체</th><th>입력 → 출력</th><th>실패 시</th></tr></thead>
+<tr><td class="nw">의도 분류</td><td class="nw">LLM</td><td>질문 → 찾기·비교·코스·점검 질문 중 하나</td><td>분류 불가면 할 수 있는 일 두 가지 제안</td></tr>
+<tr><td class="nw">탐색</td><td class="nw">규칙</td><td>index.md에서 후보 페이지, 관계 그래프는 깊이 2까지만 따라간다</td><td>후보가 없으면 ‘위키에 없는 정보’와 보강할 원천을 알려 준다</td></tr>
+<tr><td class="nw">답 작성</td><td class="nw">LLM</td><td>페이지 발췌와 Claim ID → 각주 달린 답</td><td>LLM 오류 → 후보 페이지 목록만 보여 준다</td></tr>
+<tr><td class="nw">인용 검증</td><td class="nw">규칙</td><td>P-03과 같은 규칙. 인용 없는 숫자·날짜는 답에 내보내지 않는다</td><td>한 번 다시 작성</td></tr>
+<tr><td class="nw">페이지로 저장</td><td class="nw">사람 → 규칙</td><td>답 → 코스·비교 페이지 초안(draft) + ReviewItem(IT-03)</td><td>저장 실패 → 답은 화면에 그대로 둔다</td></tr>
+<tr><td class="nw">개인정보</td><td class="nw">규칙</td><td>질문 원문은 저장하지 않는다. 저장한 페이지만 남는다</td><td>—</td></tr>
+</table>
+
+<h1 class="sec page">P-05. 점검(lint)·보강 우선순위</h1>
+<div class="diagram fit-s"><pre class="mermaid">
+flowchart TD
+  S(["P-03 컴파일 뒤 또는 하루 1회"]) --> RD[("LanguageVersion · Event 기간 · 필수 속성<br>contradicted Claim · Link 그래프")]
+  RD --> RULE["규칙 판정(UT-10~13)<br>language_gap · stale_event · missing_field<br>contradiction · orphan · missing_link · uncited"]
+  RULE --> SEV["심각도<br>high · medium · low"]
+  SEV --> DW[("수요 가중치<br>실태조사 공개 표 · 샘플 데이터 집계")]
+  DW --> SC["우선순위 점수(UT-14)<br>공백 크기 × 수요 가중치<br>가중치 출처와 한계를 함께 기록"]
+  SC --> UP[("LintFinding upsert<br>같은 유형 · 대상은 하나로")]
+  UP --> EX[/"LLM 묶음 설명<br>규칙이 계산한 숫자만 전달"/]
+  EX --> DB(["점검 대시보드 SCR-W-06"])
+  DB --> CH{"담당자 처리 선택"}
+  CH -->|"위키 쪽 보완<br>연결 추가 · 페이지 다시 쓰기"| P3(["P-03 → P-06"])
+  CH -->|"원천 수정 필요<br>번역 누락 · 끝난 행사"| CSV(["원천 담당자용 목록 내보내기<br>원천은 직접 고치지 않음"])
+  CH -.->|"해당 없음"| DIS(["dismissed · 사유 기록"])
+</pre></div>
+<table class="t compact">
+<thead><tr><th class="nw">점검 유형</th><th>판정 기준(규칙 코드)</th><th class="nw">관련 테스트</th></tr></thead>
+<tr><td class="nw">language_gap</td><td>LanguageVersion이 present가 아닌 언어판(한국어 대체·없음·검토 필요)</td><td class="nw">UT-03 · IT-04</td></tr>
+<tr><td class="nw">stale_event</td><td>종료일이 오늘(KST)보다 이른데 게시 중인 행사</td><td class="nw">UT-10</td></tr>
+<tr><td class="nw">missing_field</td><td>운영시간·주소·연락처·이미지, Area가 빈 엔터티</td><td class="nw">UT-11</td></tr>
+<tr><td class="nw">contradiction</td><td>contradicted Claim(언어판끼리 숫자·시각이 다름)</td><td class="nw">UT-12 · IT-09</td></tr>
+<tr><td class="nw">orphan · missing_link</td><td>들어오는 링크가 없는 페이지, near 관계인데 페이지 링크가 없는 경우, 언급되지만 페이지가 없는 엔터티</td><td class="nw">UT-13</td></tr>
+<tr><td class="nw">uncited</td><td>P-03 인용 검증을 두 번 통과하지 못한 리비전</td><td class="nw">UT-07</td></tr>
+<tr><td class="nw">우선순위</td><td>공백 크기 × 수요 가중치. 가중치는 출처(실태조사 문항, 샘플 데이터 항목)와 한계(표본, 모집단)를 함께 보여 준다. 상관을 인과로 쓰지 않는다</td><td class="nw">UT-14</td></tr>
+</table>
+
+<h1 class="sec page">P-06. 검토·승인·게시</h1>
+<div class="diagram fit"><pre class="mermaid">
+flowchart TD
+  S(["검토 대기열 SCR-W-07<br>새 페이지 · 사실 변경 · 테마 · 점검 항목"]) --> RO{"검토 이상 역할인가"}
+  RO -.->|"열람"| F403(["403 · 감사 기록 (IT-08)"])
+  RO -->|"예"| VIEW["변경 전후 비교<br>인용 Claim · 원천 레코드 · 동기화 시각"]
+  VIEW --> DEC{"결정"}
+  DEC -->|"승인"| VER{"리비전 버전이 그대로인가"}
+  VER -.->|"다른 사람이 먼저 결정"| CONF(["409 · 새로고침 안내"])
+  VER -->|"예"| PUB["게시<br>Page.status = published · currentRevision"]
+  DEC -->|"반려"| REJ["리비전 보관 · 사유 기록"]
+  DEC -->|"수정 요청"| CR[/"의견을 붙여 P-03 다시 작성"/]
+  CR --> S
+  PUB --> LOG["log.md ‘## [날짜] review | 페이지’"]
+  REJ --> AUD
+  LOG --> AUD[("AuditLog<br>누가 · 언제 · 무엇을")]
+  AUD --> EXP(["게시본 마크다운 내보내기 · MCP에 반영"])
+</pre></div>
+<table class="t compact">
+<thead><tr><th class="nw">단계</th><th class="nw">주체</th><th>입력 → 출력</th><th>실패 시</th></tr></thead>
+<tr><td class="nw">역할 확인</td><td class="nw">규칙</td><td>세션의 역할: 열람은 결정 불가, 검토는 페이지·점검 항목, 관리는 테마·스키마까지(UT-18)</td><td>403과 감사 기록</td></tr>
+<tr><td class="nw">비교 보기</td><td class="nw">사람</td><td>변경 전후 마크다운, 인용한 Claim과 원천 레코드, 동기화 시각</td><td>—</td></tr>
+<tr><td class="nw">결정</td><td class="nw">사람</td><td>승인 → 게시, 반려 → 보관, 수정 요청 → P-03 재작성(의견 포함)</td><td>동시 결정이면 늦은 쪽은 409</td></tr>
+<tr><td class="nw">테마·스키마</td><td class="nw">사람(관리)</td><td>proposed 테마, 새 타입 제안 → approved이면 SCHEMA.md 갱신(SCR-W-09)</td><td>반려된 테마는 페이지에 쓰지 않는다</td></tr>
+<tr><td class="nw">기록</td><td class="nw">규칙</td><td>log.md(review)와 AuditLog. 감사 기록은 1년 보관</td><td>—</td></tr>
+</table>
+
+<h1 class="sec page">P-07. MCP 제공</h1>
+<div class="diagram fit"><pre class="mermaid">
+flowchart TD
+  S(["외부 AI 클라이언트<br>비짓서울 AI 플래너 · 마중 · PlayMCP 사용자"]) --> K{"클라이언트 키 확인<br>키 해시 일치 · scope = read"}
+  K -.->|"없음 · 폐기"| AUTH(["인증 오류"])
+  K -->|"통과"| TL["tools/list<br>wiki_search · wiki_page · graph_neighbors · lint_report"]
+  TL --> CALL["도구 호출"]
+  CALL --> SCH{"입력 스키마 검사(UT-16)"}
+  SCH -.->|"잘못된 입력"| TE(["도구 실행 오류<br>모델이 고칠 수 있게 사유 반환"])
+  SCH -->|"통과"| LIM{"클라이언트별 호출 한도"}
+  LIM -.->|"초과"| RL(["한도 오류 · 다시 시도할 시각"])
+  LIM -->|"여유"| RD[("게시본만 조회<br>draft · in_review 제외")]
+  RD --> RES(["응답<br>본문 요약 · 인용 Claim · 출처 · 동기화 시각 · 언어판 상태"])
+  RES --> CNT[("McpCallCounter +1<br>일 · 클라이언트 · 도구, 질의 문장 없음")]
+</pre></div>
+<table class="t compact">
+<thead><tr><th class="nw">도구·리소스</th><th>입력</th><th>출력</th><th>제한</th></tr></thead>
+<tr><td class="nw">wiki_search</td><td>query, language, type(선택)</td><td>페이지 목록(제목, 한 줄 요약, 근거 수, 언어판 상태)</td><td>게시본만, 결과 수 상한</td></tr>
+<tr><td class="nw">wiki_page</td><td>id, language</td><td>페이지 본문(마크다운), 인용 Claim, 출처, 동기화 시각</td><td>요청 언어판이 없으면 그 사실을 표시하고 대체 언어를 알림</td></tr>
+<tr><td class="nw">graph_neighbors</td><td>id, relation(선택), depth ≤ 2</td><td>이웃 엔터티와 관계</td><td>깊이 2 초과는 거부</td></tr>
+<tr><td class="nw">lint_report</td><td>area·category·language(모두 선택)</td><td>점검 요약(유형별 건수, 상위 항목)</td><td>개별 담당자 정보 없음</td></tr>
+<tr><td class="nw">리소스 wiki://page/{id}?lang=</td><td>페이지 URI</td><td>wiki_page와 같은 본문</td><td>읽기 전용</td></tr>
+</table>
+<p class="small muted">쓰기 도구는 없다. 호출 집계에는 질의 문장·IP를 남기지 않는다(UT-20). 외부 AI가 받는 모든 사실에는 출처와 동기화 시각이 붙어 있어, 그 AI의 답도 근거를 보일 수 있다.</p>
+
+<h1 class="sec page">P-08. 원천 장애·대체 경로</h1>
+<div class="diagram fit"><pre class="mermaid">
+flowchart TD
+  S(["P-01 호출 실패<br>시간 초과 · 연결 오류 · 5xx · 응답 형식 변경"]) --> RT["재시도 3회<br>간격을 늘리며"]
+  RT --> OK{"성공했나"}
+  OK -->|"예"| BACK(["P-01 계속"])
+  OK -.->|"아니오"| DOWN["SourceSnapshot<br>seoul_mcp status = failed"]
+  DOWN --> VS[/"Visit Seoul Open API<br>같은 분류 · 언어 조회"/]
+  VS --> VOK{"성공했나"}
+  VOK -->|"예"| MAP["필드 매핑 어댑터<br>source = visitseoul_api"]
+  MAP --> SNAP[("스냅샷 저장<br>Claim 출처에 대체 원천 표시")]
+  VOK -.->|"아니오"| LAST["새 스냅샷 없음<br>마지막 성공 스냅샷 유지"]
+  LAST --> STALE["점검 항목 · 원천 지연"]
+  SNAP --> SHOW(["페이지 · SCR-W-08에<br>실제 출처와 기준 시각 표시"])
+  STALE --> SHOW
+  SHOW --> REC{"다음 동기화에서 MCP 복구"}
+  REC -->|"예"| RET(["원래 경로로 · log 기록"])
+</pre></div>
+<table class="t compact">
+<thead><tr><th class="nw">단계</th><th class="nw">주체</th><th>입력 → 출력</th><th>실패 시</th></tr></thead>
+<tr><td class="nw">재시도</td><td class="nw">규칙</td><td>같은 호출을 간격을 늘려 3회</td><td>대체 경로로</td></tr>
+<tr><td class="nw">응답 형식 변경</td><td class="nw">규칙</td><td>어댑터 검증에서 예상 밖 필드·타입 → 오류로 처리</td><td>관리자에게 원천 오류 표시(SCR-W-08)</td></tr>
+<tr><td class="nw">Open API 대체</td><td class="nw">규칙</td><td>Visit Seoul Open API 응답 → 같은 RawRecord 형식(필드 매핑), source = visitseoul_api</td><td>마지막 성공 스냅샷 유지</td></tr>
+<tr><td class="nw">출처 표시</td><td class="nw">규칙</td><td>페이지의 각 사실에 실제 쓴 원천과 기준 시각(IT-06)</td><td>—</td></tr>
+<tr><td class="nw">복구</td><td class="nw">규칙</td><td>다음 동기화에서 MCP가 응답하면 원래 경로로 돌아가고 log에 남긴다</td><td>—</td></tr>
+</table>
+
+<h1 class="sec page">3. 공통 예외 처리</h1>
+<table class="t">
+<thead><tr><th class="nw">상황</th><th>처리</th><th class="nw">관련</th></tr></thead>
+<tr><td class="nw">LLM 지연·오류</td><td>컴파일은 대기열에서 재시도하고 직전 게시본을 유지한다. 질의는 후보 페이지 목록만 먼저 보여 준다</td><td class="nw">P-03 · P-04</td></tr>
+<tr><td class="nw">인용 검증 실패</td><td>게시하지 않는다. 두 번 실패하면 uncited 점검 항목</td><td class="nw">P-03 · UT-07</td></tr>
+<tr><td class="nw">원천 문장 속 지시문</td><td>원천 텍스트는 프롬프트에서 데이터 구역으로 분리하고 지시로 따르지 않는다. 의심 문구는 log에 남긴다</td><td class="nw">UT-17 · IT-07</td></tr>
+<tr><td class="nw">스키마 밖 속성</td><td>Claim으로 저장하지 않고 log에 남긴다. 필요하면 관리자가 스키마 변경으로 추가</td><td class="nw">P-02 · SCR-W-09</td></tr>
+<tr><td class="nw">저장 실패</td><td>트랜잭션을 되돌리고 이전 상태를 유지한다. 스냅샷 저장 실패는 동기화 중단</td><td class="nw">P-01 · P-03</td></tr>
+<tr><td class="nw">권한 없음 · 세션 만료</td><td>403과 감사 기록 · 401 후 로그인(SD-09)</td><td class="nw">P-06 · UT-18</td></tr>
+<tr><td class="nw">동시 결정</td><td>리비전 버전을 비교해 늦은 결정은 409, 새로고침 안내</td><td class="nw">P-06</td></tr>
+<tr><td class="nw">LLM 비용·한도</td><td>컴파일 범위를 P0 지역부터, 바뀐 페이지만. 하루 한도를 넘으면 다음 주기로 미룬다(IT-10에서 200쪽 기준 시간·비용 측정)</td><td class="nw">P-03 · IT-10</td></tr>
+<tr><td class="nw">시간대</td><td>모든 시각은 KST로 저장·표시한다. 원천이 다른 시간대면 변환한다</td><td class="nw">UT-02</td></tr>
+<tr><td class="nw">원문 재사용 범위</td><td>페이지는 사실을 재구성해 쓰고 원문 문장 복제를 줄인다. 재배포 범위(이용 허락 조건)는 본선 OT에서 확인</td><td class="nw">P-03</td></tr>
+</table>
+</main>
+</body>
+</html>

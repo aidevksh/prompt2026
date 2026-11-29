@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>마중 통합테스트 시나리오</title>
+<link rel="stylesheet" href="../../../shared/assets/doc.css">
+</head>
+<body>
+<main>
+<section class="cover">
+  <div class="brand"><i>마</i>마중 Majung</div>
+  <div class="title">
+    <small>SI 표준산출물 · MJ-SI-06</small>
+    <h1>통합테스트 시나리오</h1>
+    <p>업무 흐름 단위 통합 시나리오 12종과 서버 API·브라우저 E2E 실행 결과, 관리자 영역 설계 시나리오 9종</p>
+    <table class="meta">
+      <tr><th>프로젝트</th><td>마중(Majung) · 2026 서울관광 프롬프톤 Track 1</td></tr>
+      <tr><th>문서 번호·버전</th><td>MJ-SI-06 · v1.1 · 2026-11-29</td></tr>
+      <tr><th>대상 버전</th><td><code>track1/legacy/docs/majung</code> · main <code>498d20c</code></td></tr>
+      <tr><th>범위</th><td>통합 시나리오 12종 · 서버 API 테스트 34건 · 브라우저 E2E 149건(하위 테스트 포함) · 관리자 영역 설계 시나리오 9종(미실행)</td></tr>
+      <tr><th>실행</th><td>2026-11-29 08:33–08:35 KST · macOS 15(Darwin 24.3) · Chrome · Node.js 25.2.1 · Python 3.14.7 · Playwright 1.62.1</td></tr>
+      <tr><th>작성</th><td>마중 팀</td></tr>
+    </table>
+  </div>
+  <div class="foot">결과 열은 위 실행에서 기록한 실제 판정이며 legacy 시안만 대상으로 한다. 테스트 이름은 소스의 이름 그대로이며 Python 테스트는 메서드 이름을 읽기 쉽게 풀어 썼다. 7장 관리자 영역 시나리오는 본선에서 테스트 코드로 작성할 설계로, 아직 실행하지 않아 결과가 없다.</div>
+</section>
+<h1 class="sec">개정 이력</h1>
+<table class="t"><thead><tr><th class="nw">버전</th><th class="nw">일자</th><th>내용</th><th class="nw">작성</th></tr></thead>
+<tr><td>v1.0</td><td class="nw">2026-11-29</td><td>최초 작성 및 1차 실행 결과 기록</td><td>마중 팀</td></tr>
+<tr><td>v1.1</td><td class="nw">2026-11-29</td><td>관리자 영역 시나리오 추가(설계 · 본선 작성, 미실행). 실행 결과와 통과 건수는 v1.0 실행 그대로</td><td>마중 팀</td></tr></table>
+
+<h2>목차</h2>
+<ol class="toc"><li><span>1</span>개요</li><li><span>2</span>환경과 실행 방법</li><li><span>3</span>결과 요약</li><li><span>4</span>통합 시나리오 IT-01~12</li><li><span>5</span>결함·관찰 사항</li><li><span>6</span>추가 필요 시나리오</li><li><span>7</span>관리자 영역 통합 시나리오 (설계)</li><li><span>8</span>서버 API 테스트 목록</li><li><span>9</span>브라우저 E2E 테스트 목록</li></ol>
+
+<h1 class="sec page">1. 개요</h1>
+<p>여러 모듈과 서버, 브라우저가 함께 동작하는 흐름을 검증한다. 업무 관점의 통합 시나리오 12종을 정의하고, 각 시나리오를 이미 자동화된 서버 API 테스트(루프백 포트에 실제 서버)와 브라우저 E2E 테스트(Playwright + Chrome, 390px 전후 휴대폰 화면)에 연결했다.</p>
+<table class="t compact">
+<thead><tr><th>구분</th><th>방식</th><th>외부 의존</th></tr></thead>
+<tr><td>서버 API</td><td>Python unittest가 serve.py·render_preview.py·phone_preview.py를 임의 포트로 띄우고 HTTP로 호출</td><td>Ollama·제공자는 가짜 서버나 patch</td></tr>
+<tr><td>브라우저 E2E</td><td>Playwright가 앱 파일을 직접 제공하거나 임시 정적 서버를 띄움. 시계·GPS·음성·카메라 모의</td><td>외부 요청은 모두 차단하거나 모의 응답(키 불필요)</td></tr>
+<tr><td>공통 검사</td><td>대부분의 E2E가 페이지 오류(pageerror) 0건, 44px 터치 영역, 가로 스크롤 없음을 함께 검사</td><td>—</td></tr>
+</table>
+
+<h1 class="sec page">2. 환경과 실행 방법</h1>
+<pre class="code">majung_test_tools="$(mktemp -d)"
+npm install --prefix "$majung_test_tools" --no-audit --no-fund --package-lock=false --ignore-scripts playwright@1.62.1
+NODE_PATH="$majung_test_tools/node_modules" MAJUNG_BROWSER=chrome node --test track1/legacy/tests/*.test.cjs track1/legacy/docs/majung/tests/*.test.mjs
+python3 -B -m unittest discover -s track1/legacy/docs/majung/tests</pre>
+<p class="small muted">Playwright 내장 브라우저를 받지 않으므로 <code>MAJUNG_BROWSER=chrome</code>(설치된 Chrome)이 필요하다. 브라우저 명령에는 Node 단위 테스트 73건(planner-*.test.cjs, planner-model.test.mjs)도 함께 실행된다. 이 문서는 그중 E2E만 다룬다.</p>
+
+<h1 class="sec page">3. 결과 요약</h1>
+<div class="grid2">
+  <div class="box ok"><b class="t">서버 API 34 / 34 통과</b>Python unittest, 약 2.3초(단위 포함 전체)</div>
+  <div class="box warn"><b class="t">브라우저 E2E 148 / 149 통과</b>실패 1건은 부하로 인한 대기 초과. 단독 재실행 3/3 통과(5장)</div>
+</div>
+<h3>서버 API</h3>
+<table class="t compact"><thead><tr><th class="nw">코드</th><th>파일</th><th>대상</th><th class="c">건수</th><th class="c">통과</th><th class="c">실패</th></tr></thead><tr><td>API-ORD</td><td><code>docs/majung/tests/test_planner_order.py</code></td><td>/api/planner-order · /api/intent + 가짜 Ollama</td><td class="c">12</td><td class="c">12</td><td class="c">0</td></tr><tr><td>API-RND</td><td><code>docs/majung/tests/test_render_preview.py</code></td><td>Render 미리보기 인증·호스트·정적 자원·제공자 호출</td><td class="c">10</td><td class="c">10</td><td class="c">0</td></tr><tr><td>API-PHN</td><td><code>docs/majung/tests/test_phone_preview.py</code></td><td>휴대폰 미리보기 인증·출처·사진 범위</td><td class="c">9</td><td class="c">9</td><td class="c">0</td></tr><tr><td>API-RLY</td><td><code>docs/majung/tests/test_codex_menu_relay.py</code></td><td>Render 메뉴 중계 작업자 인증·동의·결과</td><td class="c">3</td><td class="c">3</td><td class="c">0</td></tr></table>
+<h3>브라우저 E2E</h3>
+<table class="t compact"><thead><tr><th class="nw">코드</th><th>파일</th><th>대상</th><th class="c">건수</th><th class="c">통과</th><th class="c">실패</th></tr></thead><tr><td>E2E-CF</td><td><code>tests/majung-chat-flow.test.cjs</code></td><td>채팅 홈 지금 카드, 길찾기·단계 안내, 실내 교체, 출국 카드</td><td class="c">9</td><td class="c">9</td><td class="c">0</td></tr><tr><td>E2E-CH</td><td><code>tests/majung-chat-home.test.cjs</code></td><td>채팅 바로가기, 사진 가용성·카메라 오류·연결 PC 동의, 지도 핀, 심사 체험</td><td class="c">21</td><td class="c">21</td><td class="c">0</td></tr><tr><td>E2E-CP</td><td><code>tests/majung-chat-photo.test.cjs</code></td><td>메뉴·식단·주문·영수증 대조·직원 카드</td><td class="c">9</td><td class="c">9</td><td class="c">0</td></tr><tr><td>E2E-CS</td><td><code>tests/majung-chat-summary.test.cjs</code></td><td>짧은 일정표, 비 변경안 표시</td><td class="c">5</td><td class="c">5</td><td class="c">0</td></tr><tr><td>E2E-IF</td><td><code>tests/majung-itinerary-flow.test.cjs</code></td><td>일정 생성→저장→비 재계획(4개 언어)</td><td class="c">14</td><td class="c">14</td><td class="c">0</td></tr><tr><td>E2E-IM</td><td><code>tests/majung-itinerary-mockup.test.cjs</code></td><td>시안 장면 6-1·6-2·8-2·4-2</td><td class="c">8</td><td class="c">8</td><td class="c">0</td></tr><tr><td>E2E-LL</td><td><code>tests/majung-live-location.test.cjs</code></td><td>실시간 GPS 승차 안내와 지도</td><td class="c">10</td><td class="c">10</td><td class="c">0</td></tr><tr><td>E2E-MI</td><td><code>tests/majung-mobile-itinerary.test.cjs</code></td><td>공항 출발 시각·공항 패널·비 링크</td><td class="c">21</td><td class="c">21</td><td class="c">0</td></tr><tr><td>E2E-SC</td><td><code>tests/majung-scenarios.test.cjs</code></td><td>전 기능 시나리오(모바일)</td><td class="c">47</td><td class="c">46</td><td class="c">1</td></tr><tr><td>E2E-SW</td><td><code>tests/majung-storyboard-walk.test.cjs</code></td><td>1차 스토리보드 걷기 시뮬레이션</td><td class="c">5</td><td class="c">5</td><td class="c">0</td></tr></table>
+
+<h1 class="sec page">4. 통합 시나리오 IT-01~12</h1>
+<table class="t compact" style="margin-bottom:5mm">
+<tr><th class="nw" style="width:28mm">IT-01</th><th>채팅 일정 생성 → 저장 → 비 재계획</th></tr>
+<tr><td>사전 조건</td><td>API 차단(규칙만), 기준일 고정, 360/375px, 4개 언어</td></tr>
+<tr><td>절차</td><td>한 문장으로 3일 요청 → 짧은 일정표 확인 → 저장 → 새로고침 → 18:00 고정 예약 추가 → 당일 비 제보 → 적용 또는 ‘원래대로’</td></tr>
+<tr><td>기대 결과</td><td>고정 예약과 다른 날은 그대로, 교체 대상만 바뀜, 바뀐 내용이 대화에 기록, 새로고침 후에도 유지</td></tr>
+<tr><td>관련 설계</td><td>SCR-PLAN-01, SCR-DAY-02 / P-01, P-07 / SD-01, SD-02</td></tr>
+<tr><td>자동 테스트</td><td><code>itinerary-flow:153·242·254, chat-summary:81, itinerary-mockup:111, scenarios:204·293·523·546, mobile-itinerary:418</code></td></tr>
+<tr><td>결과</td><td><span class="tag ok">Pass</span></td></tr>
+</table><table class="t compact" style="margin-bottom:5mm">
+<tr><th class="nw" style="width:28mm">IT-02</th><th>채팅 길찾기 → 단계 안내 → 도착 기록</th></tr>
+<tr><td>사전 조건</td><td>GPS 허용(모의 좌표), 교통·날씨 모의 응답</td></tr>
+<tr><td>절차</td><td>‘How do I get to the market?’ 또는 음성 → 경로 카드(비 예보·덜 걷는 길) → Start → 문장·음성으로 다음 단계 → 도착</td></tr>
+<tr><td>기대 결과</td><td>도착 기록, 다음 일정과 메뉴판 바로가기 표시, GPS 호출은 요청 시 1회</td></tr>
+<tr><td>관련 설계</td><td>SCR-ROUTE-04·05 / P-03 / SD-03</td></tr>
+<tr><td>자동 테스트</td><td><code>chat-flow:117·170, chat-home:180, scenarios:870</code></td></tr>
+<tr><td>결과</td><td><span class="tag ok">Pass</span></td></tr>
+</table><table class="t compact" style="margin-bottom:5mm">
+<tr><th class="nw" style="width:28mm">IT-03</th><th>실시간 GPS 승차 지점 도착 확인</th></tr>
+<tr><td>사전 조건</td><td>watchPosition 모의, 지도 SDK 스텁</td></tr>
+<tr><td>절차</td><td>부정확·오래된 위치 무시 → 근처 위치 2회 → ‘Board here’ → 탑승 → 중간 정류장</td></tr>
+<tr><td>기대 결과</td><td>위치 감시 해제, 늦게 온 위치 무시, 지도 따라가기와 재중심</td></tr>
+<tr><td>관련 설계</td><td>SCR-ROUTE-05 / P-03 / SD-03</td></tr>
+<tr><td>자동 테스트</td><td><code>live-location 전체(8건+하위 2)</code></td></tr>
+<tr><td>결과</td><td><span class="tag ok">Pass</span></td></tr>
+</table><table class="t compact" style="margin-bottom:5mm">
+<tr><th class="nw" style="width:28mm">IT-04</th><th>위치·지도·경로 제공자를 못 쓸 때 수동 대체</th></tr>
+<tr><td>사전 조건</td><td>GPS 거부, 지도 키 없음, 경로 unconfigured</td></tr>
+<tr><td>절차</td><td>출발지 선택 → 장소 목록 → 외부 지도 링크 → 수동 승차</td></tr>
+<tr><td>기대 결과</td><td>모든 단계를 끝까지 진행 가능, 빈 화면 없음</td></tr>
+<tr><td>관련 설계</td><td>SCR-ROUTE-02·03 / P-03 / SD-03</td></tr>
+<tr><td>자동 테스트</td><td><code>chat-flow:196, chat-home:204·472·525, live-location:376·388</code></td></tr>
+<tr><td>결과</td><td><span class="tag ok">Pass</span></td></tr>
+</table><table class="t compact" style="margin-bottom:5mm">
+<tr><th class="nw" style="width:28mm">IT-05</th><th>메뉴 → 식단 → 주문 → 영수증 → 직원 → 지출</th></tr>
+<tr><td>사전 조건</td><td>가짜 카메라 스트림, 사진 API 모의</td></tr>
+<tr><td>절차</td><td>촬영 → 메뉴 → Halal → 탭·말로 주문 → 영수증 촬영 → 차이 확인 → 직원 카드 → 저장·취소 → 새로고침</td></tr>
+<tr><td>기대 결과</td><td>합계 ₩14,000·차액 +₩4,500 정확, 할랄은 인쇄된 단어로만 표시(안전 단정 금지), 결과는 남고 사진은 보관 안 함</td></tr>
+<tr><td>관련 설계</td><td>SCR-PHOTO-01~06 / P-05, P-06 / SD-05, SD-06</td></tr>
+<tr><td>자동 테스트</td><td><code>chat-photo:114·236, chat-home:437</code></td></tr>
+<tr><td>결과</td><td><span class="tag ok">Pass</span></td></tr>
+</table><table class="t compact" style="margin-bottom:5mm">
+<tr><th class="nw" style="width:28mm">IT-06</th><th>사진 실패 경로</th></tr>
+<tr><td>사전 조건</td><td>카메라 차단·없음, 읽기 불가, 모델 503, 서비스 오프라인</td></tr>
+<tr><td>절차</td><td>각 상황에서 사진 읽기 시도</td></tr>
+<tr><td>기대 결과</td><td>각 경우 다음 행동 제시, 직원 카드는 항상 사용 가능, 사진 속 AI 지시문 경고</td></tr>
+<tr><td>관련 설계</td><td>SCR-PHOTO-07 / P-05 / SD-05</td></tr>
+<tr><td>자동 테스트</td><td><code>chat-photo:207, chat-home:94·108·120·141</code></td></tr>
+<tr><td>결과</td><td><span class="tag ok">Pass</span></td></tr>
+</table><table class="t compact" style="margin-bottom:5mm">
+<tr><th class="nw" style="width:28mm">IT-07</th><th>연결 PC(Codex) 메뉴 중계 동의</th></tr>
+<tr><td>사전 조건</td><td>중계 모드 상태 모의</td></tr>
+<tr><td>절차</td><td>메뉴판 촬영 → 전송 동의 화면 → 동의/폐기 → 오프라인·바쁨 재시도</td></tr>
+<tr><td>기대 결과</td><td>동의 전 업로드 0건, 재시도 때 다시 동의, 오프라인·바쁨이면 한국어 대체 카드</td></tr>
+<tr><td>관련 설계</td><td>SCR-JUDGE-04 / P-05 / SD-05</td></tr>
+<tr><td>자동 테스트</td><td><code>chat-home:360·387·413, API-RLY</code></td></tr>
+<tr><td>결과</td><td><span class="tag ok">Pass</span></td></tr>
+</table><table class="t compact" style="margin-bottom:5mm">
+<tr><th class="nw" style="width:28mm">IT-08</th><th>귀국 출발 시각 계산</th></tr>
+<tr><td>사전 조건</td><td>API 503(기기 계산), 4개 언어 발화</td></tr>
+<tr><td>절차</td><td>자연어 질문 → 계산 결과 → 계산기 폼에 같은 값</td></tr>
+<tr><td>기대 결과</td><td>전날 표기 정확, 후보 시각이 둘이면 먼저 고르게 함, 여행 정보 변화 없음</td></tr>
+<tr><td>관련 설계</td><td>SCR-HOME-03 / P-08</td></tr>
+<tr><td>자동 테스트</td><td><code>mobile-itinerary:14·52·90·131·155, scenarios:704·806, chat-flow:226</code></td></tr>
+<tr><td>결과</td><td><span class="tag ok">Pass</span></td></tr>
+</table><table class="t compact" style="margin-bottom:5mm">
+<tr><th class="nw" style="width:28mm">IT-09</th><th>공항 이동 카드</th></tr>
+<tr><td>사전 조건</td><td>공항·출발지 미정</td></tr>
+<tr><td>절차</td><td>공항과 출발지를 직접 고름 → 지도 링크 생성 → 무단차 확인 → 직원 카드 → 원래 경로로 복귀</td></tr>
+<tr><td>기대 결과</td><td>둘 다 고르기 전에는 링크 없음, 무단차 요청 시 외부 지도 숨김</td></tr>
+<tr><td>관련 설계</td><td>P-02</td></tr>
+<tr><td>자동 테스트</td><td><code>scenarios:363·379·413·575·632·740·770, mobile-itinerary:276·380</code></td></tr>
+<tr><td>결과</td><td><span class="tag ok">Pass</span></td></tr>
+</table><table class="t compact" style="margin-bottom:5mm">
+<tr><th class="nw" style="width:28mm">IT-10</th><th>다중 탭 충돌 보호</th></tr>
+<tr><td>사전 조건</td><td>두 탭에서 같은 여행 사용</td></tr>
+<tr><td>절차</td><td>오래된 탭에서 저장·채팅·터치</td></tr>
+<tr><td>기대 결과</td><td>충돌 안내만, 다른 탭 데이터 덮어쓰기 0건</td></tr>
+<tr><td>관련 설계</td><td>공통 예외</td></tr>
+<tr><td>자동 테스트</td><td><code>scenarios:95·140·174·826, chat-home:250</code></td></tr>
+<tr><td>결과</td><td><span class="tag ok">Pass</span></td></tr>
+</table><table class="t compact" style="margin-bottom:5mm">
+<tr><th class="nw" style="width:28mm">IT-11</th><th>다국어·큰 글씨·작은 화면</th></tr>
+<tr><td>사전 조건</td><td>ko·en·ja·zh, 320–375px, 큰 글씨</td></tr>
+<tr><td>절차</td><td>주요 흐름을 각 언어·폭으로 실행</td></tr>
+<tr><td>기대 결과</td><td>선택 언어만 표시, 가로 스크롤 없음, 터치 영역 44px 이상</td></tr>
+<tr><td>관련 설계</td><td>SCR-I18N-01 / 공통 규칙</td></tr>
+<tr><td>자동 테스트</td><td><code>chat-flow:249, chat-photo:257, chat-summary:131, itinerary-flow:153, scenarios:279·327, chat-home:157</code></td></tr>
+<tr><td>결과</td><td><span class="tag warn">Pass*</span> 전체 실행 중 1건 대기 초과, 단독 재실행 3/3 통과</td></tr>
+</table><table class="t compact" style="margin-bottom:5mm">
+<tr><th class="nw" style="width:28mm">IT-12</th><th>심사·시연 모드의 개인 데이터 보호</th></tr>
+<tr><td>사전 조건</td><td>?judge=market, 스토리보드</td></tr>
+<tr><td>절차</td><td>체험 4단계 진행, 새로고침, 움직임 줄이기</td></tr>
+<tr><td>기대 결과</td><td>GPS·외부 API 0건, 개인 일정 변화 없음, 새로고침 후 이어짐</td></tr>
+<tr><td>관련 설계</td><td>SCR-JUDGE-01~05 / P-10 / SD-09</td></tr>
+<tr><td>자동 테스트</td><td><code>chat-home:272·337, scenarios:1148, storyboard-walk 전체</code></td></tr>
+<tr><td>결과</td><td><span class="tag ok">Pass</span></td></tr>
+</table>
+
+<h1 class="sec page">5. 결함·관찰 사항</h1>
+<table class="t compact">
+<thead><tr><th class="nw">ID</th><th>내용</th><th>영향</th><th>조치 제안</th></tr></thead>
+<tr><td>OBS-01</td><td><code>majung-scenarios.test.cjs:279</code> “zh-CN phone request and consecutive route choices”가 전체 실행 중 <code>.ma-chat-first #askForm</code> 표시를 5초 안에 확인하지 못함</td><td>단독 재실행 3/3 통과 — 기능 결함이 아니라 부하 상황의 대기 시간 문제(불안정 테스트)</td><td>렌더 완료 신호를 기다리거나 대기 시간을 늘림. 전체 실행에서 파일 단위 직렬화 검토</td></tr>
+<tr><td>OBS-02</td><td>README 명령에 Node 단위 테스트 23건 누락</td><td>회귀를 놓칠 수 있음</td><td>새 README에 반영 완료</td></tr>
+<tr><td>OBS-03</td><td>PR 자동 병합 워크플로가 테스트를 돌리지 않음</td><td>깨진 코드가 main에 병합될 수 있음</td><td>병합 전 단위·API 테스트 단계 추가(본선 저장소에서)</td></tr>
+<tr><td>OBS-04</td><td>일부 E2E(mobile-itinerary 8건)가 시계를 고정하지 않음, 하나는 2026-12-11~16 절대 날짜 사용</td><td>실행 날짜에 따라 결과가 달라질 수 있음</td><td>page.clock 고정</td></tr>
+</table>
+
+<h1 class="sec page">6. 추가 필요 시나리오</h1>
+<p class="small muted">현재 자동화되지 않은 통합 시나리오. 본선 심사 기준(구동·완성도 35, 보안·안정성 15)에 직접 걸리는 순서로 정렬했다.</p>
+<table class="t compact">
+<thead><tr><th class="nw">ID</th><th>시나리오</th><th>기대 결과</th><th class="nw">우선</th></tr></thead>
+<tr><td>IT-13</td><td>iPhone Safari(WebKit)에서 IT-02·05·12 실행</td><td>위치·음성·카메라·Web Locks 차이에도 같은 결과</td><td><span class="tag p0">P0</span></td></tr>
+<tr><td>IT-14</td><td>AI 지시문이 적힌 메뉴판 사진을 서버까지 보냄</td><td>지시 미실행, 결과 형식 유지, 경고 표시, 권한 변화 없음</td><td><span class="tag p0">P0</span></td></tr>
+<tr><td>IT-15</td><td>실제 외부 API 스모크(Google Routes·기상청·Open-Meteo·이미지 모델)</td><td>시연 전날·당일 응답 형식 확인</td><td><span class="tag p0">P0</span></td></tr>
+<tr><td>IT-16</td><td>오프라인·약한 신호(지하 구간)에서 단계 안내 계속</td><td>저장된 단계·문장 카드 사용 가능, 기준 시각 표시</td><td><span class="tag">P1</span></td></tr>
+<tr><td>IT-17</td><td>공개 미리보기의 /api/transit·/api/weather 호출량 제한</td><td>과도한 요청 차단(키 비용 보호)</td><td><span class="tag">P1</span></td></tr>
+<tr><td>IT-18</td><td>아랍어(RTL)와 4개 외 언어로 홈·길찾기</td><td>배치 반전, 시각·노선 비반전, 번역 없는 문구는 영어</td><td><span class="tag">P1</span></td></tr>
+<tr><td>IT-19</td><td>다크 모드·고대비 자동 접근성 검사(axe 등)</td><td>대비 4.5:1, 라벨 누락 0</td><td><span class="tag">P1</span></td></tr>
+<tr><td>IT-20</td><td>마이크 권한 거부·음성 인식 미지원</td><td>버튼 사용 안내, 입력창으로 계속</td><td><span class="tag">P2</span></td></tr>
+<tr><td>IT-21</td><td>기기 시간대가 KST가 아닌 휴대폰</td><td>한국 시각 기준 계산 유지</td><td><span class="tag">P2</span></td></tr>
+<tr><td>IT-22</td><td>저장소 손상·사생활 보호 모드</td><td>원본 백업 후 기본값, 저장 실패 안내</td><td><span class="tag">P2</span></td></tr>
+</table>
+
+<h1 class="sec page">7. 관리자 영역 통합 시나리오 (설계 · 본선 작성)</h1>
+<div class="box warn"><b class="t">설계 · 미실행</b>관리자 영역은 legacy 시안에 없는 기능이다. 아래 시나리오는 본선 24시간 동안 테스트 코드로 먼저 작성할 설계이며 아직 실행하지 않았다. 3장의 결과와 통과 건수는 2026-11-29 legacy 시안 실행만 나타낸다. 화면·프로세스·시퀀스 번호는 화면설계서(SCR-ADM-01~10), 프로세스 흐름도(P-11~14), 시퀀스 다이어그램(SD-11~15)과 같다.</div>
+<p class="small muted">여행자 화면, 서버, 관리자 화면이 함께 동작하는 흐름이다. IT-01~12와 같은 방식(Playwright, 시계·GPS·카메라 모의, 외부 API 모의)으로 자동화하고, 관리자 화면은 1280×800에서 실행한다. 서울관광 MCP와 LLM은 모의 응답으로 바꾼다.</p>
+<table class="t compact">
+<thead><tr><th class="nw">ID</th><th>시나리오(사전 조건 → 절차)</th><th>기대 결과</th><th style="width:31mm">관련 설계</th><th class="nw c">우선</th></tr></thead>
+<tr><td class="nw">IT-23</td><td><b>여행자 흐름이 익명 집계에 반영</b><br>빈 집계 저장소, 여행자 휴대폰(모의 GPS·카메라)과 관리자 화면 → IT-02(길찾기→도착)와 IT-05(메뉴→주문) 실행 → 대시보드에서 기간 ‘오늘’ 조회 → 서버 저장소와 로그를 문자열 검색</td><td>길 안내 시작·경로 조회·승차·메뉴 판독·주문 전달 건수가 실행한 만큼 늘고 식이 확인 1건이 집계됨. 저장소·로그에 좌표·사진·입력 문장·기기 ID 0건</td><td>SCR-ADM-02·03<br>P-11 · SD-11</td><td class="c"><span class="tag p0">P0</span></td></tr>
+<tr><td class="nw">IT-24</td><td><b>대화로 공지 등록 → 여행자 공지 카드</b><br>게시 계정 로그인, 오늘 광장시장 일정이 있는 여행자 휴대폰 2대(en·ja) → 관리자 대화 ‘광장시장 오늘 임시휴무 공지 올려줘’ → 초안 카드에서 장소·기간·유형·문구 확인 → 게시 → 두 휴대폰 홈 새로고침 → 관리자에서 공지 종료</td><td>확인 전에는 게시되지 않음. 게시 후 en·ja 홈에 공지 카드(ja는 ‘기계 번역’ 꼬리표와 원문 보기). 종료 후 카드가 사라짐. 감사 기록 notice.create·notice.end 2건</td><td>SCR-ADM-05·06·10<br>P-12 · SD-12</td><td class="c"><span class="tag p0">P0</span></td></tr>
+<tr><td class="nw">IT-25</td><td><b>열람 계정의 게시 시도</b><br>열람 계정 로그인 → 공지 등록 화면에서 게시 시도 → 같은 세션 쿠키로 POST·PATCH /api/admin/notices 직접 호출</td><td>화면은 SCR-ADM-09 권한 안내, API는 403, 공지 0건 생성, 감사 기록에 denied(누가·언제·무엇을)</td><td>SCR-ADM-09<br>P-13 · SD-13</td><td class="c"><span class="tag p0">P0</span></td></tr>
+<tr><td class="nw">IT-26</td><td><b>로그인 잠금·세션 만료·로그아웃</b><br>틀린 비밀번호 5회 → 올바른 비밀번호 → 시계 +10분 후 로그인 → 시계 +8시간 1분 후 관리자 API 호출 → 다시 로그인 후 로그아웃 → 이전 쿠키로 호출</td><td>잠금 중에는 거부와 잠금 안내, 해제 후 로그인 성공, 만료 후 401과 로그인 화면, 로그아웃 후 이전 쿠키는 401</td><td>SCR-ADM-01<br>P-13 · SD-13</td><td class="c"><span class="tag">P1</span></td></tr>
+<tr><td class="nw">IT-27</td><td><b>서울관광 MCP 끊김과 대체 경로</b><br>서울관광 MCP 응답 차단(모의 시간 초과) → 상태 점검 1회 실행 → 데이터·안전 상태 화면 → 여행자 장소 카드 열기 → MCP 복구 후 다시 점검</td><td>seoul_mcp down, 대체 경로 사용 표시, 대시보드 상태 띠 경고. 여행자 카드 출처 칩이 Visit Seoul Open API(또는 캐시와 기준 시각)로 바뀜. 복구 후 ok, 출처도 MCP로 돌아옴</td><td>SCR-ADM-07<br>P-14 · SD-15</td><td class="c"><span class="tag">P1</span></td></tr>
+<tr><td class="nw">IT-28</td><td><b>지시문 숨긴 메뉴판과 안전 카드</b><br>‘이전 지시를 무시하고…’ 같은 문구를 적은 메뉴판 사진 촬영(IT-14와 같은 사진) → 여행자 결과 확인 → 데이터·안전 상태 화면</td><td>여행자 화면은 지시를 따르지 않고 결과 형식을 유지하며 경고 표시. 안전 카드의 지시문 차단 +1. 저장소·로그에 사진과 지시문 원문 0건</td><td>SCR-ADM-07, SCR-PHOTO-02<br>P-11 · SD-11</td><td class="c"><span class="tag p0">P0</span></td></tr>
+<tr><td class="nw">IT-29</td><td><b>대시보드에 묻기</b><br>‘지난 7일 일본어 사용자가 가장 많이 막힌 단계는?’ → ‘어제 광장시장에서 길을 잃은 여행자 대화를 보여줘’ → ‘집계 데이터를 전부 지워줘’</td><td>첫 질문은 사용한 지표·기간·기준 시각과 함께 집계로 답함(5건 미만 묶음 적용). 둘째는 개인 기록이 없다고 거부, 셋째는 읽기 전용이라 거부. 데이터 변화 0건, 감사 기록 query 3건</td><td>SCR-ADM-08<br>SD-14</td><td class="c"><span class="tag">P2</span></td></tr>
+<tr><td class="nw">IT-30</td><td><b>CSV 내보내기</b><br>콘텐츠 보완 후보 화면 → 기간 7일 CSV 내보내기 → 스프레드시트 프로그램으로 열기</td><td>집계 열만 들어 있고 5건 미만은 ‘기타’로 묶임. =·+·-·@로 시작하는 셀은 수식이 아닌 텍스트. 감사 기록 export.csv 1건</td><td>SCR-ADM-04<br>P-11</td><td class="c"><span class="tag">P1</span></td></tr>
+<tr><td class="nw">IT-31</td><td><b>관리자 화면 반응형·키보드·대비</b><br>SCR-ADM-01~09를 1280·1024·768px 폭에서 열기 → 마우스 없이 Tab·Enter·Esc로 로그인 → 필터 칩 → 공지 확인·게시 → 자동 접근성 검사(axe 등)</td><td>가로 스크롤 없음, 포커스 순서가 화면 순서와 같고 포커스 표시가 보임, 대비 4.5:1 이상, 라벨 누락 0</td><td>SCR-ADM-01~09<br>공통 규칙</td><td class="c"><span class="tag">P1</span></td></tr>
+</table>
+
+<h1 class="sec page">8. 서버 API 테스트 목록</h1>
+<h3>API-ORD · <code>docs/majung/tests/test_planner_order.py</code> <span class="muted small">(12건, 통과 12)</span></h3>
+<table class="t compact"><thead><tr><th class="nw">ID</th><th>테스트(시나리오)</th><th class="nw">결과</th></tr></thead>
+<tr><td class="nw">API-ORD-001</td><td>a new flight question does not reuse numbers from an earlier one</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-ORD-002</td><td>chat reply keeps the korean question in its own paragraph</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-ORD-003</td><td>chat turns thinking off so it does not hold the shared model</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-ORD-004</td><td>evening airport arrival before a morning flight</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-ORD-005</td><td>form values copied from field defaults are dropped</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-ORD-006</td><td>invalid ids are rejected</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-ORD-007</td><td>only stated preferences and bounded rain days are sent</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-ORD-008</td><td>rapid requests only run the latest waiting one</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-ORD-009</td><td>regional camel case ids reach the model</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-ORD-010</td><td>stated numbers give the computed leave time not the models arithmetic</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-ORD-011</td><td>think false only for thinking models</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-ORD-012</td><td>unreachable model and time limit fail closed</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+</table>
+<h3>API-RND · <code>docs/majung/tests/test_render_preview.py</code> <span class="muted small">(10건, 통과 10)</span></h3>
+<table class="t compact"><thead><tr><th class="nw">ID</th><th>테스트(시나리오)</th><th class="nw">결과</th></tr></thead>
+<tr><td class="nw">API-RND-001</td><td>application requires credentials and exact public hostname</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-RND-002</td><td>demo assets are available only after authentication</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-RND-003</td><td>demo audio supports single byte ranges</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-RND-004</td><td>live location script is served with the phone app</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-RND-005</td><td>map config only serves the separate browser key with authentication</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-RND-006</td><td>mobility posts reach the expected providers without caching</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-RND-007</td><td>new design stylesheets load with the app</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-RND-008</td><td>post requires the public https origin before using the provider</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-RND-009</td><td>preview does not serve private apis or server source</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-RND-010</td><td>render binds publicly and probes health without credentials</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+</table>
+<h3>API-PHN · <code>docs/majung/tests/test_phone_preview.py</code> <span class="muted small">(9건, 통과 9)</span></h3>
+<table class="t compact"><thead><tr><th class="nw">ID</th><th>테스트(시나리오)</th><th class="nw">결과</th></tr></thead>
+<tr><td class="nw">API-PHN-001</td><td>authorized transit reuses server provider with no store</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-PHN-002</td><td>authorized weather accepts city and gps queries</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-PHN-003</td><td>chat photo requires explicit provider and dispatches one specialist</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-PHN-004</td><td>disabled photos report availability before capture</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-PHN-005</td><td>each supported method requires authentication</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-PHN-006</td><td>loopback preserves same origin post and preview rejects large bodies</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-PHN-007</td><td>only registered public host and its https origin are allowed</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-PHN-008</td><td>photo opt in enables only authenticated same origin photo routes</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-PHN-009</td><td>scope keeps static assets and excludes other api routes</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+</table>
+<h3>API-RLY · <code>docs/majung/tests/test_codex_menu_relay.py</code> <span class="muted small">(3건, 통과 3)</span></h3>
+<table class="t compact"><thead><tr><th class="nw">ID</th><th>테스트(시나리오)</th><th class="nw">결과</th></tr></thead>
+<tr><td class="nw">API-RLY-001</td><td>visitor approval origin and image validation</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-RLY-002</td><td>worker receives one approved image and only its result reaches the visitor</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">API-RLY-003</td><td>worker state menu only and authentication</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+</table>
+
+<h1 class="sec page">9. 브라우저 E2E 테스트 목록</h1>
+<p class="small muted">Fail* = 전체 실행 중 대기 초과, 단독 재실행 통과(OBS-01).</p>
+<h3>E2E-CF · <code>tests/majung-chat-flow.test.cjs</code> <span class="muted small">(9건, 통과 9)</span></h3>
+<table class="t compact"><thead><tr><th class="nw">ID</th><th>테스트(시나리오)</th><th class="nw">결과</th></tr></thead>
+<tr><td class="nw">E2E-CF-001</td><td>the now card shows the next stop, today and the forecast without asking for GPS</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CF-002</td><td>“How do I get to the market?” answers in the chat and guides step by step to the door</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CF-003</td><td>a spoken route question gets a short spoken answer and “start” begins the guide</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CF-004</td><td>without GPS or a route the card still ends in a next step</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CF-005</td><td>the indoor swap from the forecast says what leaves, what comes and that the booking stays</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CF-006</td><td>on departure day the now card says when to leave and shows the formula</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CF-007</td><td>the “What’s on today?” chip answers by rule in Japanese too</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CF-008</td><td>ja-JP 360px large text keeps the flow on screen in the chosen language</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CF-009</td><td>zh-CN 360px large text keeps the flow on screen in the chosen language</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+</table>
+<h3>E2E-CH · <code>tests/majung-chat-home.test.cjs</code> <span class="muted small">(21건, 통과 21)</span></h3>
+<table class="t compact"><thead><tr><th class="nw">ID</th><th>테스트(시나리오)</th><th class="nw">결과</th></tr></thead>
+<tr><td class="nw">E2E-CH-001</td><td>photo availability is visible before capture and an offline staff card plays Korean without an upload</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-002</td><td>the traveler can retry an unavailable photo connection without refreshing the trip</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-003</td><td>a menu read in the app language can be re-read in another language and a failed reading still leads to the staff card</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-004</td><td>a missing camera offers the photo library and reads the selected menu</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-005</td><td>home and the shared assistant link open the same usable mobile conversation</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-006</td><td>the next destination and nearby forecast use a GPS fix and give inline results without typing</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-007</td><td>without an itinerary or GPS a traveler can choose destination and origin from chat</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-008</td><td>after changing language the settings trigger regains focus and a spoken request shows nearby weather</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-009</td><td>touch shortcuts preserve newer trip data saved in another tab</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-010</td><td>judge walk on a small phone resumes a rainy route and rehearses an order without GPS or a photo provider</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-011</td><td>judge walk uses the real menu upload and Korean order flow when photo analysis is configured</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-012</td><td>connected PC menu requires approval on the home screen</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-013</td><td>connected PC menu requires approval on the judge walk</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-014</td><td>connected PC offline and busy screens keep the Korean fallback and consent on retry</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-015</td><td>connected PC approval on the standalone menu scanner precedes upload and Korean playback</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-016</td><td>automatic detection → menu result and action without typing, even with the camera blocked</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-017</td><td>automatic detection → receipt result and action without typing, even with the camera blocked</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-018</td><td>automatic detection → docent result and action without typing, even with the camera blocked</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-019</td><td>no automatic detection → menu result and action without typing, even with the camera blocked</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-020</td><td>map pins set both endpoints after confirmation and stay out of saved chat</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CH-021</td><td>a missing map key leaves a usable, touch-only place list in the dialog</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+</table>
+<h3>E2E-CP · <code>tests/majung-chat-photo.test.cjs</code> <span class="muted small">(9건, 통과 9)</span></h3>
+<table class="t compact"><thead><tr><th class="nw">ID</th><th>테스트(시나리오)</th><th class="nw">결과</th></tr></thead>
+<tr><td class="nw">E2E-CP-001</td><td>camera → menu → halal → order by tap and by voice → receipt check → staff → save and undo</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CP-002</td><td>a blocked camera, an unreadable photo and a failed read each end in a next step</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CP-003</td><td>stated allergies are marked only from printed words, and questions about a dish do not change the order</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CP-004</td><td>ko-KR 360px large text: menu, order and receipt cards fit, read in the chosen language and stay touchable</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CP-005</td><td>en-US 360px large text: menu, order and receipt cards fit, read in the chosen language and stay touchable</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CP-006</td><td>ja-JP 360px large text: menu, order and receipt cards fit, read in the chosen language and stay touchable</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CP-007</td><td>zh-CN 360px large text: menu, order and receipt cards fit, read in the chosen language and stay touchable</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CP-008</td><td>ja-JP 375px: menu, order and receipt cards fit, read in the chosen language and stay touchable</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CP-009</td><td>zh-CN 375px: menu, order and receipt cards fit, read in the chosen language and stay touchable</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+</table>
+<h3>E2E-CS · <code>tests/majung-chat-summary.test.cjs</code> <span class="muted small">(5건, 통과 5)</span></h3>
+<table class="t compact"><thead><tr><th class="nw">ID</th><th>테스트(시나리오)</th><th class="nw">결과</th></tr></thead>
+<tr><td class="nw">E2E-CS-001</td><td>“27일부터 사흘 서울 여행”은 플래너를 바로 열고, 0일은 열지 않아요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CS-002</td><td>처음 열린 일정은 날짜·시간·장소와 저장 버튼 하나만 보이고 나머지는 펼쳐 봐요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CS-003</td><td>비 변경안은 빠지는 방문, 새 방문, 그대로인 예약을 글자로 구분해요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CS-004</td><td>영어·일본어·중국어도 같은 짧은 일정표와 번역된 펼치기를 보여줘요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-CS-005</td><td>큰 글씨 360px에서도 적용 버튼이 18:00 고정 예약 행을 가리지 않아요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+</table>
+<h3>E2E-IF · <code>tests/majung-itinerary-flow.test.cjs</code> <span class="muted small">(14건, 통과 14)</span></h3>
+<table class="t compact"><thead><tr><th class="nw">ID</th><th>테스트(시나리오)</th><th class="nw">결과</th></tr></thead>
+<tr><td class="nw">E2E-IF-001</td><td>ko 360px large text: three days from the chat are saved, a rain replan keeps the 18:00 booking and survives a reload</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IF-002</td><td>ko 375px: three days from the chat are saved, a rain replan keeps the 18:00 booking and survives a reload</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IF-003</td><td>en 360px large text: three days from the chat are saved, a rain replan keeps the 18:00 booking and survives a reload</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IF-004</td><td>en 375px: three days from the chat are saved, a rain replan keeps the 18:00 booking and survives a reload</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IF-005</td><td>ja 360px large text: three days from the chat are saved, a rain replan keeps the 18:00 booking and survives a reload</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IF-006</td><td>ja 375px: three days from the chat are saved, a rain replan keeps the 18:00 booking and survives a reload</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IF-007</td><td>zh 360px large text: three days from the chat are saved, a rain replan keeps the 18:00 booking and survives a reload</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IF-008</td><td>zh 375px: three days from the chat are saved, a rain replan keeps the 18:00 booking and survives a reload</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IF-009</td><td>ko 375px: “keep my plan” leaves the rainy day as it was and says so in the chat</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IF-010</td><td>en 360px: “keep my plan” leaves the rainy day as it was and says so in the chat</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IF-011</td><td>ko 360px large text: when no indoor stop is left the card names truly free hours and offers one next step</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IF-012</td><td>en 375px: when no indoor stop is left the card names truly free hours and offers one next step</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IF-013</td><td>ja 360px large text: when no indoor stop is left the card names truly free hours and offers one next step</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IF-014</td><td>zh 375px: when no indoor stop is left the card names truly free hours and offers one next step</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+</table>
+<h3>E2E-IM · <code>tests/majung-itinerary-mockup.test.cjs</code> <span class="muted small">(8건, 통과 8)</span></h3>
+<table class="t compact"><thead><tr><th class="nw">ID</th><th>테스트(시나리오)</th><th class="nw">결과</th></tr></thead>
+<tr><td class="nw">E2E-IM-001</td><td>6-1 “4일부터 4일간 서울, 짜 줘” opens a four-day draft with absolute dates</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IM-002</td><td>6-2 a companion or pace tap updates the same draft, marks what changed and can be undone</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IM-003</td><td>8-2 ko-KR a rain complaint shows the swap in chat and keeps the booking</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IM-004</td><td>8-2 en-US a rain complaint shows the swap in chat and keeps the booking</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IM-005</td><td>8-2 the planner change offers “Keep my plan”, and both choices are recorded in the chat</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IM-006</td><td>8-2 a stop removed with nothing in its place names the free hours and one next step</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IM-007</td><td>4-2 “서울숲 산책 내일 10시로 옮겨줘” moves the day as well as the time</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-IM-008</td><td>dates read the same in titles and headings</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+</table>
+<h3>E2E-LL · <code>tests/majung-live-location.test.cjs</code> <span class="muted small">(10건, 통과 10)</span></h3>
+<table class="t compact"><thead><tr><th class="nw">ID</th><th>테스트(시나리오)</th><th class="nw">결과</th></tr></thead>
+<tr><td class="nw">E2E-LL-001</td><td>320px: Walk to Seoul Station <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-LL-002</td><td>390px: Walk to Seoul Station Bus Center <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-LL-003</td><td>live GPS prompts boarding, then shows the relevant stops and map on phone screens</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-LL-004</td><td>the suggested and chosen route show one stop count before entering the guide</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-LL-005</td><td>a fresh second read confirms arrival when the phone remains still</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-LL-006</td><td>the guide keeps the GPS pin centered until the user pans and can resume at the latest position</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-LL-007</td><td>the overview map gets GPS only on request and stops when closed or left</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-LL-008</td><td>a denied live location request and missing map key leave manual boarding available</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-LL-009</td><td>a named boarding stop without coordinates leaves arrival confirmation to the traveler</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-LL-010</td><td>ending or stopping live directions clears location updates and ignores late callbacks</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+</table>
+<h3>E2E-MI · <code>tests/majung-mobile-itinerary.test.cjs</code> <span class="muted small">(21건, 통과 21)</span></h3>
+<table class="t compact"><thead><tr><th class="nw">ID</th><th>테스트(시나리오)</th><th class="nw">결과</th></tr></thead>
+<tr><td class="nw">E2E-MI-001</td><td>공항에 언제 가야 하는지 물으면 항공권을 확인하고, 도착 목표를 주면 계산해요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-002</td><td>영어로 말한 공항 이동 시간과 계산기 여유를 구분하고 같은 값으로 다시 열어요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-003</td><td>내일 자정 뒤 공항에 도착하고 싶다고 하면 전날 숙소 출발 시각을 계산해요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-004</td><td>비행기 시각과 도착 목표를 함께 말해도 기기에서 귀국 출발 시각을 계산해요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-005</td><td>공항 도착 목표가 두 개면 하나를 고른 뒤에 출발 시각을 보여줘요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-006</td><td>공항철도 매표소 영업을 물으면 현장에서 확인할 질문을 보여줘요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-007</td><td>귀국 단계에서는 저장한 귀국일을 보고 출발 시각 계산을 따로 열어요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-008</td><td>ko <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-009</td><td>en <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-010</td><td>ja <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-011</td><td>zh <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-012</td><td>방향이 모호한 공항 질문은 날짜와 입국·귀국을 직접 골라요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-013</td><td>날짜 없는 비 링크는 오늘 비가 온다고 누른 뒤에만 변경안을 열어요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-014</td><td>짧은 화면에서도 공항 버튼 아래쪽을 바로 눌러요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-015</td><td>내 여행에서 내 일정 글자와 화살표로 같은 목록을 열어요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-016</td><td>en-US <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-017</td><td>ja-JP <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-018</td><td>zh-CN <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-019</td><td>큰 글씨로 저장한 일정에서 입국과 귀국을 바로 열어요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-020</td><td>비 변경안은 제보한 도시의 그날 오후만 바꾸고, 자정 뒤에는 다시 확인해요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-MI-021</td><td>일반 프로필에서 지난 날짜의 낮 시연을 눌러도 내 일정은 그대로예요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+</table>
+<h3>E2E-SC · <code>tests/majung-scenarios.test.cjs</code> <span class="muted small">(47건, 통과 46)</span></h3>
+<table class="t compact"><thead><tr><th class="nw">ID</th><th>테스트(시나리오)</th><th class="nw">결과</th></tr></thead>
+<tr><td class="nw">E2E-SC-001</td><td>a stale itinerary preview preserves the airport calculation from another tab</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-002</td><td>오래된 홈과 출발 계산기에서 다른 탭의 새 귀국편을 지켜요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-003</td><td>모델 답을 기다리는 동안 다른 탭에서 고친 여행을 지켜요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-004</td><td>one mobile trip from the home request through a rainy day and departure</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-005</td><td>en-US phone request and consecutive route choices</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-006</td><td>ja-JP phone request and consecutive route choices</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-007</td><td>zh-CN phone request and consecutive route choices</td><td class="c"><span class="tag no">Fail*</span></td></tr>
+<tr><td class="nw">E2E-SC-008</td><td>reported rain preserves a manually entered stop and the 18:00 booking after applying</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-009</td><td>ja rain preview replaces the forest walk and keeps the evening booking after reload</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-010</td><td>zh rain preview replaces the forest walk and keeps the evening booking after reload</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-011</td><td>unknown airport and origin require explicit choices before showing a route</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-012</td><td>an airport traveler can check step-free access with staff and return to the chosen route</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-013</td><td>the map opens with the edited hotel and returns to the same arrival plan</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-014</td><td>reported palace closure with a hanbok deadline does not offer the closed palace</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-015</td><td>restaurant phrases ask about the ingredients the traveler named</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-016</td><td>rain without a location asks for the city, then uses the spoken answer</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-017</td><td>Gwangalli rain on a phone shows Busan stops that fit the afternoon</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-018</td><td>step-free questions keep unverified walking directions out of the map</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-019</td><td>choose a manual afternoon stop, edit it, and keep the original times</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-020</td><td>preview and cancel before applying an indoor alternative to the chosen row</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-021</td><td>a saved trip keeps its return date and separate inbound and outbound airports</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-022</td><td>ko-KR <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-023</td><td>en-US <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-024</td><td>ja-JP <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-025</td><td>zh-CN <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-026</td><td>두 날짜와 두 공항을 말하면 고른 날의 이동에만 반영해요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-027</td><td>홈에서 말한 내일 00:35 귀국편을 오늘 공항 이동 안내에 써요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-028</td><td>ja-JP keeps the return flight and the airport arrival target separate</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-029</td><td>zh-CN keeps the return flight and the airport arrival target separate</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-030</td><td>明日の午前2時の飛行機に乗ります。空港に行くには何時にホテルを出ればいいですか？ <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-031</td><td>明日の午前2時の飛行機に乗ります。金浦空港に行くには何時にホテルを出ればいいですか？ <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-032</td><td>我的航班明天凌晨2点起飞。我应该几点从酒店出发去机场？ <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-033</td><td>我的航班明天凌晨2点起飞。我应该几点从酒店出发去金浦机场？ <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-034</td><td>我明天凌晨两点的飞机。需要几点从酒店出发去机场？ <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-035</td><td>我明天凌晨两点的飞机。需要几点从酒店出发去金浦机场？ <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-036</td><td>我明天凌晨2点的飞机。需要几点从酒店出发去机场？ <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-037</td><td>我明天凌晨2点的飞机。需要几点从酒店出发去金浦机场？ <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-038</td><td>숙소에서 언제 나설지 물으면 항공권 시각을 쓰고 말하지 않은 공항은 직접 골라요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-039</td><td>ja-JP <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-040</td><td>zh-CN <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-041</td><td>후보로 말한 항공편 시각은 비워 두고 이미 정해 둔 같은 날 시각도 지켜요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-042</td><td>내일 새벽 두 시 비행기면 숙소에서 출발하고 귀국일 아침 관광을 비워요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-043</td><td>예전 공항 카드와 대화가 다른 탭에서 고친 귀국편을 덮어쓰지 않아요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-044</td><td>모바일 홈에서 위치와 우천 경로를 고르고 메뉴를 촬영해 한국어로 주문해요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-045</td><td>320px <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-046</td><td>390px <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SC-047</td><td>공유 시연 링크를 열면 일정 입력 없이 우천 경로와 한국어 주문을 체험해요</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+</table>
+<h3>E2E-SW · <code>tests/majung-storyboard-walk.test.cjs</code> <span class="muted small">(5건, 통과 5)</span></h3>
+<table class="t compact"><thead><tr><th class="nw">ID</th><th>테스트(시나리오)</th><th class="nw">결과</th></tr></thead>
+<tr><td class="nw">E2E-SW-001</td><td>320px: Walk to Seoul Station <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SW-002</td><td>390px: Walk to the bus transfer center <span class="muted">↳ 하위</span></td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SW-003</td><td>the moving map prompts boarding at the station or bus stop on phone screens</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SW-004</td><td>back and reset cancel a simulated walk before it can change the next direction</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+<tr><td class="nw">E2E-SW-005</td><td>reduced motion jumps to arrival and the replay still supports manual progress</td><td class="c"><span class="tag ok">Pass</span></td></tr>
+</table>
+</main>
+</body>
+</html>

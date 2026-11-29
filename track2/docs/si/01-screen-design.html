@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>리빙 위키 화면설계서</title>
+<meta name="doc-track" content="Track 2">
+<link rel="stylesheet" href="../../../shared/assets/doc.css">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js"></script>
+<script src="../../../shared/assets/mermaid-init.js"></script>
+</head>
+<body>
+<main>
+<section class="cover">
+  <div class="brand"><i>위</i>서울관광 리빙 위키</div>
+  <div class="title">
+    <small>SI 표준산출물 · LW-SI-01</small>
+    <h1>화면설계서</h1>
+    <p>재단 공식 데이터로 LLM이 쓰고 고치고 연결하는 다국어 위키 — 화면 10종의 구성, 요소, 동작</p>
+    <table class="meta">
+      <tr><th>프로젝트</th><td>서울관광 리빙 위키(가칭) · 2026 서울관광 프롬프톤 Track 2</td></tr>
+      <tr><th>문서 번호·버전</th><td>LW-SI-01 · v1.0 · 2026-11-29</td></tr>
+      <tr><th>대상</th><td>설계안(구현 전) · 본선 구현 대상. 화면은 정적 시안 <code>track2/docs/si/mock/wiki-mock.html</code>에서 캡처</td></tr>
+      <tr><th>캡처 환경</th><td>1280×800 CSS px, 2배율, 한국어 UI, 라이트 테마. 예시 데이터(기준 2026-12-12 09:00 KST, 스냅샷 #42, 범위 종로구·중구)</td></tr>
+      <tr><th>작성</th><td>마중 팀</td></tr>
+    </table>
+  </div>
+  <div class="foot">화면 캡처는 <code>track2/tools/shot-wiki.cjs</code>로 다시 만들 수 있다. 빨간 번호는 각 화면 표의 항목 번호다. 시안은 기능이 없는 디자인 목업이며 본선 코드에 복사하지 않는다. 운영시간·건수·행사는 모두 예시다.</div>
+</section>
+
+<h1 class="sec">개정 이력</h1>
+<table class="t">
+<thead><tr><th class="nw">버전</th><th class="nw">일자</th><th>내용</th><th class="nw">작성</th></tr></thead>
+<tr><td>v1.0</td><td class="nw">2026-11-29</td><td>최초 작성. 위키 읽기 화면 5종(홈·장소·지역 허브·관계 그래프·질의)과 운영 화면 5종(점검·검토·원천·스키마·MCP)</td><td>마중 팀</td></tr>
+</table>
+<h2>목차</h2>
+<ol class="toc">
+  <li><span>1</span>개요</li><li><span>2</span>사용자와 권한</li><li><span>3</span>레이아웃과 공통 규칙</li><li><span>4</span>화면 목록</li>
+  <li><span>5</span>화면 흐름</li><li><span>6</span>화면 상세 — 위키 읽기</li><li><span>7</span>화면 상세 — 운영</li><li><span>8</span>관련 산출물 추적</li>
+</ol>
+
+<h1 class="sec page">1. 개요</h1>
+<div class="box warn"><b class="t">설계안 · 본선 구현 대상</b>리빙 위키는 아직 구현 코드가 없다. 이 문서의 화면은 기능이 없는 정적 시안을 캡처한 것이고 숫자는 모두 예시 데이터다. 본선 24시간 동안 새 디렉터리에서 처음부터 구현한다. 우선순위는 P0(12/12 08:00), P1(12:00 기능 마감 전), P2(여유 시)다.</div>
+<h3>1.1 목적과 범위</h3>
+<p>서울관광재단의 공식 데이터(서울관광 MCP, Visit Seoul Open API, 재단 샘플 데이터셋, 실태조사 공개 표)를 원천으로 LLM이 쓰고 고치고 연결하는 다국어 위키의 화면을 정의한다. 카파시의 LLM 위키 패턴(원천·위키·스키마 3층과 수집·질의·점검)을 재단 데이터에 적용했다. 대상은 위키를 읽는 화면(홈, 장소 페이지, 지역 허브, 관계 그래프, 질의)과 위키를 운영하는 화면(점검 대시보드, 검토 대기열, 원천·동기화, 스키마, MCP 연결)이다. 본선 P0 범위는 종로구·중구 × 명소·축제·음식점(쇼핑 일부) × 한국어·영어·일본어·말레이어다.</p>
+<h3>1.2 화면 ID 체계</h3>
+<table class="t">
+<thead><tr><th class="nw">접두어</th><th>영역</th><th class="nw">번호</th></tr></thead>
+<tr><td><code>SCR-W</code></td><td>리빙 위키 화면. 01–05는 위키 읽기, 06–10은 운영</td><td>SCR-W-01 ~ SCR-W-10</td></tr>
+</table>
+<h3>1.3 설계 원칙</h3>
+<ul>
+  <li><b>LLM은 사실을 만들지 않는다.</b> 사실(Claim)은 원천에서 규칙 코드로 뽑고, LLM은 Claim ID를 인용해 문장을 쓴다. 화면의 모든 숫자·날짜에는 각주가 붙는다.</li>
+  <li><b>근거가 보인다.</b> 각주는 원천, 콘텐츠 ID, 언어, 동기화 시각, 스냅샷 번호로 이어진다. 계산한 관계(near)는 ‘계산’으로 표시한다.</li>
+  <li><b>언어판 상태를 숨기지 않는다.</b> 원천에 해당 언어판이 없어 한국어로 대체된 경우를 노랑 칩으로 보여 준다. 기계 번역 문구에는 꼬리표를 단다.</li>
+  <li><b>게시 전에 사람이 본다.</b> 새 페이지와 사실이 바뀐 페이지는 검토 대기열을 거친다. 문장만 다듬은 변경은 자동 게시하고 log.md에 남긴다.</li>
+  <li><b>입력칸 대신 대화.</b> 찾기·묻기·검토 메모를 한 입력창(글·음성)에서 한다. 입력칸은 로그인 한 곳뿐이다.</li>
+  <li><b>원천 안의 문장은 데이터다.</b> 원천 레코드 속 지시문은 따르지 않고 점검 항목으로 남긴다.</li>
+</ul>
+
+<h1 class="sec" style="margin-top:9mm">2. 사용자와 권한</h1>
+<table class="t">
+<thead><tr><th class="nw">역할</th><th>할 수 있는 일</th><th>할 수 없는 일</th><th class="nw">예</th></tr></thead>
+<tr><td class="nw"><b>열람</b> (viewer)</td><td>위키 읽기, 검색·질의, 질의 결과를 페이지 초안으로 저장(검토 대기열로), 점검 대시보드·원천 상태·스키마 열람</td><td>승인·반려, 동기화 실행, 스키마 변경, 키 발급</td><td class="nw">관광안내소·마케팅</td></tr>
+<tr><td class="nw"><b>검토</b> (reviewer)</td><td>열람 권한 전부 + 검토 대기열 승인·반려·수정 요청, 점검 항목 처리</td><td>동기화 실행, 스키마 변경, 키 발급</td><td class="nw">재단 콘텐츠·다국어 담당</td></tr>
+<tr><td class="nw"><b>관리</b> (admin)</td><td>검토 권한 전부 + 동기화 실행, 스키마 변경 승인, MCP 클라이언트 키 발급·폐기</td><td>—</td><td class="nw">운영 담당</td></tr>
+<tr><td class="nw"><b>MCP 클라이언트</b></td><td>읽기 전용 도구 4개(wiki_search, wiki_page, graph_neighbors, lint_report)</td><td>쓰기·승인·동기화 전부</td><td class="nw">비짓서울 AI 플래너, Track 1 마중</td></tr>
+</table>
+<p class="small muted">본선 시제품의 계정은 서버 환경변수(ID, 비밀번호 해시, 역할)로 발급한다(SD-09). 운영 단계에서는 재단 계정 로그인(SSO)으로 바꾼다.</p>
+
+<h1 class="sec page">3. 레이아웃과 공통 규칙</h1>
+<table class="t compact">
+<thead><tr><th class="nw">구분</th><th>규칙</th></tr></thead>
+<tr><td class="nw">레이아웃</td><td>데스크톱 1280px 기준. 왼쪽 메뉴는 위키(홈·지역·주제·관계 그래프·질의)와 운영(점검·검토 대기열·원천·동기화·스키마·MCP 연결)으로 나눈다. 아래쪽에 계정 영역(표시 이름·역할·로그아웃), 오른쪽 위에 역할 배지, 맨 아래에 대화 입력창을 둔다. 1024·768px에서는 메뉴를 아이콘으로 접는다(IT-11).</td></tr>
+<tr><td class="nw">언어 칩</td><td>한국어·English·日本語·Melayu는 원천 언어판이다. ‘48개 언어 · 기계 번역’은 같은 Claim에서 만든 기계 번역판으로, 점선 테두리와 꼬리표를 단다. 원천에 없어 한국어로 대체된 언어판은 노랑 칩이다.</td></tr>
+<tr><td class="nw">각주·근거</td><td>문장의 숫자·날짜·사실 뒤에 <code>[n]</code>을 단다. 각주는 원천·콘텐츠 ID·언어·동기화 시각·스냅샷·Claim ID로 이어진다. 인용 없는 숫자·날짜가 있는 리비전은 게시하지 않는다(UT-07).</td></tr>
+<tr><td class="nw">차트 색</td><td>한 계열 막대는 브랜드 보라 <code>#392460</code> 한 색으로 그리고 끝에 값을 적는다. 커버리지 히트맵은 보라 한 색의 진하기 7단계와 범례를 쓴다. 관계 그래프의 노드는 모양(● ◆ ■ ▲ ▬)과 색과 이름을 함께 쓴다. 색만으로 구분하지 않는다.</td></tr>
+<tr><td class="nw">상태 표시</td><td>✓ 정상(초록) · ! 주의(노랑) · ✕ 문제(빨강) · – 대기·미연결(회색). 기호와 글자를 항상 함께 쓴다.</td></tr>
+<tr><td class="nw">값 읽기</td><td>막대·칸·노드에 마우스를 올리거나 키보드로 포커스하면 값과 근거가 뜬다. ‘표로 보기’를 켜면 같은 값을 표로 보여 준다(화면낭독기용).</td></tr>
+<tr><td class="nw">대화 입력</td><td>모든 화면 아래 입력창(글·음성)은 의도 분류로 갈라진다. 찾기는 검색, 묻기는 질의(SCR-W-05), 검토 화면에서는 검토 메모가 된다. 질의 원문은 저장하지 않고, ‘페이지로 저장’한 답만 남긴다.</td></tr>
+<tr><td class="nw">개인정보</td><td>위키는 공개 관광 콘텐츠와 비식별 데이터만 다룬다. 사용자 표시 이름 외의 개인정보를 화면에 두지 않는다. MCP 호출은 날짜·클라이언트·도구별 건수만 센다(UT-20).</td></tr>
+<tr><td class="nw">기록</td><td>수집·질의 저장·점검·검토·동기화는 log.md(“## [날짜] 작업 | 제목”)와 감사 기록에 남는다(UT-15).</td></tr>
+</table>
+
+<h1 class="sec" style="margin-top:9mm">4. 화면 목록</h1>
+<table class="t compact">
+<thead><tr><th class="nw">화면 ID</th><th>화면명</th><th>진입</th><th>관련 API</th><th class="nw">권한</th><th class="nw">우선</th></tr></thead>
+<tr><td>SCR-W-01</td><td>위키 홈</td><td>로그인 직후, 메뉴 위키 홈</td><td>GET /api/search · /api/lint · /api/sources</td><td>열람 이상</td><td>P0</td></tr>
+<tr><td>SCR-W-02</td><td>장소 페이지</td><td>검색 결과, 허브, 그래프 노드</td><td>GET /api/pages/{id}?lang=</td><td>열람 이상</td><td>P0</td></tr>
+<tr><td>SCR-W-03</td><td>지역 허브</td><td>메뉴 지역·주제, 홈의 허브</td><td>GET /api/pages/{id}?lang=</td><td>열람 이상</td><td>P0</td></tr>
+<tr><td>SCR-W-04</td><td>관계 그래프</td><td>메뉴, 페이지의 관계 패널</td><td>graph_neighbors와 같은 조회(깊이 ≤ 2)</td><td>열람 이상</td><td>P0</td></tr>
+<tr><td>SCR-W-05</td><td>질의와 페이지로 저장</td><td>입력창, 페이지에 묻기, 관계로 묻기</td><td>POST /api/query · POST /api/pages</td><td>열람 이상(저장은 초안)</td><td>P1</td></tr>
+<tr><td>SCR-W-06</td><td>점검 대시보드</td><td>메뉴 점검, 홈의 점검 요약</td><td>GET /api/lint</td><td>열람 이상</td><td>P1</td></tr>
+<tr><td>SCR-W-07</td><td>검토 대기열</td><td>메뉴 검토 대기열, 점검 항목</td><td>GET · POST /api/review</td><td>검토 이상</td><td>P1</td></tr>
+<tr><td>SCR-W-08</td><td>원천·동기화</td><td>메뉴, 홈의 원천 띠</td><td>GET /api/sources · POST /api/sync</td><td>열람(동기화는 관리)</td><td>P0</td></tr>
+<tr><td>SCR-W-09</td><td>스키마(온톨로지)</td><td>메뉴 스키마</td><td>GET /api/schema</td><td>열람(변경은 관리)</td><td>P2</td></tr>
+<tr><td>SCR-W-10</td><td>MCP 연결</td><td>메뉴 MCP 연결</td><td>MCP 도구 4개 · 리소스 · 키 관리</td><td>관리</td><td>P1</td></tr>
+</table>
+
+<h1 class="sec page">5. 화면 흐름</h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  LG["로그인(공통)"] --> H["SCR-W-01<br>위키 홈"]
+  H -->|지역 허브| A["W-03<br>지역 허브"]
+  A --> P["W-02<br>장소 페이지"]
+  H -->|검색 결과| P
+  P -->|관계| G["W-04<br>관계 그래프"]
+  G -->|노드| P
+  H -->|질문| Q["W-05<br>질의"]
+  P -->|이 페이지에 묻기| Q
+  G -->|이 관계로 묻기| Q
+  Q -->|페이지로 저장| R["W-07<br>검토 대기열"]
+  H -->|점검 요약| L["W-06<br>점검 대시보드"]
+  L -->|항목 처리| R
+  R -->|승인·게시| P
+  H -->|원천 띠| S["W-08<br>원천·동기화"]
+  S -.->|변경 집합| R
+  S --> SC["W-09<br>스키마"]
+  M["W-10<br>MCP 연결"] -.->|외부 AI 조회| P
+</pre></div>
+
+<h1 class="sec page">6. 화면 상세 — 위키 읽기</h1>
+<div class="screen-head"><code>SCR-W-01</code><b>위키 홈</b><span>로그인 직후 · 종로구·중구 · 스냅샷 #42</span></div>
+<div class="screen wide"><img src="img/SCR-W-01.jpg" alt="위키 홈">
+<div class="spec"><p class="small"><b>목적</b> 위키의 규모·변화·건강 상태를 한 화면에서 보고, 찾거나 묻기를 바로 시작한다. <b>데이터</b> GET /api/search, GET /api/lint(요약), GET /api/sources, index.md·log.md(P-03, SD-03).</p>
+<table class="t compact"><thead><tr><th class="c">No</th><th>항목</th><th>설명·동작</th></tr></thead>
+<tr><td class="c"><span class="num">1</span></td><td>찾기·묻기 입력창</td><td>글이나 음성 한 줄. 의도 분류로 검색(장소·행사 이름)과 질의(조건 질문, SCR-W-05)로 갈라진다</td></tr>
+<tr><td class="c"><span class="num">2</span></td><td>언어 칩</td><td>원천 언어판 4개와 ‘48개 언어 · 기계 번역’. 언어를 바꿔도 같은 Claim에서 만든 페이지라 사실이 같다(IT-09)</td></tr>
+<tr><td class="c"><span class="num">3</span></td><td>지역 허브</td><td>P0 범위인 종로구·중구 허브 페이지로. 분류별 페이지 수(예시)</td></tr>
+<tr><td class="c"><span class="num">4</span></td><td>페이지 수</td><td>분류별 페이지 수 막대(한 계열, 끝에 값). 191쪽 × 4개 언어(예시)</td></tr>
+<tr><td class="c"><span class="num">5</span></td><td>최근 변경</td><td>log.md의 최근 항목. ‘## [날짜] 작업 | 제목’ 형식이라 사람과 도구가 같이 읽는다(UT-15)</td></tr>
+<tr><td class="c"><span class="num">6</span></td><td>점검 요약</td><td>언어판 공백·끝난 행사·언어 간 모순·빠진 정보·인용 없는 문장 건수. 누르면 SCR-W-06</td></tr>
+<tr><td class="c"><span class="num">7</span></td><td>원천 상태 띠</td><td>원천별 상태 기호와 기준 시각. 누르면 SCR-W-08</td></tr>
+<tr><td class="c"><span class="num">8</span></td><td>계정·역할</td><td>표시 이름과 역할 배지(열람·검토·관리)</td></tr>
+</table></div></div>
+
+<div class="screen-head page"><code>SCR-W-02</code><b>장소 페이지</b><span>경복궁 · 한국어 · 리비전 r7</span></div>
+<div class="screen wide"><img src="img/SCR-W-02.jpg" alt="장소 페이지">
+<div class="spec"><p class="small"><b>목적</b> 한 장소의 사실과 관계를 근거와 함께 읽는다. <b>데이터</b> GET /api/pages/{id}?lang=(Page·PageRevision·Claim·Relation). Claim 추출과 페이지 작성은 P-02·P-03, SD-02·SD-03.</p>
+<table class="t compact"><thead><tr><th class="c">No</th><th>항목</th><th>설명·동작</th></tr></thead>
+<tr><td class="c"><span class="num">1</span></td><td>언어판 칩</td><td>언어판 상태(있음 ✓ / 한국어 대체 / 없음 / 검토 필요). 상세 조회가 한국어로 대체되면 ‘한국어 대체’(UT-03)</td></tr>
+<tr><td class="c"><span class="num">2</span></td><td>요약 문단</td><td>LLM이 Claim을 인용해 쓴 문장. 숫자·날짜·사실마다 각주. 인용 없는 숫자·날짜가 있으면 게시 차단(UT-07)</td></tr>
+<tr><td class="c"><span class="num">3</span></td><td>사실 표</td><td>운영시간·휴무·주소·언어판. 값은 원천 그대로 옮기고 구조화한다(UT-01). 화면의 운영시간·휴무는 예시 값</td></tr>
+<tr><td class="c"><span class="num">4</span></td><td>근거(각주)</td><td>원천·콘텐츠 ID·언어·동기화 시각·스냅샷과 Claim ID. near 같은 계산 관계는 계산 규칙을 적는다(UT-06)</td></tr>
+<tr><td class="c"><span class="num">5</span></td><td>관계</td><td>locatedIn·near·heldAt·hasTheme. 누르면 해당 페이지로. 전체 그림은 SCR-W-04</td></tr>
+<tr><td class="c"><span class="num">6</span></td><td>리비전</td><td>리비전 번호·날짜·변경 종류(사실·문장·연결)·검토 결과. 이전 리비전과 비교 가능</td></tr>
+<tr><td class="c"><span class="num">7</span></td><td>이 페이지에 묻기</td><td>이 페이지를 시작점으로 질의(SCR-W-05)</td></tr>
+</table></div></div>
+
+<div class="screen-head page"><code>SCR-W-03</code><b>지역 허브</b><span>종로구 · 자동 생성 허브 페이지</span></div>
+<div class="screen wide"><img src="img/SCR-W-03.jpg" alt="지역 허브">
+<div class="spec"><p class="small"><b>목적</b> 한 지역의 장소·행사·테마·코스를 한 장에서 훑는다. <b>데이터</b> GET /api/pages/{id}?lang=(kind=area_hub). 주소에서 지역을 매핑한다(P-02, UT-05).</p>
+<table class="t compact"><thead><tr><th class="c">No</th><th>항목</th><th>설명·동작</th></tr></thead>
+<tr><td class="c"><span class="num">1</span></td><td>허브 요약</td><td>분류별 수와 지역 특징을 Claim 인용으로 자동 생성</td></tr>
+<tr><td class="c"><span class="num">2</span></td><td>분류별 목록</td><td>명소·음식점·쇼핑의 대표 페이지와 나머지 수. 각 항목은 장소 페이지로</td></tr>
+<tr><td class="c"><span class="num">3</span></td><td>이번 주 행사</td><td>기간이 이번 주와 겹치는 행사와 장소. 종료일이 지난 행사는 점검 항목이 된다(UT-10)</td></tr>
+<tr><td class="c"><span class="num">4</span></td><td>테마</td><td>LLM이 제안하고 검토자가 승인한 테마만 보인다</td></tr>
+<tr><td class="c"><span class="num">5</span></td><td>언어판 커버리지</td><td>분류 × 언어 있음 비율. 한국어 대체는 ‘없음’으로 센다</td></tr>
+<tr><td class="c"><span class="num">6</span></td><td>관련 코스</td><td>질의 결과를 페이지로 저장해 검토를 거친 코스</td></tr>
+</table></div></div>
+
+<div class="screen-head page"><code>SCR-W-04</code><b>관계 그래프</b><span>온톨로지 뷰 · 경복궁 중심 · 깊이 2</span></div>
+<div class="screen wide"><img src="img/SCR-W-04.jpg" alt="관계 그래프">
+<div class="spec"><p class="small"><b>목적</b> 장소·행사·지역·테마·코스가 어떻게 이어지는지 본다. <b>데이터</b> MCP 도구 graph_neighbors와 같은 조회(Relation, 깊이 ≤ 2). 관계는 P-02에서 만든다(SD-02).</p>
+<table class="t compact"><thead><tr><th class="c">No</th><th>항목</th><th>설명·동작</th></tr></thead>
+<tr><td class="c"><span class="num">1</span></td><td>필터</td><td>타입(장소·행사·지역·테마·코스), 관계 종류, 깊이(최대 2)</td></tr>
+<tr><td class="c"><span class="num">2</span></td><td>그래프</td><td>노드는 모양·색·이름, 간선은 관계 이름. 근거(Claim) 없는 간선은 그리지 않는다. near는 좌표 거리 계산(UT-06)</td></tr>
+<tr><td class="c"><span class="num">3</span></td><td>범례</td><td>모양 + 색 + 이름. 색만으로 구분하지 않는다</td></tr>
+<tr><td class="c"><span class="num">4</span></td><td>선택 노드</td><td>관계 목록과 근거. 노드를 누르면 해당 페이지</td></tr>
+<tr><td class="c"><span class="num">5</span></td><td>이 관계로 묻기</td><td>선택한 노드와 관계를 조건으로 질의(SCR-W-05)</td></tr>
+</table></div></div>
+
+<div class="screen-head page"><code>SCR-W-05</code><b>질의와 페이지로 저장</b><span>“비 오는 일요일 오후, 종로에서 실내 위주로…”</span></div>
+<div class="screen wide"><img src="img/SCR-W-05.jpg" alt="질의와 페이지로 저장">
+<div class="spec"><p class="small"><b>목적</b> 조건이 여러 개인 질문에 위키 근거로 답하고, 좋은 답을 위키에 다시 쌓는다(LLM 위키의 query 규칙). <b>데이터</b> POST /api/query, POST /api/pages(P-04, SD-04, IT-03).</p>
+<table class="t compact"><thead><tr><th class="c">No</th><th>항목</th><th>설명·동작</th></tr></thead>
+<tr><td class="c"><span class="num">1</span></td><td>질문</td><td>글이나 음성. 원문은 저장하지 않는다</td></tr>
+<tr><td class="c"><span class="num">2</span></td><td>답</td><td>단계별 답. 모든 사실에 각주. 근거가 없으면 “위키에 없음”이라고 말하고 지어내지 않는다</td></tr>
+<tr><td class="c"><span class="num">3</span></td><td>읽은 페이지</td><td>index.md → 지역 허브 → 테마 → 장소 → 행사로 탐색한 경로. 임베딩 검색 없이 목록부터 읽는다</td></tr>
+<tr><td class="c"><span class="num">4</span></td><td>근거 목록</td><td>답에 쓴 페이지 리비전과 Claim</td></tr>
+<tr><td class="c"><span class="num">5</span></td><td>페이지로 저장</td><td>답을 코스·비교 페이지 초안으로 만들어 검토 대기열(SCR-W-07)에 보낸다. 다른 언어판은 승인 뒤 같은 Claim에서 만든다</td></tr>
+<tr><td class="c"><span class="num">6</span></td><td>입력창</td><td>후속 질문. 각주 안내</td></tr>
+</table></div></div>
+
+<h1 class="sec page">7. 화면 상세 — 운영</h1>
+<div class="screen-head"><code>SCR-W-06</code><b>점검 대시보드</b><span>lint · 스냅샷 #42 · 종로구·중구</span></div>
+<div class="screen wide"><img src="img/SCR-W-06.jpg" alt="점검 대시보드">
+<div class="spec"><p class="small"><b>목적</b> 위키의 공백·낡음·모순·빠진 연결을 찾고 무엇부터 보강할지 정한다. 숫자는 규칙 코드가 계산하고 LLM은 설명과 연결 제안만 쓴다. <b>데이터</b> GET /api/lint(LintFinding, P-05, SD-05).</p>
+<table class="t compact"><thead><tr><th class="c">No</th><th>항목</th><th>설명·동작</th></tr></thead>
+<tr><td class="c"><span class="num">1</span></td><td>필터·표로 보기·CSV</td><td>지역·분류·언어. CSV는 집계 열만</td></tr>
+<tr><td class="c"><span class="num">2</span></td><td>점검 지표</td><td>언어판 공백(언어별), 끝난 행사(UT-10), 언어 간 모순(UT-12), 빠진 정보(UT-11), 고아·빠진 연결(UT-13), 인용 없는 문장(게시 차단 규칙)</td></tr>
+<tr><td class="c"><span class="num">3</span></td><td>언어판 커버리지</td><td>분류 × 언어 있음 비율 히트맵(보라 7단계 + 범례). 한국어 대체는 ‘없음’</td></tr>
+<tr><td class="c"><span class="num">4</span></td><td>점검 항목</td><td>유형(기호 + 이름)·대상·내용·상태와 근거 Claim. 누르면 검토 대기열에 넣는다</td></tr>
+<tr><td class="c"><span class="num">5</span></td><td>보강 우선순위</td><td>공백 크기 × 수요 가중치(실태조사 국적 비중·샘플 데이터). 가중치의 출처와 한계를 같이 적는다(UT-14)</td></tr>
+</table></div></div>
+
+<div class="screen-head page"><code>SCR-W-07</code><b>검토 대기열</b><span>OO 전통공예관(예시) · 일본어판 사실 변경</span></div>
+<div class="screen wide"><img src="img/SCR-W-07.jpg" alt="검토 대기열">
+<div class="spec"><p class="small"><b>목적</b> 새 페이지와 사실이 바뀐 페이지를 사람이 확인하고 게시한다. <b>데이터</b> GET · POST /api/review(ReviewItem, PageRevision, P-06, SD-06).</p>
+<table class="t compact"><thead><tr><th class="c">No</th><th>항목</th><th>설명·동작</th></tr></thead>
+<tr><td class="c"><span class="num">1</span></td><td>대기 목록</td><td>사실 변경·새 페이지·점검 처리. 문장만 다듬은 변경은 자동 게시되어 목록에 없다</td></tr>
+<tr><td class="c"><span class="num">2</span></td><td>변경 전후 비교</td><td>리비전 간 차이. 지운 값은 빨강 취소선, 새 값은 민트</td></tr>
+<tr><td class="c"><span class="num">3</span></td><td>인용 확인</td><td>바뀐 사실의 Claim·값·원천·스냅샷과 이전 값. 다른 언어판의 같은 사실도 함께 보여 모순을 확인한다</td></tr>
+<tr><td class="c"><span class="num">4</span></td><td>승인·수정 요청·반려</td><td>검토 권한만 버튼이 보인다. 서버도 역할을 다시 검사한다(UT-18, IT-08)</td></tr>
+<tr><td class="c"><span class="num">5</span></td><td>기록 안내</td><td>결정은 log.md와 감사 기록에 남는다</td></tr>
+</table></div></div>
+
+<div class="screen-head page"><code>SCR-W-08</code><b>원천·동기화</b><span>데이터 레이크 · 관리 권한</span></div>
+<div class="screen wide"><img src="img/SCR-W-08.jpg" alt="원천과 동기화">
+<div class="spec"><p class="small"><b>목적</b> 원천의 상태를 보고, 동기화를 돌리고, 무엇이 바뀌었는지 확인한다. <b>데이터</b> GET /api/sources, POST /api/sync(SourceSnapshot·RawRecord, P-01·P-08, SD-01·SD-08).</p>
+<table class="t compact"><thead><tr><th class="c">No</th><th>항목</th><th>설명·동작</th></tr></thead>
+<tr><td class="c"><span class="num">1</span></td><td>원천</td><td>서울관광 MCP(get_sync_status), Visit Seoul Open API, 재단 샘플 데이터셋(본선 제공), 실태조사 공개 표. 상태·기준·쓰는 곳</td></tr>
+<tr><td class="c"><span class="num">2</span></td><td>동기화</td><td>다음 예약·주기·범위. 지금 동기화(관리 권한), 시점 조회. 수집은 서울 전체, 페이지 컴파일은 P0 지역만</td></tr>
+<tr><td class="c"><span class="num">3</span></td><td>스냅샷</td><td>DuckLake(Parquet) 스냅샷의 시각·레코드 수·변경 수. 원천은 고치지 않고 쌓는다(UT-19)</td></tr>
+<tr><td class="c"><span class="num">4</span></td><td>변경 집합</td><td>직전 스냅샷 대비 수정·추가·삭제와 영향 페이지 수. 영향 페이지만 다시 컴파일한다(UT-09, IT-02)</td></tr>
+<tr><td class="c"><span class="num">5</span></td><td>대체 기록</td><td>MCP → Visit Seoul Open API → 마지막 스냅샷으로 바뀐 시각과 기간. 그동안 만든 페이지의 출처 표시도 바뀐다(IT-06)</td></tr>
+</table></div></div>
+
+<div class="screen-head page"><code>SCR-W-09</code><b>스키마(온톨로지)</b><span>SCHEMA.md · 타입 8개 · P2</span></div>
+<div class="screen wide"><img src="img/SCR-W-09.jpg" alt="스키마">
+<div class="spec"><p class="small"><b>목적</b> 위키가 따르는 타입·관계·규칙을 보고, LLM이 제안한 새 타입을 사람이 받아들인다. <b>데이터</b> GET /api/schema(P-02, SD-02). 스키마는 LLM 위키의 ‘schema’ 층이다.</p>
+<table class="t compact"><thead><tr><th class="c">No</th><th>항목</th><th>설명·동작</th></tr></thead>
+<tr><td class="c"><span class="num">1</span></td><td>타입 8개</td><td>Place·Event·Area·Theme·Course·LanguageVersion·Claim·Source와 schema.org 대응, 개수(예시)</td></tr>
+<tr><td class="c"><span class="num">2</span></td><td>관계</td><td>locatedIn·heldAt·near(계산)·partOf·hasTheme·cites·contradicts</td></tr>
+<tr><td class="c"><span class="num">3</span></td><td>규칙</td><td>SCHEMA.md 발췌: Claim 인용, 원천 값 그대로, 같은 Claim에서 언어판 생성, 원천 문장은 데이터(UT-17), 좋은 답은 페이지로</td></tr>
+<tr><td class="c"><span class="num">4</span></td><td>LLM이 제안한 타입</td><td>반복되는 속성을 보고 LLM이 하위 타입을 제안. 관리 권한이 승인해야 스키마에 들어간다</td></tr>
+<tr><td class="c"><span class="num">5</span></td><td>스키마 변경 이력</td><td>버전·날짜·내용</td></tr>
+</table></div></div>
+
+<div class="screen-head page"><code>SCR-W-10</code><b>MCP 연결</b><span>리빙 위키 MCP 서버 · 읽기 전용</span></div>
+<div class="screen wide"><img src="img/SCR-W-10.jpg" alt="MCP 연결">
+<div class="spec"><p class="small"><b>목적</b> 다른 AI가 위키 지식을 근거와 함께 쓰도록 MCP로 내준다. 인수 산출물 ‘MCP 서버 코드’의 운영 화면이다. <b>데이터</b> MCP 도구 4개, 리소스, McpClient·McpCallCounter(P-07, SD-07, IT-05).</p>
+<table class="t compact"><thead><tr><th class="c">No</th><th>항목</th><th>설명·동작</th></tr></thead>
+<tr><td class="c"><span class="num">1</span></td><td>연결</td><td>Streamable HTTP 주소와 클라이언트 키 헤더. 화면의 주소는 자리표시</td></tr>
+<tr><td class="c"><span class="num">2</span></td><td>도구 4개</td><td>wiki_search(query, language, type?), wiki_page(id, language), graph_neighbors(id, relation?, depth ≤ 2), lint_report(area?, category?, language?). 입력 스키마 검사(UT-16)</td></tr>
+<tr><td class="c"><span class="num">3</span></td><td>리소스·응답 규칙</td><td><code>wiki://page/{id}?lang=</code>. 모든 응답에 근거 Claim과 동기화 시각</td></tr>
+<tr><td class="c"><span class="num">4</span></td><td>클라이언트 키</td><td>읽기 전용 키. 발급·폐기는 관리 권한. 키는 해시로만 저장</td></tr>
+<tr><td class="c"><span class="num">5</span></td><td>호출 집계</td><td>7일 도구별 호출 수. 날짜·클라이언트·도구별 건수만 센다(UT-20)</td></tr>
+<tr><td class="c"><span class="num">6</span></td><td>외부 AI 호출 예</td><td>wiki_page 응답 일부. 사실마다 claim·source·observedAt, 언어판 상태</td></tr>
+</table></div></div>
+
+<h1 class="sec page">8. 관련 산출물 추적</h1>
+<table class="t compact">
+<thead><tr><th class="nw">화면</th><th>프로세스 (LW-SI-02)</th><th>시퀀스 (LW-SI-04)</th><th>단위 (LW-SI-05)</th><th>통합 (LW-SI-06)</th></tr></thead>
+<tr><td>SCR-W-01 위키 홈</td><td>P-03, P-05</td><td>SD-03</td><td>UT-15</td><td>IT-01</td></tr>
+<tr><td>SCR-W-02 장소 페이지</td><td>P-02, P-03</td><td>SD-02, SD-03</td><td>UT-01, 03, 06, 07, 08</td><td>IT-01, IT-09</td></tr>
+<tr><td>SCR-W-03 지역 허브</td><td>P-02, P-03</td><td>SD-03</td><td>UT-05, 10</td><td>IT-01</td></tr>
+<tr><td>SCR-W-04 관계 그래프</td><td>P-02</td><td>SD-02</td><td>UT-04, 06</td><td>IT-01</td></tr>
+<tr><td>SCR-W-05 질의</td><td>P-04</td><td>SD-04</td><td>UT-07, 15</td><td>IT-03</td></tr>
+<tr><td>SCR-W-06 점검 대시보드</td><td>P-05</td><td>SD-05</td><td>UT-10 ~ 14</td><td>IT-04</td></tr>
+<tr><td>SCR-W-07 검토 대기열</td><td>P-06</td><td>SD-06</td><td>UT-18</td><td>IT-04, IT-08</td></tr>
+<tr><td>SCR-W-08 원천·동기화</td><td>P-01, P-08</td><td>SD-01, SD-08</td><td>UT-09, 19</td><td>IT-02, IT-06</td></tr>
+<tr><td>SCR-W-09 스키마</td><td>P-02</td><td>SD-02</td><td>UT-17</td><td>IT-07</td></tr>
+<tr><td>SCR-W-10 MCP 연결</td><td>P-07</td><td>SD-07</td><td>UT-16, 20</td><td>IT-05</td></tr>
+<tr><td>로그인(공통)</td><td>—</td><td>SD-09</td><td>UT-18</td><td>IT-08, IT-11</td></tr>
+</table>
+<p class="small muted">번호는 Track 2 공통 정의(LW-SI 01–06)를 따른다. 3분 시연은 SCR-W-01(문제) → W-08·W-02(수집·페이지) → W-05(질의·저장) → W-06·W-07(점검·검토) → W-10(외부 AI 조회) 순서로 이어진다(IT-12).</p>
+</main>
+</body>
+</html>
