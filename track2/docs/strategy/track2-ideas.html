@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>마중 Track 2 아이디어</title>
+<meta name="doc-track" content="Track 2">
+<link rel="stylesheet" href="../../../shared/assets/doc.css">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js"></script>
+<script src="../../../shared/assets/mermaid-init.js"></script>
+</head>
+<body>
+<main>
+<section class="cover">
+  <div class="brand"><i>마</i>마중 Majung</div>
+  <div class="title">
+    <small>2026 서울관광 프롬프톤 · TRACK 2 서울관광 데이터의 재발견</small>
+    <h1>Track 2 아이디어 리서치</h1>
+    <p>BI·온톨로지·LLM 위키·데이터 레이크를 어떻게 엮어야 이기는가 — 추천안 ‘서울관광 리빙 위키’</p>
+    <table class="meta">
+      <tr><th>문서 번호</th><td>MJ-STR-02 · v1.1 (v1.0 13시: BI 검토 → v1.1 14시: 온톨로지·LLM 위키·레이크 검토 추가)</td></tr>
+      <tr><th>작성일</th><td>2026-11-29 (일)</td></tr>
+      <tr><th>기준 자료</th><td>공식 사이트(Track 2 설명·대표 예시·FAQ·인수 조건, 2026-11-29 확인) · PlayMCP 공개 메타데이터(2026-11-29 12:50 다시 읽음) · 팀 사전 리서치(<code>track1/legacy/docs/index.html</code>, 2026-11-19) · 카파시 ‘LLM Wiki’ gist 원문(2026-04-04, 직접 읽음) · 오픈소스 라이선스(GitHub, 2026-11-29 확인)</td></tr>
+      <tr><th>표기</th><td>[확인] 원문·공식 페이지에서 직접 확인 · [팀] 팀 사전 리서치 · [보도] 언론 보도(검색 요약) · [연구] 사전 공개 논문(검색 요약) · [판단] 이 문서의 전략 판단</td></tr>
+    </table>
+  </div>
+  <div class="foot">점수는 선택을 돕는 내부 판단이며 공식 예상 점수가 아니다. MCP는 공개 메타데이터만 읽었고, 도구를 실제로 호출해 응답을 받아 보지는 않았다.</div>
+</section>
+
+<h1 class="sec">0. 한 장 요약</h1>
+<div class="box hl"><b class="t">결론 (v1.1)</b>네 방향(BI, 온톨로지, LLM 위키, 데이터 레이크·웨어하우스)은 경쟁안이 아니라 <b>한 제품의 층</b>이다. 추천안은 <b>서울관광 리빙 위키(가칭)</b>다. 재단 공식 데이터를 원천으로, LLM이 직접 쓰고 고치고 연결하는 다국어 서울관광 지식베이스다. 카파시의 LLM 위키 패턴(2026-04)을 재단 데이터에 적용한다[확인].
+<ul>
+  <li><b>원천층 = 데이터 레이크.</b> MCP·Open API·샘플 데이터셋을 고치지 않고 스냅샷으로 쌓는다. 무엇이 언제 바뀌었는지 남는다.</li>
+  <li><b>스키마층 = 온톨로지.</b> 장소·행사·지역·테마·코스·언어판·근거의 관계를 정의한다.</li>
+  <li><b>위키층 = LLM 위키.</b> 눈에 보이는 결과물이다. 모든 문장에 출처와 동기화 시각이 붙는다.</li>
+  <li><b>점검(lint) = BI.</b> v1.0의 콘텐츠 레이더가 여기 들어간다. 언어판 공백, 끝난 행사, 언어 간 숫자 불일치를 찾는다.</li>
+  <li><b>배포 = MCP 서버.</b> 다른 AI(비짓서울 AI 플래너, Track 1 마중)가 같은 지식을 쓴다.</li>
+</ul></div>
+<div class="grid2">
+  <div class="box"><b class="t">왜 이 결합이 유리한가 [판단]</b>
+  <ul>
+    <li>공식 대표 예시 세 가지(코스 설계·검증, 시즌 큐레이션, 인사이트 대시보드)를 한 지식층 위의 페이지와 점검으로 모두 보여 줄 수 있다.</li>
+    <li>심사 기준 ‘기술 활용도(에이전트/MCP 구조)’와 인수 산출물 ‘MCP 서버 코드’를 정면으로 채운다[확인].</li>
+    <li>LLM 위키 패턴은 2026년에 나온 최신 개념이고, 원문에 ‘LLM이 관리하고 사람이 검토하는 팀 위키’ 활용이 적혀 있다[확인]. 재단 업무와 바로 맞닿는다.</li>
+    <li>공공 부문의 온톨로지 관심이 크다. 한국가스공사의 온톨로지 기반 AX 플랫폼 착수, 국회도서관의 입법·정책 용어 온톨로지 연구가 2026년에 보도됐다[보도].</li>
+  </ul></div>
+  <div class="box warn"><b class="t">주의할 점</b>
+  <ul>
+    <li>범위가 넓다. P0는 한 지역(종로·중구) × 3분류 × 3–4개 언어로 줄여 약 200쪽 규모에서 끝낸다.</li>
+    <li>LLM이 쓴 문장의 정확성. 위키는 구조화된 사실로만 컴파일하고, 숫자와 날짜는 규칙 코드가 원천과 대조한다. 새로 쓰거나 바뀐 페이지는 검토 대기열을 거친다.</li>
+    <li>레이크·웨어하우스는 단독으로는 3분 시연에서 보이지 않는다. 뼈대로만 쓴다.</li>
+    <li>오늘 Track 2도 내려면 14시에 방향을 정하고 17시에 발송한다(마감 18:00). Track 1 PDF를 먼저 보낸다.</li>
+  </ul></div>
+</div>
+
+<h1 class="sec page">1. Track 2 공식 기준</h1>
+<table class="t">
+<thead><tr><th class="nw">항목</th><th>공식 내용 [확인]</th></tr></thead>
+<tr><td class="nw">핵심 질문</td><td>“서울관광재단이 보유한 공식 관광 데이터셋과 MCP(Model Context Protocol) 서버를 발굴·결합하여 어떤 새로운 관광 서비스나 인사이트를 만들어낼 수 있을까?”</td></tr>
+<tr><td class="nw">출발점</td><td>서울관광재단 보유 데이터(비식별 샘플 데이터셋 제공)와 공식 서울관광 MCP 서버를 어떻게 새롭게 가공·연결할 것인가</td></tr>
+<tr><td class="nw">핵심 구현 내용</td><td>재단 관광명소·축제·행사·테마코스 데이터와 MCP를 결합한 지능형 큐레이션, 관광 인사이트 도출, 또는 관광 실무·안내 효율화 서비스</td></tr>
+<tr><td class="nw">주요 사용자</td><td>내·외국인 관광객, 관광 기획자, 재단 및 업계 실무자 모두 가능</td></tr>
+<tr><td class="nw">핵심 리소스</td><td>재단 보유 데이터(비식별 샘플 데이터셋) + 카카오 PlayMCP + 공공데이터. 본선 지원에 ‘사전 과제 명세 및 샘플 데이터셋 제공’, ‘재단 실무자 라운딩 및 기술 매뉴얼’이 있다</td></tr>
+<tr><td class="nw">대표 예시</td><td>① PlayMCP 연동 지능형 서울 테마 관광코스 자동 설계·검증 ② 재단 축제·이벤트·야간관광 데이터를 결합한 시즌별 큐레이션 플랫폼 ③ <b>서울 관광 데이터 기반 숨은 명소 발굴 및 관광 인사이트 대시보드/에이전트</b></td></tr>
+<tr><td class="nw">인수 산출물</td><td>소스코드, 시스템 프롬프트, <b>MCP 서버 코드</b>, 매뉴얼 일체. 우수작 6건(최우수 500만 원, 우수 300만 원 × 2, 장려 100만 원 × 3)은 상금이 아니라 저작권 인수비</td></tr>
+<tr><td class="nw">심사 기준</td><td>두 트랙 공통. 서류: 주제 이해도 30 · 구현 타당성 30 · 창의성 20 · 인수 가치 20. 본선: 구동·완성도 35 · 인수 적합성 30 · 기술 활용도 20(바이브코딩, 에이전트/MCP 구조) · 보안·안정성 15</td></tr>
+</table>
+<div class="box"><b class="t">읽어 낼 점 [판단]</b>Track 2의 심사자는 ‘재단 데이터를 얼마나 새롭게 썼는가’와 ‘재단이 바로 가져다 쓸 수 있는가’를 본다. 대표 예시 ③이 BI이므로 BI 자체로는 가산점이 없다. 같은 예시를 고른 팀들 사이에서 <b>데이터의 출처가 공식인지, 결론이 행동으로 이어지는지, MCP 구조가 있는지</b>로 갈린다.</div>
+
+<h1 class="sec page">2. 쓸 수 있는 데이터와 한계</h1>
+<h3>2.1 서울관광 공식 MCP [확인]</h3>
+<table class="t compact">
+<thead><tr><th class="nw">항목</th><th>내용 (PlayMCP 공개 메타데이터, 2026-11-29 12:50)</th></tr></thead>
+<tr><td class="nw">이름·제공</td><td>서울 관광 (Seoul Tourism) · 나무기술 AI · 상태 APPROVED · 인증 설정 NONE · 이용 경로 PLAYMCP</td></tr>
+<tr><td class="nw">원천</td><td>“서울관광재단 공식(Visit Seoul) 데이터”. 5개 그룹: festival(축제·공연·행사·전시), attraction(명소), restaurant(음식점), shopping(쇼핑·면세점·시장), accommodation(숙박)</td></tr>
+<tr><td class="nw">search_contents</td><td>필수 category_group, 선택 keyword·start_date·end_date(주로 축제)·region(주소·장소명·지하철 부분일치)·language(ko, en, ja, zh-CN, zh-TW, ru, ms)·page(페이지당 20건)</td></tr>
+<tr><td class="nw">get_content_detail</td><td>id, language. 운영시간·주소·연락처·이미지·일정. <b>요청 언어판이 없으면 한국어로 대체</b></td></tr>
+<tr><td class="nw">get_sync_status</td><td>카테고리별 마지막 동기화 시각, 건수, 오류</td></tr>
+<tr><td class="nw">이용량</td><td>월 도구 호출 2,007회, 누적 2,050회. 최근 공개되어 대회 참가자가 많이 써 보는 단계로 보인다[판단]</td></tr>
+<tr><td class="nw">확인 못 한 것</td><td>외부 클라이언트용 접속 주소(메타데이터에 없음), 실제 응답 형식, 호출 한도, 레코드별 완결성. 11-28 상태 점검에서는 응답이 없었다는 기록이 있다. 본선 기술 매뉴얼에서 접속 방식을 확인해야 한다</td></tr>
+</table>
+<h3>2.2 그 밖의 데이터</h3>
+<table class="t compact">
+<thead><tr><th class="nw">데이터</th><th>쓸모</th><th>주의할 한계</th></tr></thead>
+<tr><td class="nw">재단 비식별 샘플 데이터셋</td><td>본선에서 제공. 수요·이용 쪽 분석의 핵심이 될 수 있다</td><td>내용이 공개되지 않았다. 계획서에는 ‘어떤 구조가 와도 붙는 어댑터’로 적어야 한다</td></tr>
+<tr><td class="nw">2025 서울관광 실태조사(외국인)</td><td>국적별 비중, 활동, 만족도, 교통 언어소통 만족도(지하철 85.8%, 버스 78.8%, 택시·콜밴 78.2%)[팀]</td><td>표본 조사다(연차보고서 표의 표본 6,067명)[팀]. 가중치·문항 변경을 표시하고 인과로 해석하지 않는다</td></tr>
+<tr><td class="nw">서울 실시간 도시데이터</td><td>121개 장소 혼잡 신호</td><td>90일 이하 단기체류 외국인은 인구 추정에서 빠지고, 상권 지표는 내국인 카드 소비 기반이다[팀]. 외래관광객 수요로 쓰면 틀린다</td></tr>
+<tr><td class="nw">Visit Seoul Open API</td><td>MCP가 끊겼을 때 같은 원천의 대체 경로</td><td>필드·언어 범위가 MCP와 다를 수 있다</td></tr>
+</table>
+<div class="box warn"><b class="t">선행작 확인 [팀]</b>2026년 9월 재단의 ‘비짓서울 API 데이터·AI 활용 아이디어 공모전’ 수상작은 지금서울(대상), 닫힌 문제를 닫힌 문 제로, 런트립서울(우수), 서울 리콜 브릿지, 살람 서울(장려)이다. 작품명만 확인했다. 휴무 감지·실시간 추천·무슬림 관광을 주제로 하면 먼저 선행작 상세를 확인한다. 대회 규정은 타 공모전 수상작 도용을 금지한다.</div>
+
+<h1 class="sec page">3. BI 방향 평가</h1>
+<table class="t">
+<thead><tr><th class="nw">구분</th><th>흔한 BI (지는 쪽)</th><th>이기는 BI (가야 할 쪽)</th></tr></thead>
+<tr><td class="nw">질문</td><td>“무엇이 일어났나” — 방문·검색·소비 차트</td><td>“재단이 이번 주에 무엇을 고쳐야 하나” — 근거가 붙은 보강 목록</td></tr>
+<tr><td class="nw">데이터</td><td>본선 샘플 데이터에 전부 의존(내용 미공개)</td><td>오늘 확인 가능한 공식 MCP를 뼈대로, 샘플 데이터는 수요 가중치로 붙임</td></tr>
+<tr><td class="nw">AI의 역할</td><td>자연어 → SQL(범용 기능, 차별 약함)</td><td>에이전트가 MCP를 7개 언어로 훑어 공백을 측정하고, 숫자는 규칙 코드로 계산하고, LLM은 근거를 단 문장과 우선순위만 쓴다</td></tr>
+<tr><td class="nw">MCP</td><td>쓰지 않거나 장식</td><td>MCP를 읽고(입력), 인사이트를 MCP 도구로 내보냄(출력). 비짓서울 AI 플래너·PlayMCP가 재사용</td></tr>
+<tr><td class="nw">3분 시연</td><td>차트를 넘기며 설명(심사위원이 지루함)</td><td>“말레이어로 명동 음식점을 찾으면 몇 건?”을 실제로 묻고, 공백이 지도와 목록으로 바뀌는 순간</td></tr>
+<tr><td class="nw">인수</td><td>누가 매주 볼지 불분명</td><td>콘텐츠 담당자 주간 브리핑, 관광안내소 응대 자료, AI 서비스의 데이터 품질 관리</td></tr>
+</table>
+
+<h1 class="sec page">4. 후보 비교</h1>
+<p class="small muted">각 1~5점. 데이터 = 오늘 기준 확보 가능성, 구현 = 24시간 완성 가능성, 차별 = 대표 예시·선행작 대비, 시연 = 3분 전달력, 인수 = 재단 적용 주체의 명확성. [판단]</p>
+<table class="t compact">
+<thead><tr><th class="nw">후보</th><th>무엇을 만드나</th><th class="c">데이터</th><th class="c">구현</th><th class="c">차별</th><th class="c">시연</th><th class="c">인수</th><th class="c">합</th></tr></thead>
+<tr><td class="nw"><b>A. 서울 콘텐츠 레이더</b><br><span class="tag p0">추천</span></td><td>MCP 콘텐츠의 언어별 공백·최신성·빠진 정보·끝난 행사를 측정하고, 수요와 겹쳐 보강 우선순위를 낸다. 인사이트 MCP 서버 포함</td><td class="c">5</td><td class="c">4</td><td class="c">4</td><td class="c">4</td><td class="c">5</td><td class="c"><b>22</b></td></tr>
+<tr><td class="nw">B. 수요–공급 갭 지도</td><td>국적·언어 수요(실태조사·샘플 데이터)와 콘텐츠 공급의 차이를 지역·테마별로. A의 우선순위 층으로 합칠 수 있다</td><td class="c">3</td><td class="c">3</td><td class="c">4</td><td class="c">3</td><td class="c">5</td><td class="c">18</td></tr>
+<tr><td class="nw">C. 시즌·행사 캘린더 BI</td><td>축제·행사 밀집과 공백, 야간관광, 날씨 위험을 주 단위 히트맵과 큐레이션 초안으로. 대표 예시 ②와 가깝다</td><td class="c">4</td><td class="c">4</td><td class="c">3</td><td class="c">4</td><td class="c">4</td><td class="c">19</td></tr>
+<tr><td class="nw">D. 질문형 관광 분석가</td><td>실태조사·샘플 데이터를 자연어로 묻는 BI. 사전 리서치의 T2-D(16/25)</td><td class="c">4</td><td class="c">3</td><td class="c">2</td><td class="c">2</td><td class="c">4</td><td class="c">15</td></tr>
+<tr><td class="nw">E. 문의·불편(VOC) 인사이트</td><td>1330·안내소 문의, 불편신고를 분류하고 급증을 감지하고 FAQ 초안을 쓴다</td><td class="c">2</td><td class="c">4</td><td class="c">4</td><td class="c">4</td><td class="c">5</td><td class="c">19</td></tr>
+</table>
+<p class="small muted">사전 리서치의 1순위였던 Seoul Proof(안내문 근거 검수, 20/25)는 A와 같은 MCP 근거 대조를 쓴다. A는 개별 안내문 대신 콘텐츠 전체를 측정하는 쪽으로 넓힌 안이다. E는 샘플 데이터에 문의 기록이 들어 있으면 A의 수요 층으로 바로 붙일 수 있다.</p>
+<p class="small"><b>v1.1:</b> A(콘텐츠 레이더)는 6장 리빙 위키의 점검(lint) 층으로 들어갔다. C의 시즌 큐레이션과 대표 예시 ①의 코스는 리빙 위키의 ‘질의 결과를 페이지로 저장’에서 나온다.</p>
+
+<h1 class="sec page">5. 네 방향 비교 — BI · 온톨로지 · LLM 위키 · 레이크/웨어하우스</h1>
+<table class="t compact">
+<thead><tr><th class="nw">방향</th><th>심사위원 눈에 보이는 것</th><th>강점</th><th>단독으로 갈 때의 약점</th><th class="c">데이터</th><th class="c">구현</th><th class="c">차별</th><th class="c">시연</th><th class="c">인수</th><th class="c">합</th></tr></thead>
+<tr><td class="nw">BI (콘텐츠 레이더)</td><td>커버리지 표, 공백 지도, 고칠 목록</td><td>오늘 확인 가능한 MCP로 측정. 재단 실무 직결</td><td>대표 예시 ③과 겹침. 결과물이 ‘보고서’에 머묾</td><td class="c">5</td><td class="c">4</td><td class="c">4</td><td class="c">4</td><td class="c">5</td><td class="c">22</td></tr>
+<tr><td class="nw">온톨로지 (지식 그래프)</td><td>관계도, 연결 질문의 답</td><td>흩어진 목록을 연결. 공공 부문 관심. 좁은 도메인에서 온톨로지 기반 검색의 정밀도 개선을 보고한 연구가 있다[연구]</td><td>추상적. 설계 문서로 끝나기 쉽고 3분에 가치가 안 보임</td><td class="c">4</td><td class="c">3</td><td class="c">4</td><td class="c">2</td><td class="c">4</td><td class="c">17</td></tr>
+<tr><td class="nw">LLM 위키 (카파시 패턴)</td><td>페이지가 생기고, 고쳐지고, 연결되는 장면</td><td>2026년 최신 개념. 지식이 쌓이는 산출물. 다국어 페이지를 같은 사실에서 생성해 언어 간 일관성 확보</td><td>LLM 문장의 정확성·검토 체계가 없으면 위험</td><td class="c">4</td><td class="c">4</td><td class="c">5</td><td class="c">5</td><td class="c">4</td><td class="c">22</td></tr>
+<tr><td class="nw">데이터 레이크·웨어하우스</td><td>(거의 없음) 테이블·파이프라인</td><td>원천 보관, 변경 이력, 집계 성능. DuckLake 1.0(2026-04)처럼 가벼운 도구가 나왔다[확인]</td><td>인프라 과제라 시연이 약하고, 재단 IT 조달 영역이라 인수 판단이 어려움</td><td class="c">4</td><td class="c">3</td><td class="c">2</td><td class="c">1</td><td class="c">3</td><td class="c">13</td></tr>
+<tr><td class="nw"><b>결합: 리빙 위키</b> <span class="tag p0">추천</span></td><td>위키 페이지·관계 그래프·점검 대시보드·MCP 호출</td><td>위 네 가지를 층으로 결합. 원천(레이크) → 스키마(온톨로지) → 위키 → 점검(BI) → MCP</td><td>범위가 가장 넓다. P0를 한 지역으로 좁혀야 한다</td><td class="c">5</td><td class="c">3</td><td class="c">5</td><td class="c">5</td><td class="c">5</td><td class="c"><b>23</b></td></tr>
+</table>
+<p class="small muted">점수 기준은 4장과 같다(데이터·구현·차별·시연·인수, 각 1~5점) [판단]. 결합안의 ‘구현 3’은 범위 위험을 반영했다. P0를 줄이면 4로 올라간다.</p>
+
+<h1 class="sec page">6. 추천안 — 서울관광 리빙 위키 (가칭)</h1>
+<div class="box hl"><b class="t">한 줄</b>재단 공식 관광 데이터로 LLM이 쓰고, 고치고, 연결하는 다국어 서울관광 위키. 모든 문장에 출처가 붙고, 공백과 모순은 스스로 점검하며, MCP로 다른 AI에 지식을 내준다.</div>
+<h3>6.1 카파시 LLM 위키를 재단 데이터에 대응시키기</h3>
+<table class="t compact">
+<thead><tr><th class="nw">LLM 위키 원문 [확인]</th><th>리빙 위키에서</th></tr></thead>
+<tr><td class="nw">원천(raw sources): 고치지 않는 진실의 원천</td><td>데이터 레이크. 서울관광 MCP 응답(5분류 × 7개 언어), Visit Seoul Open API, 재단 샘플 데이터셋, 실태조사 공개 표. 동기화마다 스냅샷(DuckLake 1.0 · Parquet)으로 쌓는다</td></tr>
+<tr><td class="nw">스키마(AGENTS.md 등): 구조·규칙·작업 절차</td><td>온톨로지 + 운영 규칙. 타입과 관계(6.2), “문장마다 근거 레코드와 동기화 시각”, “숫자·날짜는 원천에서만”, “언어판은 같은 사실에서 생성” 같은 규칙</td></tr>
+<tr><td class="nw">위키: LLM이 쓰는 링크된 마크다운</td><td>장소·행사·지역 허브·테마·코스 페이지(한·영·일·말레이어 등). index.md(목록)와 log.md(변경 기록)를 둔다</td></tr>
+<tr><td class="nw">수집(ingest)</td><td>동기화에서 바뀐 레코드만 골라 관련 페이지를 고치고 log.md에 남긴다. 한 레코드가 장소·지역·행사 페이지를 함께 건드린다</td></tr>
+<tr><td class="nw">질의(query): 좋은 답은 페이지로 저장</td><td>“비 오는 일요일 종로 실내 코스” 같은 답을 코스 페이지로 저장한다. 공식 예시 ①·②(코스 설계·시즌 큐레이션)가 여기서 나온다</td></tr>
+<tr><td class="nw">점검(lint): 모순·낡은 주장·고아 페이지·빠진 연결</td><td>BI 대시보드. 언어판 공백, 끝난 행사, 언어 간 숫자 불일치, 빠진 운영시간, 고아 페이지, 연결 제안(6.3)</td></tr>
+<tr><td class="nw">사람의 역할: 출처 선택·질문·검토</td><td>재단 담당자는 검토 대기열에서 새로 쓰거나 바뀐 페이지를 승인한다. 원문의 ‘사람이 검토하는 팀 위키’ 활용 그대로</td></tr>
+</table>
+
+<h3 class="page">6.2 온톨로지 (P0 타입 8개)</h3>
+<table class="t compact">
+<thead><tr><th class="nw">타입</th><th>내용</th><th class="nw">schema.org 대응</th><th class="nw">원천</th></tr></thead>
+<tr><td class="nw">Place</td><td>명소·음식점·쇼핑·숙박. MCP 콘텐츠 ID가 키. 이름(언어별)·주소·운영시간·연락처·이미지</td><td class="nw">TouristAttraction · Restaurant · Store · LodgingBusiness</td><td class="nw">MCP</td></tr>
+<tr><td class="nw">Event</td><td>축제·공연·행사·전시. 시작·종료일, 장소</td><td class="nw">Event</td><td class="nw">MCP festival</td></tr>
+<tr><td class="nw">Area</td><td>자치구·관광특구·역 주변. 주소에서 파생</td><td class="nw">AdministrativeArea</td><td class="nw">파생</td></tr>
+<tr><td class="nw">Theme</td><td>실내, 야간, 시장, 한옥 같은 주제. LLM 분류 후 검토</td><td class="nw">keywords</td><td class="nw">MCP 태그·요약</td></tr>
+<tr><td class="nw">Course</td><td>테마코스. 재단 데이터 또는 질의 결과를 저장한 페이지</td><td class="nw">TouristTrip</td><td class="nw">샘플 데이터·질의</td></tr>
+<tr><td class="nw">LanguageVersion</td><td>언어판 상태: 있음 / 한국어 대체 / 없음 / 검토 필요</td><td class="nw">inLanguage</td><td class="nw">MCP detail</td></tr>
+<tr><td class="nw">Claim</td><td>사실 한 줄(값 + 근거 레코드 + 동기화 시각). 페이지 문장은 Claim을 인용</td><td class="nw">—</td><td class="nw">원천 전체</td></tr>
+<tr><td class="nw">Source</td><td>원천과 스냅샷 버전</td><td class="nw">—</td><td class="nw">레이크</td></tr>
+</table>
+<p class="small">관계: locatedIn(Place→Area), heldAt(Event→Place·Area), near(Place↔Place, 거리 계산), partOf(Place→Course), hasTheme, hasVersion, cites(Claim→Source), contradicts(Claim↔Claim). 새 타입이 필요하면 LLM이 제안하고 사람이 스키마에 넣는다.</p>
+
+<h3>6.3 점검(lint) = BI 대시보드</h3>
+<table class="t compact">
+<thead><tr><th class="nw">점검</th><th>정의(숫자는 규칙 코드가 계산)</th><th class="nw">원천</th></tr></thead>
+<tr><td class="nw">언어판 공백</td><td>분류·지역별 한국어 콘텐츠 중 해당 언어판이 있는 비율. 상세 조회에서 한국어로 대체되면 ‘없음’</td><td class="nw">search_contents, get_content_detail</td></tr>
+<tr><td class="nw">낡은 정보</td><td>종료일이 지났는데 검색되는 행사, 분류별 동기화 지연·오류</td><td class="nw">festival, get_sync_status</td></tr>
+<tr><td class="nw">빠진 정보</td><td>운영시간·주소·연락처·이미지가 빈 페이지 비율</td><td class="nw">get_content_detail</td></tr>
+<tr><td class="nw">모순</td><td>같은 장소의 언어판끼리 운영시간·가격 숫자가 다름(Claim contradicts)</td><td class="nw">detail × 언어</td></tr>
+<tr><td class="nw">고아·빠진 연결</td><td>들어오는 링크가 없는 페이지, 가까운데 연결되지 않은 장소·행사</td><td class="nw">위키 그래프</td></tr>
+<tr><td class="nw">보강 우선순위</td><td>공백 크기 × 수요 가중치(국적·언어 비중, 지역 관심도). 가중치의 출처와 한계를 함께 표시</td><td class="nw">실태조사, 샘플 데이터</td></tr>
+</table>
+
+<h3 class="page">6.4 구조</h3>
+<div class="diagram"><pre class="mermaid">
+flowchart LR
+  subgraph RAW["원천층 · 데이터 레이크"]
+    M["서울관광 MCP<br>search · detail · sync"]
+    V["Visit Seoul Open API<br>대체 경로"]
+    S["재단 샘플 데이터셋<br>어댑터"]
+    P["실태조사 공개 표"]
+    L["스냅샷 저장<br>DuckLake · Parquet"]
+  end
+  subgraph SCH["스키마층 · 온톨로지"]
+    O["타입·관계·규칙<br>SCHEMA.md · schema.org"]
+  end
+  subgraph WIKI["위키층 · LLM 위키"]
+    I["수집 에이전트<br>바뀐 레코드만"]
+    W["다국어 페이지<br>index.md · log.md"]
+    Q["질의 에이전트<br>좋은 답은 페이지로"]
+  end
+  subgraph OUT["점검과 배포"]
+    B["점검 대시보드<br>공백·낡음·모순"]
+    R["검토 대기열<br>재단 담당자"]
+    X["리빙 위키 MCP 서버<br>wiki_search · wiki_page · lint_report"]
+  end
+  M --> L
+  V -.-> L
+  S --> L
+  P --> L
+  L --> I
+  O --> I
+  I --> W
+  W --> Q
+  Q --> W
+  W --> B
+  B --> R
+  R --> W
+  W --> X
+</pre></div>
+<p class="small">LLM은 사실을 만들지 않고 문장을 엮는다. 사실(Claim)은 원천에서 규칙 코드로 뽑고, LLM은 Claim ID를 인용해 페이지를 쓴다. 인용 없는 숫자·날짜가 있으면 점검에서 막는다. 에이전트 구조는 Track 1과 같다(의도 분류 → 허용 도구 → 규칙 코드 검증 → 결과).</p>
+
+<h3>6.5 최신 기술 조합</h3>
+<table class="t compact">
+<thead><tr><th class="nw">기술</th><th>무엇인가</th><th>리빙 위키에서</th><th class="nw">라이선스·확인</th></tr></thead>
+<tr><td class="nw">LLM 위키 패턴</td><td>카파시 gist(2026-04-04). 원천·위키·스키마 3층, ingest·query·lint, index.md·log.md</td><td>위키 운영 방식 그대로</td><td class="nw">개념 문서[확인]</td></tr>
+<tr><td class="nw">온톨로지 기반 GraphRAG</td><td>온톨로지로 추출·검색을 제약하면 좁은 도메인에서 정밀도가 좋아진다는 2025–2026 연구들. 아직 합의된 표준은 아님</td><td>타입 검사를 통과한 Claim만 페이지에 쓴다</td><td class="nw">사전 공개 논문[연구]</td></tr>
+<tr><td class="nw">DuckLake 1.0 · DuckDB</td><td>2026-04 정식판. 메타데이터는 SQL 카탈로그, 데이터는 Parquet. 스냅샷과 시점 조회</td><td>원천 레이크와 변경 추적, 점검 집계(웨어하우스 역할)</td><td class="nw">MIT[확인]</td></tr>
+<tr><td class="nw">MCP</td><td>2025-11-25 스펙과 이후 개정. 실험 기능이던 Tasks는 2026 개정에서 확장으로 분리됨</td><td>도구(wiki_search, wiki_page, lint_report)와 리소스(페이지 URI)로 공개. 긴 작업은 단순 폴링으로 설계해 스펙 변화에 덜 기대게 한다</td><td class="nw">공개 스펙[검색]</td></tr>
+<tr><td class="nw">qmd</td><td>마크다운 로컬 검색(BM25·벡터 혼합 + LLM 재순위), CLI와 MCP 서버. 카파시 gist가 추천</td><td>페이지가 수천 개로 늘어날 때 위키 검색(P2)</td><td class="nw">MIT[확인]</td></tr>
+<tr><td class="nw">Oxigraph · RDFLib</td><td>RDF 저장·SPARQL, 파이썬 RDF 처리</td><td>온톨로지를 JSON-LD·RDF로 내보내 다른 기관과 호환(P2)</td><td class="nw">Apache-2.0 · BSD-3[확인]</td></tr>
+</table>
+<p class="small muted">모두 허용 라이선스라 신청서의 오픈소스 점검(GPL·AGPL 배제)과 맞는다. Neo4j Community처럼 GPL인 그래프 DB는 쓰지 않는다.</p>
+
+<h3 class="page">6.6 3분 시연</h3>
+<table class="t compact">
+<thead><tr><th class="nw">시간</th><th>장면</th><th>합격 기준</th></tr></thead>
+<tr><td class="nw">0:00–0:25</td><td>문제: 재단 데이터는 분류별 목록이라 서로 연결되지 않는다. 언어판 공백과 낡은 정보는 AI 답변으로 그대로 퍼진다. MCP에 말레이어로 물어 한국어 대체 응답을 보여 준다</td><td>실제 MCP 응답, 기준 시각</td></tr>
+<tr><td class="nw">0:25–1:10</td><td>수집: ‘동기화’ → 스냅샷 → 종로 명소·행사 페이지가 생기고 그래프로 연결됨. 문장마다 출처·동기화 시각</td><td>페이지 수·링크 수, 인용 없는 문장 0</td></tr>
+<tr><td class="nw">1:10–1:50</td><td>질의: “비 오는 일요일 오후, 종로 실내 명소와 근처 행사” → 위키 경로로 답하고 ‘페이지로 저장’</td><td>답의 모든 사실에 근거, 새 코스 페이지가 index.md에 추가</td></tr>
+<tr><td class="nw">1:50–2:30</td><td>점검: 언어판 공백·끝난 행사·언어 간 불일치 → 검토 대기열. 원천 변경을 넣고 다시 수집 → 페이지 차이와 log.md</td><td>바뀐 페이지만 갱신, 변경 기록 확인</td></tr>
+<tr><td class="nw">2:30–2:50</td><td>MCP: 외부 AI 클라이언트에서 리빙 위키 MCP로 같은 지식을 조회</td><td>MCP 서버 코드가 인수 산출물이 되는 장면</td></tr>
+<tr><td class="nw">2:50–3:00</td><td>재단 적용: 비짓서울·관광안내소·AI 플래너의 공통 지식층</td><td>한 문장</td></tr>
+</table>
+
+<h3>6.7 24시간 범위</h3>
+<table class="t compact">
+<thead><tr><th class="nw">등급</th><th>범위</th><th class="nw">마감</th></tr></thead>
+<tr><td class="nw"><span class="tag p0">P0</span></td><td>MCP 수집기와 스냅샷(종로·중구 × 명소·축제·음식점 × ko·en·ja·ms), 스키마 8타입, Claim 추출(규칙 코드), 페이지 컴파일(LLM, Claim 인용), index.md·log.md, 위키 뷰어(언어 전환·그래프), 근거가 붙는 질의</td><td class="nw">12/12 08:00</td></tr>
+<tr><td class="nw"><span class="tag">P1</span></td><td>점검 대시보드(공백·낡음·빠진 정보·모순), 검토 대기열, 증분 수집(바뀐 레코드만), 질의 결과를 페이지로 저장, MCP 서버 도구 3개, 샘플 데이터 수요 가중치</td><td class="nw">12:00 기능 마감</td></tr>
+<tr><td class="nw"><span class="tag">P2</span></td><td>나머지 분류·언어·지역, qmd 검색, JSON-LD·SPARQL 내보내기, Track 1 마중 연동</td><td class="nw">여유 시</td></tr>
+</table>
+
+<h3>6.8 위험과 대응</h3>
+<table class="t compact">
+<thead><tr><th class="nw">위험</th><th>대응</th></tr></thead>
+<tr><td class="nw">LLM 문장 오류</td><td>사실은 Claim으로만, 페이지는 Claim 인용으로만. 인용 없는 숫자·날짜는 점검에서 차단. 새로 쓰거나 바뀐 페이지는 검토 대기열</td></tr>
+<tr><td class="nw">범위 초과</td><td>P0를 한 지역으로 고정. 8타입 밖의 확장은 P2</td></tr>
+<tr><td class="nw">MCP 접속·한도</td><td>본선 기술 매뉴얼로 접속 확인 → 첫 2시간에 스냅샷 → 이후 스냅샷으로 작업. 끊기면 Visit Seoul Open API</td></tr>
+<tr><td class="nw">원문 재사용 범위</td><td>위키는 사실(운영시간·주소·일정)을 재구성하고 원문 문장 복제를 줄인다. 재배포 범위(이용 허락 조건)는 본선 OT에서 확인</td></tr>
+<tr><td class="nw">‘대체’를 ‘없음’으로 오판</td><td>응답의 언어 필드와 본문 언어 감지 두 가지로 판정, 애매하면 LanguageVersion = 검토 필요</td></tr>
+<tr><td class="nw">보안</td><td>공개 콘텐츠와 비식별 데이터만 다룬다. 원천 안의 문장은 데이터로만 다루고 지시로 따르지 않는다. 관리자 로그인, MCP 도구는 읽기 전용</td></tr>
+</table>
+
+<h1 class="sec page">7. Track 1과의 관계와 오늘 일정</h1>
+<table class="t">
+<thead><tr><th class="nw">구분</th><th>내용</th></tr></thead>
+<tr><td class="nw">관계</td><td>Track 1 마중은 여행자 앱과 재단용 관리자 대시보드(여행자가 막힌 지점)다. Track 2 리빙 위키는 재단 데이터의 지식층(콘텐츠가 빈 곳과 연결)이다. 둘은 겹치지 않고 맞물린다. 마중이 리빙 위키 MCP를 쓰고, 마중의 ‘막힌 지점’이 위키 보강 우선순위의 수요 신호가 될 수 있다. 다만 신청서는 각각 독립적으로 읽혀야 한다</td></tr>
+<tr><td class="nw">중복 지원</td><td>공식 허용. 신청 양식을 Track 2로 한 번 더 작성해 별도 PDF를 만들고, 같은 주소로 따로 보낸다[확인]. 팀 구성은 같아도 된다</td></tr>
+<tr><td class="nw">둘 다 선정되면</td><td>공고에 규정이 없다. 24시간에 두 제품을 같은 인원이 만들기는 어렵다. 평일에 운영사무국에 확인하고, 필요하면 그때 하나를 고른다</td></tr>
+<tr><td class="nw">오늘 일정(Track 2도 낼 경우)</td><td>~14:00 이 문서로 방향 결정 → ~15:00 개발계획서 7칸 원고(Track 1 원고 구조 재사용) → ~16:00 양식 입력·PDF → ~17:00 메일 발송. Track 1 발송이 먼저다</td></tr>
+<tr><td class="nw">양식 주의</td><td>신청 양식은 브라우저에 임시저장을 하나만 둔다. Track 1 PDF를 만들어 보낸 뒤에 같은 양식으로 Track 2를 작성하거나, 다른 브라우저·비공개 창을 쓴다. 그렇지 않으면 Track 1 작성 내용이 덮어써진다</td></tr>
+</table>
+
+<h1 class="sec page">8. 근거와 출처</h1>
+<ul class="small">
+  <li>[확인] 2026 서울관광 프롬프톤 공식 사이트: Track 2 핵심 질문·출발점·핵심 구현 내용·대표 예시, 트랙 비교표, 참가자 특전(인수 산출물에 MCP 서버 코드), 본선 지원(샘플 데이터셋·기술 매뉴얼), FAQ(Track 1·2 중복 지원 허용) · https://prompt2026.sto.or.kr (2026-11-29 확인)</li>
+  <li>[확인] PlayMCP 공개 메타데이터 · https://playmcp.kakao.com/api/v1/mcps/58367713495527550 (2026-11-29 12:50 다시 읽음). 도구 실제 호출은 하지 않음</li>
+  <li>[팀] 사전 리서치 <code>track1/legacy/docs/index.html</code>와 출처 목록 <code>track1/legacy/docs/sources.json</code>(S03 연차보고서, S04 실태조사, S07 재단 업무보고, S08 실시간 도시데이터, S16 선행 공모전)</li>
+  <li>[확인] Andrej Karpathy, “LLM Wiki” (GitHub gist, 2026-04-04) · https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f (원문 직접 읽음: 3층 구조, ingest·query·lint, index.md·log.md, qmd 추천, 팀 위키 활용 예)</li>
+  <li>[확인] 오픈소스 라이선스(GitHub, 2026-11-29): DuckDB MIT, DuckLake MIT, qmd MIT, Oxigraph Apache-2.0, RDFLib BSD-3-Clause. 모두 보관 처리되지 않은 활성 저장소</li>
+  <li>[검색] DuckLake 1.0 정식판(2026-04) · https://ducklake.select/2026/04/13/ducklake-10/</li>
+  <li>[검색] MCP 스펙 2025-11-25 변경 내역(Tasks 실험 기능, URL elicitation 등)과 2026 개정의 Tasks 확장 분리 · https://modelcontextprotocol.io/specification/2025-11-25/changelog · https://modelcontextprotocol.io/specification/2026-07-28/changelog</li>
+  <li>[연구] OMD-GraphRAG(arXiv 2603.25152, 2026), 온톨로지 학습·지식 그래프 구축 비교(arXiv 2511.05991, 2025) · https://arxiv.org/html/2603.25152v3 · https://arxiv.org/abs/2511.05991</li>
+  <li>[보도] 한국가스공사 온톨로지 기반 AX 플랫폼 착수(한국경제, 2026-07) · https://www.hankyung.com/article/202607229779P / 국회도서관 입법·정책 용어 온톨로지 연구 보고서(2026-07) · https://www.nanet.go.kr/attachfiles/report/1788242146779.pdf / NIA 온톨로지 기반 AI 에이전트 내부 세미나(벤처스퀘어) · https://www.venturesquare.net/1097272/</li>
+</ul>
+</main>
+</body>
+</html>

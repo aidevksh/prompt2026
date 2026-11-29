@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>리빙 위키 ERD</title>
+<meta name="doc-track" content="Track 2">
+<link rel="stylesheet" href="../../../shared/assets/doc.css">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js"></script>
+<script src="../../../shared/assets/mermaid-init.js"></script>
+<style>@media print { .diagram.fit svg { max-height: 200mm; } }</style>
+</head>
+<body>
+<main>
+<section class="cover">
+  <div class="brand"><i>위</i>서울관광 리빙 위키</div>
+  <div class="title">
+    <small>SI 표준산출물 · LW-SI-03</small>
+    <h1>ERD</h1>
+    <p>논리 데이터 모델 — 원천·온톨로지·위키·점검·접근 5개 영역, 엔터티 22개</p>
+    <table class="meta">
+      <tr><th>프로젝트</th><td>서울관광 리빙 위키(가칭) · 2026 서울관광 프롬프톤 Track 2</td></tr>
+      <tr><th>문서 번호·버전</th><td>LW-SI-03 · v1.0 · 2026-11-29</td></tr>
+      <tr><th>대상</th><td>설계안(구현 전) · 본선 구현 대상</td></tr>
+      <tr><th>관련 문서</th><td>프로세스 흐름도 LW-SI-02 · 시퀀스 다이어그램 LW-SI-04 · 단위테스트 시나리오 LW-SI-05</td></tr>
+      <tr><th>작성</th><td>마중 팀</td></tr>
+    </table>
+  </div>
+  <div class="foot">구현 코드가 없는 설계 단계라 엔터티 정의서의 근거는 모두 ‘설계’다. 저장 파일 이름은 가칭이다. *는 필수 속성이다.</div>
+</section>
+
+<h1 class="sec">개정 이력</h1>
+<table class="t"><thead><tr><th class="nw">버전</th><th class="nw">일자</th><th>내용</th><th class="nw">작성</th></tr></thead>
+<tr><td>v1.0</td><td class="nw">2026-11-29</td><td>최초 작성(엔터티 22개, 영역 5개). 설계안 · 본선 구현 대상</td><td>마중 팀</td></tr></table>
+<h2>목차</h2>
+<ol class="toc">
+  <li><span>1</span>데이터 저장 구조</li><li><span>2</span>전체 ERD</li><li><span>3</span>영역별 ERD</li><li><span>4</span>엔터티 정의서</li>
+  <li><span>5</span>관계 정의</li><li><span>6</span>데이터 수명과 개인정보</li><li><span>7</span>schema.org 대응</li><li><span>8</span>모델의 한계와 본선 설계 메모</li>
+</ol>
+
+<h1 class="sec page">1. 데이터 저장 구조</h1>
+<div class="box warn"><b class="t">설계안 · 본선 구현 대상</b>리빙 위키는 구현 코드가 없다. 아래 모델은 본선 24시간 동안 새로 만들 저장 구조의 설계다. 원천 레코드는 고치지 않고 스냅샷으로 쌓으며(데이터 레이크), 사실·관계·페이지는 별도 표에 둔다.</div>
+<h3>1.1 저장소 인벤토리</h3>
+<table class="t compact">
+<thead><tr><th>저장소</th><th>위치(가칭)</th><th>내용</th><th>수명</th><th>버전 관리</th></tr></thead>
+<tr><td>DuckLake 카탈로그 + Parquet</td><td><code>lake/catalog.sqlite</code>, <code>lake/data/*.parquet</code></td><td>원천층: SourceSnapshot, RawRecord(서울관광 MCP·Visit Seoul Open API·샘플 데이터셋·실태조사 공개 표 응답 원본)</td><td>본선: 전부 보존. 운영: 보존 기간을 정해 오래된 스냅샷 정리</td><td>DuckLake 스냅샷(시점 조회, UT-19)</td></tr>
+<tr><td>온톨로지·위키 DB</td><td><code>wiki.db</code>(SQLite 또는 DuckDB)</td><td>온톨로지층·위키층·점검·접근 표</td><td>영구</td><td>PageRevision과 Claim 상태(current·superseded)</td></tr>
+<tr><td>마크다운 내보내기</td><td><code>wiki/pages/&lt;kind&gt;/&lt;id&gt;.&lt;lang&gt;.md</code>, <code>wiki/index.md</code>, <code>wiki/log.md</code>, <code>wiki/SCHEMA.md</code></td><td>게시본 페이지, 목록, 변경 기록, 스키마 규칙</td><td>게시할 때마다 갱신</td><td>git 저장소(LLM 위키 패턴)</td></tr>
+<tr><td>서버 메모리</td><td>—</td><td>동기화 진행 상태, 호출 한도 카운터, 컴파일 대기열</td><td>프로세스</td><td>—</td></tr>
+<tr><td>환경 변수</td><td>—</td><td>LLM API 키, 관리자 비밀번호 해시, MCP 클라이언트 키 솔트</td><td>배포 설정</td><td>저장소에 넣지 않음</td></tr>
+</table>
+<p class="small muted">원천층은 레이크, 온톨로지·위키 표는 웨어하우스 역할을 한다. 본선에서는 DuckDB 하나로 DuckLake 카탈로그와 위키 표를 함께 열 수도 있다. 쓰기는 단일 작업자 대기열로 직렬화한다.</p>
+
+<h1 class="sec page">2. 전체 ERD</h1>
+<p>실선은 저장된 참조, 점선은 실행 중 계산되거나 파생되는 관계다. 읽기 쉽도록 두 그림으로 나눴다. 속성은 3장 영역별 ERD에 있다.</p>
+<div class="diagram"><pre class="mermaid">
+erDiagram
+  SourceSnapshot ||--o{ RawRecord : "레코드"
+  RawRecord ||--o{ Claim : "근거"
+  Entity ||--o{ Claim : "사실"
+  Entity ||--o{ LanguageVersion : "언어판"
+  Entity ||--o{ Relation : "주어"
+  Claim |o--o{ Relation : "근거"
+  Entity ||--o| Place : "타입"
+  Entity ||--o| Event : "타입"
+  Entity ||--o| Area : "타입"
+  Entity ||--o| Theme : "타입"
+  Entity ||--o| Course : "타입"
+</pre></div><p class="small muted" style="margin-top:1mm">(A) 원천층과 온톨로지층</p>
+<div class="diagram"><pre class="mermaid">
+erDiagram
+  Entity |o--o{ Page : "다루는 대상"
+  Page ||--o{ PageRevision : "리비전"
+  PageRevision }o--o{ Claim : "인용"
+  Page ||--o{ Link : "나가는 링크"
+  LogEntry }o..o{ Page : "기록 대상"
+  LintFinding }o..o| Entity : "대상"
+  LintFinding }o..o| Page : "대상"
+  ReviewItem }o--o| PageRevision : "검토 대상"
+  ReviewItem }o--o| LintFinding : "검토 대상"
+  User ||--o{ ReviewItem : "결정"
+  User ||--o{ Session : "세션"
+  User ||--o{ AuditLog : "행위자"
+  McpClient ||--o{ McpCallCounter : "호출 집계"
+</pre></div><p class="small muted" style="margin-top:1mm">(B) 위키층 · 점검·검토 · 접근</p>
+
+<h1 class="sec page">3. 영역별 ERD</h1>
+<h3>3.1 원천층 (데이터 레이크)</h3>
+<p class="small">RawRecord는 고치지 않는다. 직전 스냅샷과 (contentId, language, payloadHash)를 비교해 변경 집합을 만든다(P-01). 상태가 partial인 스냅샷은 삭제 판정에 쓰지 않는다.</p>
+<div class="diagram fit"><pre class="mermaid">
+erDiagram
+  SourceSnapshot ||--o{ RawRecord : "레코드"
+  RawRecord ||--o{ Claim : "근거"
+  SourceSnapshot {
+    string snapshotId PK "스냅샷 ID"
+    string source "seoul_mcp visitseoul_api dataset survey"
+    string category "festival attraction restaurant shopping accommodation"
+    string language "ko en ja zh-CN zh-TW ru ms"
+    datetime fetchedAt "수집 시각 KST"
+    int recordCount "레코드 수"
+    string status "complete partial failed"
+    int errorCount "실패 호출 수"
+  }
+  RawRecord {
+    string snapshotId PK "SourceSnapshot"
+    string contentId PK "원천 콘텐츠 ID"
+    string language PK "응답 언어"
+    string payloadHash "SHA-256 변경 감지"
+    json payload "응답 원본 Parquet"
+  }
+  Claim {
+    string claimId PK "3.3절"
+  }
+</pre></div>
+
+<h3 class="page">3.2 온톨로지층 A — 엔터티와 타입</h3>
+<div class="diagram"><pre class="mermaid">
+erDiagram
+  Entity ||--o| Place : "타입"
+  Entity ||--o| Event : "타입"
+  Entity ||--o| Area : "타입"
+  Entity ||--o| Theme : "타입"
+  Entity ||--o| Course : "타입"
+  Area |o--o{ Place : "locatedIn"
+  Entity {
+    string entityId PK "엔터티 ID"
+    string type "Place Event Area Theme Course"
+    string contentId "원천 콘텐츠 ID 없으면 null"
+    string schemaOrgType "TouristAttraction 등"
+  }
+  Place {
+    string entityId PK "Entity"
+    string category "attraction restaurant shopping accommodation"
+    string address "주소 Claim 요약"
+    float lat "좌표 있을 때"
+    float lon "좌표 있을 때"
+    string areaId FK "Area"
+  }
+  Event {
+    string entityId PK "Entity"
+    date startDate "시작일 KST"
+    date endDate "종료일 KST"
+    string venueEntityId FK "장소 Place"
+    string areaId FK "지역 Area"
+  }
+  Area {
+    string entityId PK "Entity"
+    json name "언어별 이름"
+    string level "gu tourist_zone station"
+  }
+  Theme {
+    string entityId PK "Entity"
+    json label "언어별 이름"
+    string status "proposed approved"
+  }
+  Course {
+    string entityId PK "Entity"
+    string origin "dataset query"
+    json stops "장소 순서"
+  }
+</pre></div>
+
+<h3 class="page">3.3 온톨로지층 B — 사실·관계·언어판</h3>
+<div class="diagram"><pre class="mermaid">
+erDiagram
+  Entity ||--o{ Claim : "사실"
+  Entity ||--o{ LanguageVersion : "언어판"
+  Entity ||--o{ Relation : "주어"
+  Relation }o--|| Entity : "목적어"
+  Claim |o--o{ Relation : "근거"
+  RawRecord ||--o{ Claim : "원천 레코드"
+  Claim {
+    string claimId PK "사실 ID"
+    string entityId FK "Entity"
+    string property "openingHours address telephone 등"
+    json value "정규화 값 또는 원문 문자열"
+    string language "언어별 사실이면 값 없으면 공통"
+    string sourceSnapshotId FK "RawRecord"
+    string sourceContentId FK "RawRecord"
+    string sourceLanguage FK "RawRecord"
+    datetime observedAt "관측 시각"
+    string status "current superseded contradicted"
+  }
+  LanguageVersion {
+    string entityId PK "Entity"
+    string language PK "언어"
+    string status "present korean_fallback missing needs_review"
+    datetime checkedAt "판정 시각"
+  }
+  Relation {
+    string subject PK "Entity"
+    string predicate PK "locatedIn heldAt near partOf hasTheme"
+    string object PK "Entity"
+    string claimId FK "근거 Claim 계산 관계면 null"
+    float weight "near 거리 등"
+  }
+  Entity {
+    string entityId PK "3.2절"
+  }
+  RawRecord {
+    string contentId PK "3.1절"
+  }
+</pre></div>
+<p class="small">near처럼 계산으로 만든 관계는 claimId 대신 계산 근거(거리)를 weight에 둔다. 같은 엔터티·속성의 Claim이 언어판끼리 다르면 status = contradicted이고 점검 항목이 된다(P-05).</p>
+
+<h3 class="page">3.4 위키층</h3>
+<div class="diagram"><pre class="mermaid">
+erDiagram
+  Page ||--o{ PageRevision : "리비전"
+  PageRevision }o--o{ Claim : "인용"
+  Page ||--o{ Link : "나가는 링크"
+  Link }o--|| Page : "들어오는 링크"
+  LogEntry }o..o{ Page : "기록 대상"
+  Page {
+    string pageId PK "페이지 ID"
+    string entityId FK "Entity 목록 페이지는 null"
+    string kind "entity area_hub theme course comparison index log"
+    string language "페이지 언어"
+    string title "제목"
+    string status "draft in_review published archived"
+    string currentRevisionId FK "게시본 PageRevision"
+  }
+  PageRevision {
+    string revisionId PK "리비전 ID"
+    string pageId FK "Page"
+    text body "마크다운"
+    json citedClaimIds "인용한 Claim ID 목록"
+    string author "agent human"
+    datetime createdAt "작성 시각"
+    string changeKind "facts wording new"
+    string diffSummary "변경 요약"
+  }
+  Link {
+    string fromPageId PK "Page"
+    string toPageId PK "Page"
+    string relation "Relation 술어 또는 mentions"
+  }
+  LogEntry {
+    string logId PK "기록 ID"
+    datetime at "시각 KST"
+    string op "ingest query lint review sync"
+    string summary "한 줄 요약"
+    json refs "관련 페이지 엔터티"
+  }
+  Claim {
+    string claimId PK "3.3절"
+  }
+</pre></div>
+<p class="small">log.md는 LogEntry에서 생성하고 각 줄을 <code>## [YYYY-MM-DD] op | 제목</code>으로 시작한다(UT-15). index.md는 게시된 Page의 제목·한 줄 요약·근거 수로 만든다.</p>
+
+<h3 class="page">3.5 점검·검토</h3>
+<div class="diagram"><pre class="mermaid">
+erDiagram
+  LintFinding }o..o| Entity : "대상"
+  LintFinding }o..o| Page : "대상"
+  LintFinding }o..o{ Claim : "근거"
+  ReviewItem }o--o| PageRevision : "검토 대상"
+  ReviewItem }o--o| LintFinding : "검토 대상"
+  User ||--o{ ReviewItem : "결정"
+  LintFinding {
+    string findingId PK "점검 항목 ID"
+    string type "language_gap stale_event missing_field contradiction orphan missing_link uncited"
+    string entityId FK "대상 Entity"
+    string pageId FK "대상 Page"
+    string language "언어판 관련이면"
+    string severity "high medium low"
+    json evidenceClaimIds "근거 Claim"
+    float priorityScore "공백 크기 곱하기 수요 가중치"
+    string status "open in_review resolved dismissed"
+  }
+  ReviewItem {
+    string itemId PK "검토 항목 ID"
+    string revisionId FK "PageRevision"
+    string findingId FK "LintFinding"
+    string reason "new facts theme schema finding"
+    string decision "approved rejected changes_requested"
+    string decidedBy FK "User"
+    datetime decidedAt "결정 시각"
+    string comment "사유 또는 수정 요청"
+  }
+  User {
+    string userId PK "3.6절"
+  }
+</pre></div>
+
+<h3 class="page">3.6 접근</h3>
+<div class="diagram"><pre class="mermaid">
+erDiagram
+  User ||--o{ Session : "세션"
+  User ||--o{ AuditLog : "행위자"
+  McpClient ||--o{ McpCallCounter : "호출 집계"
+  User {
+    string userId PK "사용자 ID"
+    string displayName "표시 이름만"
+    string role "viewer reviewer admin"
+    string credential "비밀번호 해시"
+    int failedCount "연속 실패 횟수"
+    datetime lockedUntil "잠금 해제 시각"
+  }
+  Session {
+    string tokenHash PK "SHA-256"
+    string userId FK "User"
+    datetime expiresAt "생성 후 8시간"
+    datetime revokedAt "로그아웃"
+  }
+  AuditLog {
+    string auditId PK "기록 ID"
+    datetime at "시각 KST"
+    string userId FK "User"
+    string action "login review.approve sync.run 등"
+    string target "대상 ID"
+  }
+  McpClient {
+    string clientId PK "클라이언트 ID"
+    string name "표시 이름"
+    string keyHash "키 해시"
+    string scope "read 고정"
+    bool active "폐기 여부"
+  }
+  McpCallCounter {
+    date day PK "날짜 KST"
+    string clientId PK "McpClient"
+    string tool PK "wiki_search wiki_page graph_neighbors lint_report"
+    int count "건수"
+  }
+</pre></div>
+<p class="small">McpCallCounter에는 질의 문장·IP를 남기지 않는다(UT-20). 관리자 비밀번호 5회 연속 실패 시 10분 잠금은 Track 1 관리자 설계와 같은 규칙이다(SD-09).</p>
+
+<h1 class="sec page">4. 엔터티 정의서</h1>
+<p class="small muted">*는 필수. 위치는 1.1절의 저장소. 근거는 모두 ‘설계’(구현 전).</p>
+<table class="t compact">
+<thead><tr><th class="nw">엔터티</th><th class="nw">위치</th><th class="nw">키</th><th>주요 속성</th><th class="nw">근거</th></tr></thead>
+<tr><td><b>SourceSnapshot</b></td><td class="nw">레이크</td><td class="nw">PK snapshotId</td><td>source*, category*, language*, fetchedAt*, recordCount*, status*(complete·partial·failed), errorCount*</td><td class="nw">설계</td></tr>
+<tr><td><b>RawRecord</b></td><td class="nw">레이크(Parquet)</td><td class="nw">PK (snapshotId, contentId, language)</td><td>payloadHash*, payload*(응답 원본, 수정 금지)</td><td class="nw">설계</td></tr>
+<tr><td><b>Entity</b></td><td class="nw">wiki.db</td><td class="nw">PK entityId</td><td>type*(Place·Event·Area·Theme·Course), contentId(원천에 없으면 null), schemaOrgType*</td><td class="nw">설계</td></tr>
+<tr><td><b>Place</b></td><td class="nw">wiki.db</td><td class="nw">PK·FK entityId</td><td>category*, address, lat, lon, areaId</td><td class="nw">설계</td></tr>
+<tr><td><b>Event</b></td><td class="nw">wiki.db</td><td class="nw">PK·FK entityId</td><td>startDate*, endDate*, venueEntityId 또는 areaId</td><td class="nw">설계</td></tr>
+<tr><td><b>Area</b></td><td class="nw">wiki.db</td><td class="nw">PK·FK entityId</td><td>name*(언어별), level*(gu·tourist_zone·station)</td><td class="nw">설계</td></tr>
+<tr><td><b>Theme</b></td><td class="nw">wiki.db</td><td class="nw">PK·FK entityId</td><td>label*(언어별), status*(proposed·approved)</td><td class="nw">설계</td></tr>
+<tr><td><b>Course</b></td><td class="nw">wiki.db</td><td class="nw">PK·FK entityId</td><td>origin*(dataset·query), stops*(장소 순서)</td><td class="nw">설계</td></tr>
+<tr><td><b>LanguageVersion</b></td><td class="nw">wiki.db</td><td class="nw">PK (entityId, language)</td><td>status*(present·korean_fallback·missing·needs_review), checkedAt*</td><td class="nw">설계</td></tr>
+<tr><td><b>Claim</b></td><td class="nw">wiki.db</td><td class="nw">PK claimId, FK entityId·sourceRecord</td><td>property*, value*, language, sourceRecord*(snapshotId, contentId, language), observedAt*, status*(current·superseded·contradicted)</td><td class="nw">설계</td></tr>
+<tr><td><b>Relation</b></td><td class="nw">wiki.db</td><td class="nw">PK (subject, predicate, object)</td><td>predicate*(locatedIn·heldAt·near·partOf·hasTheme), claimId 또는 계산 근거, weight</td><td class="nw">설계</td></tr>
+<tr><td><b>Page</b></td><td class="nw">wiki.db + 마크다운</td><td class="nw">PK pageId</td><td>entityId, kind*, language*, title*, status*(draft·in_review·published·archived), currentRevisionId</td><td class="nw">설계</td></tr>
+<tr><td><b>PageRevision</b></td><td class="nw">wiki.db</td><td class="nw">PK revisionId, FK pageId</td><td>body*(마크다운), citedClaimIds*, author*(agent·human), createdAt*, changeKind*(facts·wording·new), diffSummary</td><td class="nw">설계</td></tr>
+<tr><td><b>Link</b></td><td class="nw">wiki.db</td><td class="nw">PK (fromPageId, toPageId)</td><td>relation*</td><td class="nw">설계</td></tr>
+<tr><td><b>LogEntry</b></td><td class="nw">wiki.db → log.md</td><td class="nw">PK logId</td><td>at*, op*(ingest·query·lint·review·sync), summary*, refs</td><td class="nw">설계</td></tr>
+<tr><td><b>LintFinding</b></td><td class="nw">wiki.db</td><td class="nw">PK findingId</td><td>type*, entityId 또는 pageId, language, severity*, evidenceClaimIds, priorityScore, status*</td><td class="nw">설계</td></tr>
+<tr><td><b>ReviewItem</b></td><td class="nw">wiki.db</td><td class="nw">PK itemId</td><td>revisionId 또는 findingId, reason*, decision, decidedBy, decidedAt, comment</td><td class="nw">설계</td></tr>
+<tr><td><b>User</b></td><td class="nw">wiki.db</td><td class="nw">PK userId</td><td>displayName*, role*(viewer·reviewer·admin), credential*(해시), failedCount, lockedUntil</td><td class="nw">설계</td></tr>
+<tr><td><b>Session</b></td><td class="nw">wiki.db</td><td class="nw">PK tokenHash</td><td>userId*, expiresAt*(8시간), revokedAt</td><td class="nw">설계</td></tr>
+<tr><td><b>AuditLog</b></td><td class="nw">wiki.db</td><td class="nw">PK auditId</td><td>at*, userId*, action*, target</td><td class="nw">설계</td></tr>
+<tr><td><b>McpClient</b></td><td class="nw">wiki.db</td><td class="nw">PK clientId</td><td>name*, keyHash*, scope*(read), active*</td><td class="nw">설계</td></tr>
+<tr><td><b>McpCallCounter</b></td><td class="nw">wiki.db</td><td class="nw">PK (day, clientId, tool)</td><td>count*</td><td class="nw">설계</td></tr>
+</table>
+
+<h1 class="sec page">5. 관계 정의</h1>
+<table class="t compact">
+<thead><tr><th>관계</th><th class="nw">카디널리티</th><th class="nw">구분</th><th>비고</th></tr></thead>
+<tr><td>SourceSnapshot – RawRecord</td><td class="nw">1 : 0..N</td><td class="nw">저장</td><td>스냅샷마다 원천 응답 원본</td></tr>
+<tr><td>RawRecord – Claim</td><td class="nw">1 : 0..N</td><td class="nw">저장</td><td>모든 Claim은 근거 레코드를 하나 가진다</td></tr>
+<tr><td>Entity – Place·Event·Area·Theme·Course</td><td class="nw">1 : 0..1</td><td class="nw">저장(타입)</td><td>type 값과 같은 하위 표 하나만 채운다</td></tr>
+<tr><td>Area – Place (locatedIn)</td><td class="nw">0..1 : 0..N</td><td class="nw">저장</td><td>주소 매핑 실패면 Area 미정(점검 항목)</td></tr>
+<tr><td>Entity – Claim</td><td class="nw">1 : 0..N</td><td class="nw">저장</td><td>같은 속성의 이전 값은 superseded로 남긴다</td></tr>
+<tr><td>Entity – LanguageVersion</td><td class="nw">1 : 0..N</td><td class="nw">저장</td><td>언어별 한 행</td></tr>
+<tr><td>Entity – Relation – Entity</td><td class="nw">N : M</td><td class="nw">저장·계산</td><td>near는 계산 관계(거리), 나머지는 Claim 근거</td></tr>
+<tr><td>Entity – Page</td><td class="nw">0..1 : 0..N</td><td class="nw">저장</td><td>언어별 페이지. 목록 페이지(index·log)는 엔터티 없음</td></tr>
+<tr><td>Page – PageRevision</td><td class="nw">1 : 1..N</td><td class="nw">저장</td><td>게시본은 currentRevisionId</td></tr>
+<tr><td>PageRevision – Claim (인용)</td><td class="nw">N : M</td><td class="nw">저장</td><td>citedClaimIds. 인용 없는 숫자·날짜는 검증 실패(UT-07)</td></tr>
+<tr><td>Page – Link – Page</td><td class="nw">N : M</td><td class="nw">저장</td><td>들어오는 링크가 없으면 orphan</td></tr>
+<tr><td>LintFinding – Entity·Page·Claim</td><td class="nw">N : 0..1 / N : M</td><td class="nw">파생</td><td>같은 유형·대상은 하나로 upsert</td></tr>
+<tr><td>ReviewItem – PageRevision·LintFinding</td><td class="nw">N : 0..1</td><td class="nw">저장</td><td>둘 중 하나를 가리킨다</td></tr>
+<tr><td>User – ReviewItem·Session·AuditLog</td><td class="nw">1 : 0..N</td><td class="nw">저장</td><td>결정자·세션·행위자</td></tr>
+<tr><td>McpClient – McpCallCounter</td><td class="nw">1 : 0..N</td><td class="nw">저장</td><td>일·도구별 건수만</td></tr>
+<tr><td>LogEntry – Page</td><td class="nw">N : M</td><td class="nw">파생</td><td>refs에 대상 ID</td></tr>
+</table>
+
+<h1 class="sec" style="margin-top:8mm">6. 데이터 수명과 개인정보</h1>
+<table class="t">
+<thead><tr><th>데이터</th><th>저장 여부</th><th>처리</th></tr></thead>
+<tr><td>원천 레코드(MCP·Open API)</td><td>레이크에 보존</td><td>공개 관광 콘텐츠. 고치지 않고 스냅샷으로만 쌓는다</td></tr>
+<tr><td>재단 비식별 샘플 데이터셋</td><td>레이크에 보존</td><td>수요 가중치 계산에만 쓴다. 위키 페이지와 MCP 응답에는 집계값만 나가고 행 단위 값은 나가지 않는다</td></tr>
+<tr><td>Claim·페이지</td><td>wiki.db·마크다운</td><td>공개 정보만. 개인정보 항목 없음</td></tr>
+<tr><td>질의 원문</td><td>저장 안 함</td><td>‘페이지로 저장’한 답만 PageRevision으로 남는다(P-04)</td></tr>
+<tr><td>관리자 계정</td><td>wiki.db</td><td>표시 이름·역할·비밀번호 해시만. 연락처 없음</td></tr>
+<tr><td>감사 기록</td><td>wiki.db</td><td>1년 보관 후 파기(Track 1 관리자 설계와 같음)</td></tr>
+<tr><td>MCP 호출</td><td>wiki.db</td><td>일·클라이언트·도구별 건수만. 질의 문장·IP 없음</td></tr>
+<tr><td>비밀값</td><td>환경 변수</td><td>저장소·로그에 남기지 않는다</td></tr>
+</table>
+
+<h1 class="sec" style="margin-top:8mm">7. schema.org 대응</h1>
+<p>온톨로지 타입은 외부 호환(검색엔진, 다른 기관, JSON-LD 내보내기 P2)을 위해 schema.org 어휘에 맞춘다.</p>
+<table class="t compact">
+<thead><tr><th class="nw">리빙 위키</th><th class="nw">schema.org</th><th>속성 대응</th></tr></thead>
+<tr><td class="nw">Place(attraction)</td><td class="nw">TouristAttraction</td><td>name, address(PostalAddress), openingHoursSpecification, telephone, image, geo(GeoCoordinates), containedInPlace(Area)</td></tr>
+<tr><td class="nw">Place(restaurant)</td><td class="nw">Restaurant</td><td>위와 같음 + servesCuisine(원천에 있을 때)</td></tr>
+<tr><td class="nw">Place(shopping)</td><td class="nw">Store · ShoppingCenter</td><td>위와 같음</td></tr>
+<tr><td class="nw">Place(accommodation)</td><td class="nw">LodgingBusiness</td><td>위와 같음</td></tr>
+<tr><td class="nw">Event</td><td class="nw">Event</td><td>startDate, endDate, location(Place)</td></tr>
+<tr><td class="nw">Area</td><td class="nw">AdministrativeArea</td><td>name, containedInPlace</td></tr>
+<tr><td class="nw">Theme</td><td class="nw">DefinedTerm · keywords</td><td>name(언어별)</td></tr>
+<tr><td class="nw">Course</td><td class="nw">TouristTrip</td><td>itinerary(ItemList of Place)</td></tr>
+<tr><td class="nw">LanguageVersion</td><td class="nw">inLanguage</td><td>페이지·사실의 언어</td></tr>
+<tr><td class="nw">Claim · 근거</td><td class="nw">isBasedOn · citation</td><td>원천 레코드와 동기화 시각</td></tr>
+<tr><td class="nw">Page</td><td class="nw">WebPage · Article</td><td>about(Entity), inLanguage, dateModified, citation</td></tr>
+</table>
+
+<h1 class="sec" style="margin-top:8mm">8. 모델의 한계와 본선 설계 메모</h1>
+<div class="box warn"><b class="t">본선 첫 수집에서 확인할 것</b>
+<ul>
+  <li>MCP의 contentId가 언어판마다 같은지. 다르면 이름·주소로 묶는 해석 규칙이 필요하다(UT-04).</li>
+  <li>좌표가 응답에 있는지. 없으면 near 관계를 만들지 않거나 같은 지역 안으로만 근사한다(UT-06).</li>
+  <li>운영시간·휴무 문자열 형식의 종류. 규칙 파서가 못 읽는 형식은 원문을 값으로 두고 needs_review(UT-01).</li>
+  <li>재단 샘플 데이터셋의 구조. 수요 가중치 어댑터를 그 구조에 맞춘다.</li>
+</ul></div>
+<div class="box hl"><b class="t">설계 메모</b>
+<ul>
+  <li>원천은 바꾸지 않고 해석만 바꾼다. 스키마가 바뀌면 원천 스냅샷에서 Claim을 다시 추출한다.</li>
+  <li>새 타입·속성은 LLM이 제안하고 관리자가 승인한 뒤 SCHEMA.md에 넣는다(SCR-W-09).</li>
+  <li>페이지는 사실(Claim)을 재구성해 쓰고 원문 문장 복제를 줄인다. 원문 재배포 범위는 본선 OT에서 확인한다.</li>
+  <li>저장 엔진은 SQLite(단일 파일) 또는 DuckDB(분석 쿼리)를 쓴다. 쓰기는 단일 작업자 대기열로 직렬화해 동시 쓰기 충돌을 막는다.</li>
+  <li>페이지가 수천 개로 늘면 index.md 대신 검색 엔진(qmd, MIT)을 붙인다(P2).</li>
+</ul></div>
+</main>
+</body>
+</html>
