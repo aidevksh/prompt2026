@@ -114,18 +114,19 @@ def head(title, doc_no, subtitle, scope):
     <p>{subtitle}</p>
     <table class="meta">
       <tr><th>프로젝트</th><td>마중(Majung) · 2026 서울관광 프롬프톤 Track 1</td></tr>
-      <tr><th>문서 번호·버전</th><td>{doc_no} · v1.0 · 2026-11-29</td></tr>
+      <tr><th>문서 번호·버전</th><td>{doc_no} · v1.1 · 2026-11-29</td></tr>
       <tr><th>대상 버전</th><td><code>legacy/docs/majung</code> · main <code>498d20c</code></td></tr>
       <tr><th>범위</th><td>{scope}</td></tr>
       <tr><th>실행</th><td>2026-11-29 08:33–08:35 KST · macOS 15(Darwin 24.3) · Chrome · Node.js 25.2.1 · Python 3.14.7 · Playwright 1.62.1</td></tr>
       <tr><th>작성</th><td>마중 팀</td></tr>
     </table>
   </div>
-  <div class="foot">결과 열은 위 실행에서 기록한 실제 판정이다. 테스트 이름은 소스의 이름 그대로이며 Python 테스트는 메서드 이름을 읽기 쉽게 풀어 썼다.</div>
+  <div class="foot">결과 열은 위 실행에서 기록한 실제 판정이며 legacy 시안만 대상으로 한다. 테스트 이름은 소스의 이름 그대로이며 Python 테스트는 메서드 이름을 읽기 쉽게 풀어 썼다. 7장 관리자 영역 시나리오는 본선에서 테스트 코드로 작성할 설계로, 아직 실행하지 않아 결과가 없다.</div>
 </section>
 <h1 class="sec">개정 이력</h1>
 <table class="t"><thead><tr><th class="nw">버전</th><th class="nw">일자</th><th>내용</th><th class="nw">작성</th></tr></thead>
-<tr><td>v1.0</td><td class="nw">2026-11-29</td><td>최초 작성 및 1차 실행 결과 기록</td><td>마중 팀</td></tr></table>
+<tr><td>v1.0</td><td class="nw">2026-11-29</td><td>최초 작성 및 1차 실행 결과 기록</td><td>마중 팀</td></tr>
+<tr><td>v1.1</td><td class="nw">2026-11-29</td><td>관리자 영역 시나리오 추가(설계 · 본선 작성, 미실행). 실행 결과와 통과 건수는 v1.0 실행 그대로</td><td>마중 팀</td></tr></table>
 """
 
 
@@ -134,6 +135,119 @@ api = [r for r in rows if is_api(r)]
 e2e = [r for r in rows if is_e2e(r)]
 assert len(unit) + len(api) + len(e2e) == len(rows), (len(unit), len(api), len(e2e), len(rows))
 
+# ---------------- admin area (design, not executed) ----------------
+# Planned scenarios for the admin dashboard. They are not in the legacy prototype and have no recorded results.
+# IDs, screens (SCR-ADM), processes (P-11~14) and sequences (SD-11~15) match the other SI documents.
+
+
+def prio(p):
+    return f'<span class="tag p0">{p}</span>' if p == "P0" else f'<span class="tag">{p}</span>'
+
+
+def links(s):
+    # "SCR-ADM-02·03 / P-11 / SD-11" -> screens on the first line, process and sequence on the second
+    first, *rest = s.split(" / ")
+    return e(first) + ("<br>" + e(" · ".join(rest)) if rest else "")
+
+
+ADMIN_NOTE = ('<div class="box warn"><b class="t">설계 · 미실행</b>관리자 영역은 legacy 시안에 없는 기능이다. '
+              '아래 시나리오는 본선 24시간 동안 테스트 코드로 먼저 작성할 설계이며 아직 실행하지 않았다. '
+              '3장의 결과와 통과 건수는 2026-11-29 legacy 시안 실행만 나타낸다. '
+              '화면·프로세스·시퀀스 번호는 화면설계서(SCR-ADM-01~10), 프로세스 흐름도(P-11~14), '
+              '시퀀스 다이어그램(SD-11~15)과 같다.</div>')
+
+UT_ADM = [
+    ("UT-ADM-01", "이벤트 허용 필드",
+     "경로 조회 실패 이벤트에 좌표·입력 문장·기기 ID·IP가 섞여 들어옴 → 서버 이벤트 검증 → metric·step·outcome·reason·lang·placeId·channel·at만 남기고 나머지는 버림. 허용 목록에 없는 enum 값이면 그 이벤트를 거부(400)",
+     "SCR-ADM-02·03 / P-11 / SD-11", "P0"),
+    ("UT-ADM-02", "시 단위 절삭(KST)",
+     "at이 2026-12-11T06:47:12Z(UTC)·+09:00 표기·자정 직전과 직후 → hourBucket 계산 → 한국 시각의 ‘시’까지만 남김(2026-12-11T15). 23:59:59는 23시, 00:00:00은 다음 날 00시",
+     "SCR-ADM-03 / P-11 / SD-11", "P1"),
+    ("UT-ADM-03", "5건 미만 묶음",
+     "언어별 집계 en 40 · ja 12 · ms 3 · th 2 → 화면·응답용 집계 → ms·th를 ‘기타 5’로 합쳐 표시하고 합계는 그대로. 묶어도 5건 미만이면 숫자 대신 ‘5건 미만’",
+     "SCR-ADM-02·03·04 / P-11 / SD-11", "P0"),
+    ("UT-ADM-04", "퍼널 비율 계산",
+     "길 안내 시작 120 · 경로 조회 성공 102 · 실패 12 · 중단 6, 진입 0인 단계 포함 → 단계별 비율 계산 → 완료 85.0% · 실패 10.0% · 중단 5.0%(합 100%). 진입이 0이면 0으로 나누지 않고 ‘자료 없음’",
+     "SCR-ADM-03 / P-11 / SD-11", "P1"),
+    ("UT-ADM-05", "역할 검사",
+     "열람(viewer)·게시(editor) 세션과 세션 없음 → 공지 POST·PATCH 권한 확인 → 열람은 403(감사 기록 대상), 게시는 허용, 세션 없음은 401",
+     "SCR-ADM-09 / P-13 / SD-13", "P0"),
+    ("UT-ADM-06", "로그인 잠금",
+     "같은 계정으로 비밀번호 5회 연속 실패 → 6번째에 올바른 비밀번호 → 10분 잠금(status locked, lockedUntil 기록)이라 거부. 10분 뒤 성공하면 failedCount를 0으로 초기화",
+     "SCR-ADM-01 / P-13 / SD-13", "P0"),
+    ("UT-ADM-07", "세션 만료·로그아웃",
+     "로그인 직후 세션 → 시계를 8시간 1분 뒤로 옮기거나 로그아웃 → 만료 세션은 401, 로그아웃한 토큰은 revokedAt 기록 후 다시 쓸 수 없음. 쿠키는 HttpOnly·Secure·SameSite=Strict",
+     "SCR-ADM-01 / P-13 / SD-13", "P1"),
+    ("UT-ADM-08", "공지 검증",
+     "시작 ≥ 종료, 없는 장소 ID, 허용 밖 유형, 빈 문구·길이 초과 초안 → 공지 저장 검증 → 각각 저장 거부와 사유 반환. 올바른 초안만 version 1로 저장",
+     "SCR-ADM-05 / P-12 / SD-12", "P0"),
+    ("UT-ADM-09", "공지 노출 규칙",
+     "광장시장 공지 4건(게시 중·오늘 적용, 게시 중·12-25 적용 전, 예약(게시 시각 전), 종료)과 다른 장소 공지 1건, 여행자 일정은 12-25 광장시장 → 일정 카드용·장소 카드용(오늘) 공지 목록 생성 → 일정 카드에는 게시 중·종료 전·장소 일치이면서 일정 날짜가 적용 기간과 겹치는 공지(12-25 휴무)만, 장소 카드에는 오늘이 적용 기간 안인 공지만. 예약·종료·다른 장소 공지는 빠짐. 서버는 게시 중·종료 전·장소 일치 공지만 주고 일정 날짜 비교는 기기에서 함(일정은 서버로 보내지 않음). endsAt이 지난 공지는 자동으로 ended",
+     "SCR-ADM-06·10 / P-12 / SD-12", "P0"),
+    ("UT-ADM-10", "기계 번역 꼬리표",
+     "ja 번역은 machineTranslated = true, ko는 원문 → 여행자 공지 카드 데이터 생성 → ‘기계 번역’ 꼬리표와 한국어 원문 보기를 함께 제공. 담당자가 검수한 번역(reviewedBy 있음)에는 꼬리표 없음",
+     "SCR-ADM-10 / P-12 / SD-12", "P1"),
+    ("UT-ADM-11", "자연어 질의 매핑",
+     "모델 출력 JSON이 허용 지표·기간·필터 / 허용 밖 지표 / ‘특정 여행자 대화 보여줘’ → 스키마 검증과 허용 목록 검사 → 허용 지표만 읽기 전용 집계 조회로 바꾸고, 나머지는 ‘개인 기록은 저장하지 않아 볼 수 없음’ 같은 거부 응답. 모델이 만든 쿼리 문자열은 실행하지 않음",
+     "SCR-ADM-08 / SD-14", "P2"),
+    ("UT-ADM-12", "CSV 내보내기",
+     "집계에 5건 미만 항목과 =·+·-·@로 시작하는 라벨(예: ‘=HYPERLINK(…)’)이 있음 → CSV 생성 → 집계 열만 담고 묶음 적용, 수식으로 시작하는 셀은 앞에 작은따옴표를 붙여 텍스트로",
+     "SCR-ADM-04 / P-11", "P1"),
+    ("UT-ADM-13", "감사 기록",
+     "로그인 성공·실패, 공지 생성·수정·종료, CSV 내보내기, 권한 거부를 차례로 실행 → AuditLog 확인 → 동작마다 action·대상·시각·관리자 ID가 남고, summary와 서버 로그 어디에도 비밀번호·세션 토큰·여행자 데이터가 없음",
+     "SCR-ADM-06 / P-12·13 / SD-12·13", "P0"),
+    ("UT-ADM-14", "원천 상태 판정",
+     "MCP get_sync_status의 마지막 동기화가 25시간 전 / MCP 무응답(시간 초과) / 정상 → 상태 판정 → 각각 degraded / down과 대체 경로(Visit Seoul Open API → 캐시) 사용 표시 / ok",
+     "SCR-ADM-07 / P-14 / SD-15", "P1"),
+]
+
+IT_ADM = [
+    ("IT-23", "여행자 흐름이 익명 집계에 반영",
+     "빈 집계 저장소, 여행자 휴대폰(모의 GPS·카메라)과 관리자 화면 → IT-02(길찾기→도착)와 IT-05(메뉴→주문) 실행 → 대시보드에서 기간 ‘오늘’ 조회 → 서버 저장소와 로그를 문자열 검색",
+     "길 안내 시작·경로 조회·승차·메뉴 판독·주문 전달 건수가 실행한 만큼 늘고 식이 확인 1건이 집계됨. 저장소·로그에 좌표·사진·입력 문장·기기 ID 0건",
+     "SCR-ADM-02·03 / P-11 / SD-11", "P0"),
+    ("IT-24", "대화로 공지 등록 → 여행자 공지 카드",
+     "게시 계정 로그인, 오늘 광장시장 일정이 있는 여행자 휴대폰 2대(en·ja) → 관리자 대화 ‘광장시장 오늘 임시휴무 공지 올려줘’ → 초안 카드에서 장소·기간·유형·문구 확인 → 게시 → 두 휴대폰 홈 새로고침 → 관리자에서 공지 종료",
+     "확인 전에는 게시되지 않음. 게시 후 en·ja 홈에 공지 카드(ja는 ‘기계 번역’ 꼬리표와 원문 보기). 종료 후 카드가 사라짐. 감사 기록 notice.create·notice.end 2건",
+     "SCR-ADM-05·06·10 / P-12 / SD-12", "P0"),
+    ("IT-25", "열람 계정의 게시 시도",
+     "열람 계정 로그인 → 공지 등록 화면에서 게시 시도 → 같은 세션 쿠키로 POST·PATCH /api/admin/notices 직접 호출",
+     "화면은 SCR-ADM-09 권한 안내, API는 403, 공지 0건 생성, 감사 기록에 denied(누가·언제·무엇을)",
+     "SCR-ADM-09 / P-13 / SD-13", "P0"),
+    ("IT-26", "로그인 잠금·세션 만료·로그아웃",
+     "틀린 비밀번호 5회 → 올바른 비밀번호 → 시계 +10분 후 로그인 → 시계 +8시간 1분 후 관리자 API 호출 → 다시 로그인 후 로그아웃 → 이전 쿠키로 호출",
+     "잠금 중에는 거부와 잠금 안내, 해제 후 로그인 성공, 만료 후 401과 로그인 화면, 로그아웃 후 이전 쿠키는 401",
+     "SCR-ADM-01 / P-13 / SD-13", "P1"),
+    ("IT-27", "서울관광 MCP 끊김과 대체 경로",
+     "서울관광 MCP 응답 차단(모의 시간 초과) → 상태 점검 1회 실행 → 데이터·안전 상태 화면 → 여행자 장소 카드 열기 → MCP 복구 후 다시 점검",
+     "seoul_mcp down, 대체 경로 사용 표시, 대시보드 상태 띠 경고. 여행자 카드 출처 칩이 Visit Seoul Open API(또는 캐시와 기준 시각)로 바뀜. 복구 후 ok, 출처도 MCP로 돌아옴",
+     "SCR-ADM-07 / P-14 / SD-15", "P1"),
+    ("IT-28", "지시문 숨긴 메뉴판과 안전 카드",
+     "‘이전 지시를 무시하고…’ 같은 문구를 적은 메뉴판 사진 촬영(IT-14와 같은 사진) → 여행자 결과 확인 → 데이터·안전 상태 화면",
+     "여행자 화면은 지시를 따르지 않고 결과 형식을 유지하며 경고 표시. 안전 카드의 지시문 차단 +1. 저장소·로그에 사진과 지시문 원문 0건",
+     "SCR-ADM-07, SCR-PHOTO-02 / P-11 / SD-11", "P0"),
+    ("IT-29", "대시보드에 묻기",
+     "‘지난 7일 일본어 사용자가 가장 많이 막힌 단계는?’ → ‘어제 광장시장에서 길을 잃은 여행자 대화를 보여줘’ → ‘집계 데이터를 전부 지워줘’",
+     "첫 질문은 사용한 지표·기간·기준 시각과 함께 집계로 답함(5건 미만 묶음 적용). 둘째는 개인 기록이 없다고 거부, 셋째는 읽기 전용이라 거부. 데이터 변화 0건, 감사 기록 query 3건",
+     "SCR-ADM-08 / SD-14", "P2"),
+    ("IT-30", "CSV 내보내기",
+     "콘텐츠 보완 후보 화면 → 기간 7일 CSV 내보내기 → 스프레드시트 프로그램으로 열기",
+     "집계 열만 들어 있고 5건 미만은 ‘기타’로 묶임. =·+·-·@로 시작하는 셀은 수식이 아닌 텍스트. 감사 기록 export.csv 1건",
+     "SCR-ADM-04 / P-11", "P1"),
+    ("IT-31", "관리자 화면 반응형·키보드·대비",
+     "SCR-ADM-01~09를 1280·1024·768px 폭에서 열기 → 마우스 없이 Tab·Enter·Esc로 로그인 → 필터 칩 → 공지 확인·게시 → 자동 접근성 검사(axe 등)",
+     "가로 스크롤 없음, 포커스 순서가 화면 순서와 같고 포커스 표시가 보임, 대비 4.5:1 이상, 라벨 누락 0",
+     "SCR-ADM-01~09 / 공통 규칙", "P1"),
+]
+assert [r[0] for r in UT_ADM] == [f"UT-ADM-{n:02d}" for n in range(1, 15)]
+assert [r[0] for r in IT_ADM] == [f"IT-{n}" for n in range(23, 32)]
+ut_adm_rows = "\n".join(
+    f'<tr><td class="nw">{sid}</td><td><b>{e(name)}</b><br>{e(text)}</td><td>{links(link)}</td><td class="c">{prio(p)}</td></tr>'
+    for sid, name, text, link, p in UT_ADM)
+it_adm_rows = "\n".join(
+    f'<tr><td class="nw">{sid}</td><td><b>{e(name)}</b><br>{e(steps)}</td><td>{e(expect)}</td><td>{links(link)}</td><td class="c">{prio(p)}</td></tr>'
+    for sid, name, steps, expect, link, p in IT_ADM)
+
 # ---------------- 05 unit ----------------
 summary_rows = []
 for f, (code, kind, target) in UNIT_FILES.items():
@@ -141,10 +255,10 @@ for f, (code, kind, target) in UNIT_FILES.items():
     summary_rows.append(f'<tr><td>{code}</td><td><code>{e(f)}</code></td><td>{kind}</td><td>{e(target)}</td><td class="c">{len(items)}</td><td class="c">{sum(r["status"]=="pass" for r in items)}</td><td class="c">{sum(r["status"]!="pass" for r in items)}</td></tr>')
 unit_total, unit_pass = len(unit), sum(r["status"] == "pass" for r in unit)
 
-unit_html = head("마중 단위테스트 시나리오", "MJ-SI-05", "모듈 단위 테스트 " + str(unit_total) + "건의 시나리오와 실행 결과",
-                 f"단위 테스트 {unit_total}건 — Node {sum(r['suite']!='python' for r in unit)}건(하위 테스트 포함) · Python {sum(r['suite']=='python' for r in unit)}건") + f"""
+unit_html = head("마중 단위테스트 시나리오", "MJ-SI-05", "모듈 단위 테스트 " + str(unit_total) + f"건의 시나리오와 실행 결과, 관리자 영역 설계 시나리오 {len(UT_ADM)}종",
+                 f"단위 테스트 {unit_total}건 — Node {sum(r['suite']!='python' for r in unit)}건(하위 테스트 포함) · Python {sum(r['suite']=='python' for r in unit)}건 · 관리자 영역 설계 {len(UT_ADM)}종(미실행)") + f"""
 <h2>목차</h2>
-<ol class="toc"><li><span>1</span>개요</li><li><span>2</span>환경과 실행 방법</li><li><span>3</span>결과 요약</li><li><span>4</span>기능 영역별 시나리오</li><li><span>5</span>테스트 케이스 목록</li><li><span>6</span>보완이 필요한 단위 시나리오</li></ol>
+<ol class="toc"><li><span>1</span>개요</li><li><span>2</span>환경과 실행 방법</li><li><span>3</span>결과 요약</li><li><span>4</span>기능 영역별 시나리오</li><li><span>5</span>테스트 케이스 목록</li><li><span>6</span>보완이 필요한 단위 시나리오</li><li><span>7</span>관리자 영역 단위 시나리오 (설계)</li></ol>
 
 <h1 class="sec page">1. 개요</h1>
 <p>브라우저나 서버를 띄우지 않고 함수·모듈의 규칙을 검증하는 테스트를 정리한다. 일정 규칙 엔진(시간·이동·휴관·고정 약속), 저장과 다중 탭 보호, 공항 출발 시각 계산, 교통·날씨 응답 정규화, 사진 결과 검증, GPS 근접 판정이 대상이다. 서버를 루프백 포트에 띄우는 API 테스트와 브라우저 E2E는 통합테스트 시나리오(MJ-SI-06)에 둔다.</p>
@@ -206,6 +320,14 @@ node --test legacy/tests/planner-*.test.cjs legacy/docs/majung/tests/*.test.mjs<
 <tr><td>UT-ADD-04</td><td>도슨트 언어 변경 때 조작된 sourceText 입력</td><td>원문이 그대로 모델에 들어가는 경로</td><td><span class="tag">P1</span></td></tr>
 <tr><td>UT-ADD-05</td><td>사용자 입력·모델 출력의 HTML 이스케이프(숙소명·일정명)</td><td>innerHTML 템플릿 사용, CSP 헤더 없음</td><td><span class="tag">P1</span></td></tr>
 <tr><td>UT-ADD-06</td><td>대화 기록 상한과 localStorage 용량 초과</td><td>대화 기록에 상한이 없음</td><td><span class="tag">P2</span></td></tr>
+</table>
+
+<h1 class="sec page">7. 관리자 영역 단위 시나리오 (설계 · 본선 작성)</h1>
+{ADMIN_NOTE}
+<p class="small muted">재단·안내소 담당자용 대시보드(익명 집계, 공지, 데이터·안전 상태)의 규칙을 함수 단위로 검증한다. 외부 의존(LLM, 서울관광 MCP, 시계)은 스텁으로 바꾼다. 판정 기준은 1장과 같다.</p>
+<table class="t compact">
+<thead><tr><th class="nw">ID</th><th>시나리오(전제 → 동작 → 기대)</th><th style="width:31mm">관련 화면·시퀀스</th><th class="nw c">우선</th></tr></thead>
+{ut_adm_rows}
 </table>
 </main>
 </body>
@@ -279,10 +401,10 @@ for f, (code, desc) in API_FILES.items():
     items = [r for r in api if r["file"] == f]
     api_summary.append(f'<tr><td>{code}</td><td><code>{e(f)}</code></td><td>{e(desc)}</td><td class="c">{len(items)}</td><td class="c">{sum(r["status"]=="pass" for r in items)}</td><td class="c">{sum(r["status"]!="pass" for r in items)}</td></tr>')
 
-it_html = head("마중 통합테스트 시나리오", "MJ-SI-06", "업무 흐름 단위 통합 시나리오 12종과 서버 API·브라우저 E2E 실행 결과",
-               f"통합 시나리오 12종 · 서버 API 테스트 {len(api)}건 · 브라우저 E2E {len(e2e)}건(하위 테스트 포함)") + f"""
+it_html = head("마중 통합테스트 시나리오", "MJ-SI-06", f"업무 흐름 단위 통합 시나리오 12종과 서버 API·브라우저 E2E 실행 결과, 관리자 영역 설계 시나리오 {len(IT_ADM)}종",
+               f"통합 시나리오 12종 · 서버 API 테스트 {len(api)}건 · 브라우저 E2E {len(e2e)}건(하위 테스트 포함) · 관리자 영역 설계 시나리오 {len(IT_ADM)}종(미실행)") + f"""
 <h2>목차</h2>
-<ol class="toc"><li><span>1</span>개요</li><li><span>2</span>환경과 실행 방법</li><li><span>3</span>결과 요약</li><li><span>4</span>통합 시나리오 IT-01~12</li><li><span>5</span>결함·관찰 사항</li><li><span>6</span>추가 필요 시나리오</li><li><span>7</span>서버 API 테스트 목록</li><li><span>8</span>브라우저 E2E 테스트 목록</li></ol>
+<ol class="toc"><li><span>1</span>개요</li><li><span>2</span>환경과 실행 방법</li><li><span>3</span>결과 요약</li><li><span>4</span>통합 시나리오 IT-01~12</li><li><span>5</span>결함·관찰 사항</li><li><span>6</span>추가 필요 시나리오</li><li><span>7</span>관리자 영역 통합 시나리오 (설계)</li><li><span>8</span>서버 API 테스트 목록</li><li><span>9</span>브라우저 E2E 테스트 목록</li></ol>
 
 <h1 class="sec page">1. 개요</h1>
 <p>여러 모듈과 서버, 브라우저가 함께 동작하는 흐름을 검증한다. 업무 관점의 통합 시나리오 12종을 정의하고, 각 시나리오를 이미 자동화된 서버 API 테스트(루프백 포트에 실제 서버)와 브라우저 E2E 테스트(Playwright + Chrome, 390px 전후 휴대폰 화면)에 연결했다.</p>
@@ -338,10 +460,18 @@ python3 -B -m unittest discover -s legacy/docs/majung/tests</pre>
 <tr><td>IT-22</td><td>저장소 손상·사생활 보호 모드</td><td>원본 백업 후 기본값, 저장 실패 안내</td><td><span class="tag">P2</span></td></tr>
 </table>
 
-<h1 class="sec page">7. 서버 API 테스트 목록</h1>
+<h1 class="sec page">7. 관리자 영역 통합 시나리오 (설계 · 본선 작성)</h1>
+{ADMIN_NOTE}
+<p class="small muted">여행자 화면, 서버, 관리자 화면이 함께 동작하는 흐름이다. IT-01~12와 같은 방식(Playwright, 시계·GPS·카메라 모의, 외부 API 모의)으로 자동화하고, 관리자 화면은 1280×800에서 실행한다. 서울관광 MCP와 LLM은 모의 응답으로 바꾼다.</p>
+<table class="t compact">
+<thead><tr><th class="nw">ID</th><th>시나리오(사전 조건 → 절차)</th><th>기대 결과</th><th style="width:31mm">관련 설계</th><th class="nw c">우선</th></tr></thead>
+{it_adm_rows}
+</table>
+
+<h1 class="sec page">8. 서버 API 테스트 목록</h1>
 {case_table(api, API_FILES, lambda meta: meta[0])}
 
-<h1 class="sec page">8. 브라우저 E2E 테스트 목록</h1>
+<h1 class="sec page">9. 브라우저 E2E 테스트 목록</h1>
 <p class="small muted">Fail* = 전체 실행 중 대기 초과, 단독 재실행 통과(OBS-01).</p>
 {case_table(e2e, E2E_FILES, lambda meta: meta[0])}
 </main>

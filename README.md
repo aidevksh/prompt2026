@@ -6,7 +6,7 @@
 
 | 위치 | 내용 |
 | --- | --- |
-| [`docs/`](docs/) | 대회 준비 산출물. SI 표준산출물 6종(PDF와 HTML 원본)과 Track 1 신청·본선 전략 |
+| [`docs/`](docs/) | 대회 준비 산출물. SI 표준산출물 6종(PDF와 HTML 원본), Track 1 신청·본선 전략, 참가 신청서 최종안 |
 | [`legacy/`](legacy/) | 대회 전 기획·사용자 검증에 쓴 시안 앱, 테스트, 리서치 자료. 원래 README는 [`legacy/README.md`](legacy/README.md) |
 | `render.yaml` | legacy 시안의 Render 미리보기 배포 설정 |
 | `.github/workflows/` | 팀원이 연 PR을 `main`에 자동 병합하는 워크플로 |
@@ -31,6 +31,7 @@
 | 단위테스트 시나리오 | [05-unit-test-scenarios.pdf](docs/si/05-unit-test-scenarios.pdf) | [html](docs/si/05-unit-test-scenarios.html) |
 | 통합테스트 시나리오 | [06-integration-test-scenarios.pdf](docs/si/06-integration-test-scenarios.pdf) | [html](docs/si/06-integration-test-scenarios.html) |
 | Track 1 신청·본선 전략 | [track1-application-strategy.pdf](docs/strategy/track1-application-strategy.pdf) | [html](docs/strategy/track1-application-strategy.html) |
+| Track 1 참가 신청서 최종안 | [track1-application.pdf](docs/application/track1-application.pdf) | [html](docs/application/track1-application.html) · [칸별 원고](docs/application/track1-form-fields.md) |
 
 SI 산출물은 legacy 시안의 `main` 기준 버전 `498d20c`(2026-11-29)를 대상으로 작성했습니다. HTML 원본은 `docs/assets/doc.css`를 공통으로 씁니다. 다이어그램은 Mermaid 11로 그립니다.
 

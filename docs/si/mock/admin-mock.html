@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>마중 관리자 화면 시안</title>
+<!--
+  화면설계서(MJ-SI-01) 12·13장의 관리자 화면 캡처용 정적 시안이다.
+  기능이 없는 디자인 목업이며 본선 코드에 복사하지 않는다(본선 코드는 현장에서 새로 작성).
+  캡처: docs/tools/shot-admin.cjs · 화면 선택: #adm-01 ~ #adm-10
+  모든 숫자는 예시 데이터다(기간 2026-12-05 ~ 12-11, 기준 2026-12-12 09:00 KST).
+-->
+<style>
+:root {
+  color-scheme: light;
+  --ink: #251c37; --muted: #5a536a; --bg: #f8f7fc; --paper: #fff; --line: #e3dce9;
+  --accent: #392460; --wash: #ebe2fb; --field: #82748f; --mint: #e8f2eb; --mint-ink: #26523b;
+  --done: #6a4ce2; --stop: #f18a59; --fail: #dc3c3d;
+  --bar: #392460; --grid: #ece8f1;
+  --good: #0aac23; --good-ink: #006c10; --warn: #fbb315; --warn-ink: #7a5300; --crit: #dc3c3d; --crit-ink: #a3201f;
+  --h0: #f6f2fd; --h1: #e4d8f8; --h2: #cdb8f1; --h3: #b196e6; --h4: #9372d6; --h5: #7351c0; --h6: #53369c;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font: 14px/1.5 system-ui, -apple-system, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif; word-break: keep-all; }
+button { font: inherit; }
+.screen { display: none; }
+.screen.on { display: grid; }
+
+/* 관리자 공통 레이아웃 (1280×800) */
+.app { width: 1280px; height: 800px; grid-template-columns: 212px 1fr; overflow: hidden; position: relative; }
+.side { background: var(--paper); border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; color: var(--accent); margin: 0 4px 16px; }
+.brand i { width: 30px; height: 30px; border-radius: 9px; background: var(--accent); color: #fff; display: grid; place-items: center; font-style: normal; font-size: 14px; }
+.brand small { display: block; font-weight: 600; color: var(--muted); font-size: 11.5px; }
+.nav { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; color: var(--muted); font-weight: 650; font-size: 14px; }
+.nav b { width: 18px; text-align: center; font-weight: 700; color: var(--field); }
+.nav.on { background: var(--wash); color: var(--accent); }
+.nav.on b { color: var(--accent); }
+.side .me { margin-top: auto; border-top: 1px solid var(--line); padding: 12px 6px 0; font-size: 12.5px; color: var(--muted); }
+.side .me strong { display: block; color: var(--ink); font-size: 13px; }
+.side .me span { display: inline-block; margin-top: 6px; color: var(--accent); font-weight: 700; }
+.main { display: flex; flex-direction: column; min-width: 0; height: 800px; }
+.top { display: flex; align-items: center; justify-content: space-between; padding: 14px 22px 6px; }
+.top h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+.who { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.role { padding: 3px 10px; border-radius: 99px; font-weight: 700; font-size: 12px; background: var(--accent); color: #fff; }
+.role.view { background: var(--mint); color: var(--mint-ink); }
+.filters { display: flex; align-items: center; gap: 8px; padding: 0 22px 10px; white-space: nowrap; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 99px; background: var(--paper); padding: 2px; }
+.seg span { padding: 4px 12px; border-radius: 99px; font-size: 13px; font-weight: 650; color: var(--muted); }
+.seg span.on { background: var(--accent); color: #fff; }
+.chip { border: 1px solid var(--line); background: var(--paper); border-radius: 99px; padding: 5px 12px; font-size: 13px; font-weight: 650; color: var(--ink); }
+.chip.on { background: var(--wash); color: var(--accent); border-color: transparent; }
+.chip.dd::after { content: " ▾"; color: var(--field); }
+.asof { margin-left: auto; font-size: 12px; color: var(--muted); }
+.ghost { border: 1px solid var(--line); background: var(--paper); border-radius: 8px; padding: 5px 10px; font-size: 12.5px; font-weight: 650; color: var(--accent); }
+.content { flex: 1; min-height: 0; padding: 0 22px; display: flex; flex-direction: column; gap: 12px; }
+.card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; min-width: 0; }
+.card h2 { font-size: 14px; margin: 0 0 8px; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.card h2 small { font-size: 11.5px; font-weight: 500; color: var(--muted); }
+.note { font-size: 11.5px; color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ask { margin: 10px 22px 14px; display: flex; gap: 10px; align-items: center; background: var(--paper); border: 1px solid var(--line); border-radius: 99px; padding: 7px 7px 7px 18px; box-shadow: 0 6px 20px #3924601a; }
+.ask span { flex: 1; color: var(--field); font-size: 14px; }
+.ask i { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--wash); color: var(--accent); font-style: normal; font-weight: 800; font-size: 13px; }
+.ask i.send { background: var(--accent); color: #fff; }
+.demo-tag { position: absolute; left: 50%; top: 3px; transform: translateX(-50%); font-size: 10.5px; color: var(--field); }
+
+/* 지표 타일 */
+.kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.kpi { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; }
+.kpi .l { font-size: 12.5px; color: var(--muted); }
+.kpi .v { font-size: 25px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; }
+.kpi .d { font-size: 12px; color: var(--muted); }
+.kpi .d b.up { color: var(--good-ink); }
+.kpi .d b.dn { color: var(--crit-ink); }
+
+/* 막힌 지점 막대 (완료·중단·실패) */
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.steps { display: grid; gap: 7px; }
+.step { display: grid; grid-template-columns: 112px 1fr 148px; align-items: center; gap: 10px; font-size: 13px; }
+.step .n { font-weight: 650; }
+.step .r { font-size: 12px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.step .r b { color: var(--ink); }
+.step.worst .n::after { content: " ●"; color: var(--crit); font-size: 9px; vertical-align: 2px; }
+.stack { display: flex; gap: 2px; height: 14px; }
+.stack i { display: block; height: 100%; border-radius: 3px; }
+.stack .ok { background: var(--done); } .stack .ab { background: var(--stop); } .stack .fl { background: var(--fail); }
+.bar-axis { display: grid; grid-template-columns: 112px 1fr 148px; gap: 10px; font-size: 10.5px; color: var(--field); }
+.bar-axis div { display: flex; justify-content: space-between; border-top: 1px solid var(--grid); padding-top: 2px; }
+
+/* 순위 막대(단일 계열) */
+.rank { display: grid; gap: 6px; }
+.rk { display: grid; grid-template-columns: 116px 1fr; align-items: center; gap: 10px; font-size: 12.5px; }
+.rk .t { display: flex; align-items: center; gap: 8px; }
+.rk .t i { display: block; height: 10px; background: var(--bar); border-radius: 0 4px 4px 0; }
+.rk .t em { font-style: normal; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rk.other .t i { background: #b9b0c4; }
+
+/* 인사이트 */
+.insight { display: grid; gap: 8px; }
+.ins { border-radius: 12px; background: var(--bg); border: 1px solid var(--line); padding: 9px 12px; font-size: 12.8px; }
+.ins b { display: block; font-size: 13px; }
+.ins a { color: var(--accent); font-weight: 700; text-decoration: none; font-size: 12px; }
+.ins .k { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 7px; border-radius: 99px; margin-right: 4px; }
+.k.c { background: #fde8e8; color: var(--crit-ink); } .k.m { background: var(--mint); color: var(--mint-ink); } .k.p { background: var(--wash); color: var(--accent); }
+
+/* 상태 표시 */
+.strip { display: flex; gap: 8px; align-items: center; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 7px 12px; font-size: 12.5px; white-space: nowrap; overflow: hidden; }
+.strip > b { margin-right: 4px; }
+.st { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 99px; background: var(--bg); border: 1px solid var(--line); }
+.ico { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; color: #fff; font-size: 10px; font-weight: 900; line-height: 1; }
+.ico.ok { background: var(--good); } .ico.wn { background: var(--warn); color: #0b0b0b; border-radius: 3px; } .ico.dn { background: var(--crit); }
+.ico.idle { background: #b9b0c4; }
+
+/* 히트맵 */
+.heat { display: grid; grid-template-columns: 78px repeat(6, 1fr); gap: 2px; font-size: 11.5px; align-items: center; }
+.heat .h { color: var(--muted); text-align: center; }
+.heat .p { font-weight: 650; font-size: 12px; }
+.heat .c { height: 26px; border-radius: 4px; display: grid; place-items: center; font-weight: 700; color: #fff; font-size: 11.5px; }
+.heat .c.na { background: #f1eff4; color: #8f86a0; font-weight: 600; }
+.scale { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); margin-top: 6px; }
+.scale .ramp { display: flex; gap: 2px; }
+.scale .ramp i { width: 22px; height: 10px; border-radius: 2px; display: block; }
+.scale .na { width: 14px; height: 10px; border-radius: 2px; background: #f1eff4; display: inline-block; }
+
+/* 표 */
+table.tb { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.tb th { text-align: left; font-size: 11.5px; color: var(--muted); font-weight: 650; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tb td { padding: 7px 8px; border-bottom: 1px solid var(--grid); vertical-align: middle; }
+.tb td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.tb tr.sel td { background: var(--wash); }
+.pill { display: inline-block; padding: 1px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.pill.live { background: var(--mint); color: var(--mint-ink); } .pill.sched { background: var(--wash); color: var(--accent); }
+.pill.dr { background: #f1eff4; color: var(--muted); } .pill.end { background: #f1eff4; color: #8f86a0; }
+.pill.mt { background: #fff4d6; color: var(--warn-ink); }
+.btn { border: 0; border-radius: 10px; padding: 8px 14px; font-weight: 750; font-size: 13px; }
+.btn.pri { background: var(--accent); color: #fff; }
+.btn.sec { background: var(--wash); color: var(--accent); }
+.btn.line { background: var(--paper); color: var(--accent); border: 1px solid var(--line); }
+
+/* 대화 */
+.thread { display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: 78%; padding: 9px 13px; border-radius: 16px; font-size: 13.5px; }
+.msg.me { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 5px; }
+.msg.ai { align-self: flex-start; background: var(--paper); border: 1px solid var(--line); border-bottom-left-radius: 5px; }
+.draft { align-self: flex-start; width: 86%; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; box-shadow: 0 6px 18px #3924600f; }
+.draft h3 { margin: 0 0 8px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+.kv { display: grid; grid-template-columns: 82px 1fr; gap: 5px 10px; font-size: 13px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; }
+.src { font-size: 11.5px; color: var(--mint-ink); background: var(--mint); border-radius: 99px; padding: 1px 8px; margin-left: 6px; white-space: nowrap; }
+.tr { margin-top: 9px; padding: 8px 10px; border-radius: 10px; background: var(--bg); font-size: 12.5px; }
+.acts { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+.perm { font-size: 12px; color: var(--mint-ink); }
+
+/* 여행자 휴대폰 미리보기 */
+.phone-mini { width: 300px; border: 1px solid var(--line); border-radius: 26px; background: var(--bg); padding: 14px 12px; box-shadow: 0 10px 28px #39246018; }
+.tcard { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.tcard .img { height: 74px; background: linear-gradient(135deg, #c9a46b, #7b4f2e); position: relative; }
+.tcard .img span { position: absolute; left: 10px; bottom: 8px; color: #fff; font-weight: 800; font-size: 13px; text-shadow: 0 1px 2px #0006; }
+.tcard .body { padding: 10px 12px; font-size: 12.5px; }
+.notice { border-radius: 12px; background: #fff4d6; padding: 8px 10px; font-size: 12.5px; color: #4a3500; }
+.notice b { display: block; font-size: 13px; }
+.notice small { display: block; color: #6b5a2c; font-size: 11px; margin-top: 3px; }
+.tacts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.tacts span { border-radius: 99px; padding: 5px 10px; font-size: 12px; font-weight: 700; background: var(--accent); color: #fff; }
+.tacts span.s { background: var(--wash); color: var(--accent); }
+
+/* 로그인 */
+.login { width: 1280px; height: 800px; place-items: center; background: radial-gradient(1200px 600px at 70% -10%, #ebe2fb, transparent), var(--bg); position: relative; }
+.lcard { width: 420px; background: var(--paper); border: 1px solid var(--line); border-radius: 22px; padding: 28px 30px; box-shadow: 0 18px 50px #3924601f; }
+.lcard .brand { margin: 0 0 18px; }
+.lcard .brand b { display: block; font-size: 18px; color: var(--ink); }
+.sso { width: 100%; padding: 11px; border-radius: 12px; border: 1px solid var(--line); background: var(--paper); font-weight: 750; color: var(--accent); }
+.sso em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--muted); background: var(--bg); border-radius: 99px; padding: 1px 7px; margin-left: 6px; }
+.or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; margin: 16px 0 10px; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.fld { display: grid; gap: 4px; margin-bottom: 10px; font-size: 12.5px; color: var(--muted); font-weight: 650; }
+.fld div { border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; color: var(--ink); font-weight: 500; font-size: 14px; background: var(--paper); }
+.fld.err div { border-color: var(--crit); }
+.lerr { font-size: 12.5px; color: var(--crit-ink); background: #fde8e8; border-radius: 10px; padding: 7px 10px; margin: 2px 0 12px; }
+.lcard .btn.pri { width: 100%; padding: 11px; font-size: 14px; }
+.lnote { margin: 14px 0 0; padding: 0 0 0 16px; font-size: 12px; color: var(--muted); }
+
+/* 오버레이 */
+.dim { position: absolute; inset: 0; background: #251c3766; display: grid; place-items: center; }
+.dialog { width: 440px; background: var(--paper); border-radius: 20px; padding: 22px 24px; box-shadow: 0 24px 60px #10091955; }
+.dialog h3 { margin: 0 0 6px; font-size: 17px; }
+.dialog p { margin: 0 0 10px; font-size: 13.5px; color: var(--muted); }
+.dialog .acts { justify-content: flex-end; }
+
+/* 여행자 화면 (390×844) */
+.phone { width: 390px; height: 844px; background: var(--bg); grid-template-rows: auto 1fr auto; overflow: hidden; position: relative; }
+.ph-top { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 6px; }
+.pill-trip { border: 1px solid var(--line); background: var(--paper); border-radius: 99px; padding: 6px 12px; font-weight: 700; font-size: 13px; }
+.gear { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); display: grid; place-items: center; color: var(--accent); font-weight: 800; }
+.ph-body { padding: 4px 16px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.ph-cover h1 { margin: 6px 0 0; font-size: 24px; letter-spacing: -.01em; }
+.ph-cover p { margin: 0; color: var(--muted); font-size: 13px; }
+.now { background: var(--paper); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
+.now .img { height: 104px; background: linear-gradient(135deg, #d5b07a, #8a5a33); position: relative; }
+.now .img span { position: absolute; left: 12px; bottom: 10px; color: #fff; font-weight: 800; text-shadow: 0 1px 2px #0007; }
+.now .body { padding: 10px 14px 12px; }
+.now .meta { font-size: 12.5px; color: var(--muted); }
+.now h2 { margin: 2px 0 8px; font-size: 18px; }
+.now h2 small { font-size: 13px; color: var(--muted); font-weight: 600; margin-left: 4px; }
+.ph-msg { align-self: flex-start; max-width: 88%; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; border-bottom-left-radius: 5px; padding: 9px 12px; font-size: 13.5px; }
+.ph-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.ph-chips span { border-radius: 99px; padding: 7px 12px; font-size: 13px; font-weight: 700; background: var(--wash); color: var(--accent); }
+.composer { margin: 8px 12px 16px; display: flex; gap: 8px; align-items: center; background: var(--paper); border: 1px solid var(--line); border-radius: 99px; padding: 6px; }
+.composer i { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--wash); color: var(--accent); font-style: normal; font-weight: 800; }
+.composer span { flex: 1; color: var(--field); }
+.composer i.mic { background: var(--accent); color: #fff; }
+</style>
+</head>
+<body>
+
+<!-- SCR-ADM-01 관리자 로그인 -->
+<section class="screen login" id="adm-01">
+  <div class="lcard">
+    <div class="brand" data-m="1"><i>마</i><div><b>마중 운영 콘솔</b><small>서울관광재단·관광안내소 담당자용</small></div></div>
+    <button class="sso" data-m="2">재단 계정으로 로그인<em>운영 단계</em></button>
+    <div class="or">본선 시제품 계정</div>
+    <div data-m="3">
+      <label class="fld">관리자 ID<div>ops-a</div></label>
+      <label class="fld">비밀번호<div>••••••••••</div></label>
+    </div>
+    <div class="lerr" data-m="4">ID 또는 비밀번호가 맞지 않아요. 2번 더 틀리면 10분 동안 잠깁니다.</div>
+    <button class="btn pri" data-m="5">로그인</button>
+    <ul class="lnote" data-m="6"><li>이 콘솔에는 여행자 개인정보가 없습니다. 익명 집계만 봅니다.</li><li>세션은 8시간 뒤 끝납니다. 공용 PC에서는 쓰고 나서 로그아웃하세요.</li></ul>
+  </div>
+  <span class="demo-tag">설계 시안 · 예시 화면</span>
+</section>
+
+<!-- SCR-ADM-02 대시보드 홈 -->
+<section class="screen app" id="adm-02">
+  <aside class="side" data-active="dash"></aside>
+  <div class="main">
+    <header class="top"><h1>대시보드</h1><div class="who" data-m="9">운영 담당 A <span class="role">게시</span></div></header>
+    <div class="filters" data-m="1">
+      <div class="seg"><span>오늘</span><span class="on">7일</span><span>30일</span></div>
+      <span class="chip dd">언어 전체</span><span class="chip dd">장소 전체</span><span class="chip dd">채널 전체</span>
+      <span class="asof">12-05~12-11 · 기준 12-12 09:00</span>
+      <button class="ghost">표로 보기</button><button class="ghost">CSV</button>
+    </div>
+    <div class="content">
+      <div class="kpis" data-m="2">
+        <div class="kpi"><div class="l">대화 시작</div><div class="v">2,418</div><div class="d"><b class="up">▲ 12%</b> 지난 7일 대비</div></div>
+        <div class="kpi"><div class="l">길 안내 시작</div><div class="v">1,326</div><div class="d"><b class="up">▲ 8%</b> 지난 7일 대비</div></div>
+        <div class="kpi"><div class="l">막힘 비율</div><div class="v">9.5%</div><div class="d"><b class="up">▼ 1.3%p</b> 낮을수록 좋음</div></div>
+        <div class="kpi"><div class="l">식이 확인 질문 사용</div><div class="v">61%</div><div class="d">‘확인 필요’ 표시 뒤</div></div>
+        <div class="kpi"><div class="l">지시문 차단</div><div class="v">7건</div><div class="d">사진·도구 결과 속 지시문</div></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1.55fr 1fr;gap:12px">
+        <div class="card" data-m="3">
+          <h2>막힌 지점 <small>단계별 결과 · 진입 건수 대비</small></h2>
+          <div class="legend" style="margin:-2px 0 8px"><span><i style="background:var(--done)"></i>✓ 완료</span><span><i style="background:var(--stop)"></i>‖ 중단</span><span><i style="background:var(--fail)"></i>✕ 실패</span></div>
+          <div class="steps">
+            <div class="step"><span class="n">말로 일정 등록</span><div class="stack"><i class="ok" style="width:92.5%"></i><i class="ab" style="width:5.5%"></i><i class="fl" style="width:2%"></i></div><span class="r">실패 2.0% · 중단 5.5%</span></div>
+            <div class="step"><span class="n">길 안내 시작</span><div class="stack"><i class="ok" style="width:94%"></i><i class="ab" style="width:3.9%"></i><i class="fl" style="width:2.1%"></i></div><span class="r">실패 2.0% · 중단 3.9%</span></div>
+            <div class="step worst"><span class="n">경로 조회</span><div class="stack"><i class="ok" style="width:84%"></i><i class="ab" style="width:6.2%"></i><i class="fl" style="width:9.8%"></i></div><span class="r"><b>실패 9.8%</b> · 중단 6.2%</span></div>
+            <div class="step"><span class="n">승차 지점 도착</span><div class="stack"><i class="ok" style="width:90.7%"></i><i class="ab" style="width:6.7%"></i><i class="fl" style="width:2.6%"></i></div><span class="r">실패 2.6% · 중단 6.7%</span></div>
+            <div class="step"><span class="n">메뉴 판독</span><div class="stack"><i class="ok" style="width:89.9%"></i><i class="ab" style="width:3.9%"></i><i class="fl" style="width:6.2%"></i></div><span class="r">실패 6.2% · 중단 3.9%</span></div>
+            <div class="step"><span class="n">주문 전달</span><div class="stack"><i class="ok" style="width:93.6%"></i><i class="ab" style="width:4.8%"></i><i class="fl" style="width:1.6%"></i></div><span class="r">실패 1.6% · 중단 4.8%</span></div>
+          </div>
+        </div>
+        <div class="card" data-m="4">
+          <h2>지금 볼 것 <small>집계에서 자동으로 고름</small></h2>
+          <div class="insight">
+            <div class="ins"><span class="k c">막힘</span><b>광장시장 15–17시, 일본어 경로 조회 실패 21%</b>지난주의 2.1배. 종로5가역 출구 안내가 부족한 시간대 <a>막힌 지점 보기 →</a></div>
+            <div class="ins"><span class="k p">콘텐츠</span><b>‘빈대떡’ 식이 확인 212건 (할랄·돼지고기)</b>상인 안내 카드 후보 <a>보완 후보 보기 →</a></div>
+            <div class="ins"><span class="k m">공지</span><b>게시 중 3건 · 예약 1건</b>12-25 광장시장 휴무 공지가 그날 일정이 있는 여행자에게 표시 중 <a>공지 보기 →</a></div>
+          </div>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="card" data-m="5">
+          <h2>언어별 이용 <small>대화 시작 2,418건 · 상위 7개 + 기타</small></h2>
+          <div class="rank" style="grid-template-columns:1fr 1fr;display:grid;column-gap:18px">
+            <div class="rk"><span>English</span><span class="t"><i style="width:84%"></i><em>38%</em></span></div>
+            <div class="rk"><span>Bahasa Melayu</span><span class="t"><i style="width:13%"></i><em>6%</em></span></div>
+            <div class="rk"><span>日本語</span><span class="t"><i style="width:38%"></i><em>17%</em></span></div>
+            <div class="rk"><span>ไทย (th)</span><span class="t"><i style="width:11%"></i><em>5%</em></span></div>
+            <div class="rk"><span>简体中文</span><span class="t"><i style="width:31%"></i><em>14%</em></span></div>
+            <div class="rk"><span>Tiếng Việt</span><span class="t"><i style="width:9%"></i><em>4%</em></span></div>
+            <div class="rk"><span>繁體中文</span><span class="t"><i style="width:18%"></i><em>8%</em></span></div>
+            <div class="rk other"><span>기타 41개 언어</span><span class="t"><i style="width:18%"></i><em>8%</em></span></div>
+          </div>
+        </div>
+        <div class="card" data-m="6">
+          <h2>유입 채널 <small>대화 시작 기준</small></h2>
+          <div class="rank">
+            <div class="rk" style="grid-template-columns:190px 1fr"><span>장소 페이지 ‘여기까지 길 안내’</span><span class="t"><i style="width:80%"></i><em>46% · 1,112</em></span></div>
+            <div class="rk" style="grid-template-columns:190px 1fr"><span>관광안내소 QR</span><span class="t"><i style="width:50%"></i><em>29% · 701</em></span></div>
+            <div class="rk" style="grid-template-columns:190px 1fr"><span>직접 접속</span><span class="t"><i style="width:43%"></i><em>25% · 605</em></span></div>
+          </div>
+          <p class="note" style="margin:8px 0 0">QR마다 유입 코드를 달아 채널을 구분한다. 개인 식별자는 없다.</p>
+        </div>
+      </div>
+      <div class="strip" data-m="7"><b>데이터 상태</b>
+        <span class="st"><span class="ico ok">✓</span>서울관광 MCP 08:50</span>
+        <span class="st"><span class="ico wn">!</span>Google Routes 지연 2.8초</span>
+        <span class="st"><span class="ico ok">✓</span>기상청 08:00</span>
+        <span class="st"><span class="ico ok">✓</span>이미지 모델</span>
+        <span class="st"><span class="ico ok">✓</span>환율 09:00</span>
+        <span class="st"><span class="ico idle">–</span>Visit Seoul API 대기</span>
+      </div>
+    </div>
+    <div class="ask" data-m="8"><span>대시보드에 묻거나 공지를 말로 등록하세요. 예: “광장시장 12월 25일 휴무 공지 올려줘”</span><i>🎤</i><i class="send">↑</i></div>
+  </div>
+  <span class="demo-tag">설계 시안 · 예시 데이터</span>
+</section>
+
+<!-- SCR-ADM-03 막힌 지점 -->
+<section class="screen app" id="adm-03">
+  <aside class="side" data-active="stuck"></aside>
+  <div class="main">
+    <header class="top"><h1>막힌 지점</h1><div class="who">운영 담당 A <span class="role">게시</span></div></header>
+    <div class="filters" data-m="1">
+      <div class="seg"><span>오늘</span><span class="on">7일</span><span>30일</span></div>
+      <span class="chip">말로 일정 등록</span><span class="chip">길 안내 시작</span><span class="chip on">경로 조회</span><span class="chip">승차 지점 도착</span><span class="chip">메뉴 판독</span><span class="chip">주문 전달</span>
+      <span class="asof">예시 데이터</span><button class="ghost">표로 보기</button>
+    </div>
+    <div class="content">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="card" data-m="2">
+          <h2>경로 조회 결과 <small>진입 1,247건</small></h2>
+          <div class="legend" style="margin:-2px 0 8px"><span><i style="background:var(--done)"></i>✓ 완료 1,048</span><span><i style="background:var(--stop)"></i>‖ 중단 77</span><span><i style="background:var(--fail)"></i>✕ 실패 122</span></div>
+          <div class="stack" style="height:22px"><i class="ok" style="width:84%"></i><i class="ab" style="width:6.2%"></i><i class="fl" style="width:9.8%"></i></div>
+          <div class="bar-axis" style="grid-template-columns:1fr;margin-top:4px"><div><span>0%</span><span>50%</span><span>100%</span></div></div>
+          <h2 style="margin-top:12px">언어별 실패율 <small>5건 미만 언어는 기타로 묶음</small></h2>
+          <table class="tb" data-m="4">
+            <tr><th>언어</th><th style="text-align:right">진입</th><th style="text-align:right">실패</th><th style="text-align:right">실패율</th></tr>
+            <tr class="sel"><td>日本語</td><td class="n">309</td><td class="n">47</td><td class="n"><b>15.2%</b></td></tr>
+            <tr><td>简体中文</td><td class="n">234</td><td class="n">22</td><td class="n">9.4%</td></tr>
+            <tr><td>English</td><td class="n">469</td><td class="n">38</td><td class="n">8.1%</td></tr>
+            <tr><td>繁體中文</td><td class="n">98</td><td class="n">6</td><td class="n">6.1%</td></tr>
+            <tr><td>기타</td><td class="n">137</td><td class="n">9</td><td class="n">6.6%</td></tr>
+          </table>
+        </div>
+        <div class="card" data-m="3">
+          <h2>실패 사유 <small>실패 122건</small></h2>
+          <div class="rank">
+            <div class="rk" style="grid-template-columns:210px 1fr"><span>대중교통 경로 없음(도보만 연결)</span><span class="t"><i style="width:78%"></i><em>38% · 46</em></span></div>
+            <div class="rk" style="grid-template-columns:210px 1fr"><span>외부 API 지연·오류</span><span class="t"><i style="width:56%"></i><em>27% · 33</em></span></div>
+            <div class="rk" style="grid-template-columns:210px 1fr"><span>출발지 모호(위치 거부 뒤 미선택)</span><span class="t"><i style="width:39%"></i><em>19% · 23</em></span></div>
+            <div class="rk" style="grid-template-columns:210px 1fr"><span>목적지 모호</span><span class="t"><i style="width:19%"></i><em>9% · 11</em></span></div>
+            <div class="rk other" style="grid-template-columns:210px 1fr"><span>기타</span><span class="t"><i style="width:15%"></i><em>7% · 9</em></span></div>
+          </div>
+          <h2 style="margin-top:12px">장소 × 시간대 실패율 <small>공식 장소 ID 기준</small></h2>
+          <div class="heat" data-m="5">
+            <span></span><span class="h">09–11</span><span class="h">11–13</span><span class="h">13–15</span><span class="h">15–17</span><span class="h">17–19</span><span class="h">19–21</span>
+            <span class="p">광장시장</span><span class="c" style="background:var(--h1);color:#3b2a5a"></span><span class="c" style="background:var(--h2)"></span><span class="c" style="background:var(--h3)"></span><span class="c" style="background:var(--h6)">21%</span><span class="c" style="background:var(--h4)"></span><span class="c" style="background:var(--h2)"></span>
+            <span class="p">경복궁</span><span class="c" style="background:var(--h0)"></span><span class="c" style="background:var(--h1)"></span><span class="c" style="background:var(--h2)"></span><span class="c" style="background:var(--h2)"></span><span class="c" style="background:var(--h1)"></span><span class="c na">–</span>
+            <span class="p">명동</span><span class="c" style="background:var(--h1)"></span><span class="c" style="background:var(--h1)"></span><span class="c" style="background:var(--h2)"></span><span class="c" style="background:var(--h3)"></span><span class="c" style="background:var(--h3)"></span><span class="c" style="background:var(--h3)"></span>
+            <span class="p">서울숲</span><span class="c na">–</span><span class="c" style="background:var(--h2)"></span><span class="c" style="background:var(--h2)"></span><span class="c" style="background:var(--h4)"></span><span class="c" style="background:var(--h2)"></span><span class="c na">–</span>
+            <span class="p">북촌</span><span class="c" style="background:var(--h0)"></span><span class="c" style="background:var(--h1)"></span><span class="c" style="background:var(--h3)"></span><span class="c" style="background:var(--h3)"></span><span class="c na">–</span><span class="c na">–</span>
+          </div>
+          <div class="scale"><span>0%</span><span class="ramp"><i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i><i style="background:var(--h5)"></i><i style="background:var(--h6)"></i></span><span>25%</span><span style="margin-left:12px" class="na"></span><span>5건 미만(묶음)</span><span style="margin-left:auto">칸에 올리면 값·건수 표시</span></div>
+        </div>
+      </div>
+      <div class="card" data-m="6" style="display:flex;gap:14px;align-items:center">
+        <div style="flex:1"><h2 style="margin:0 0 2px">보완 후보 <small>집계에서 만든 문장 · 담당자 확인 뒤 사용</small></h2>
+        <div style="font-size:13.5px">광장시장 15–17시, 일본어 사용자의 경로 조회 실패가 21%입니다. 실패 사유의 38%가 ‘도보만 연결’입니다. 장소 페이지 일본어 길 안내에 <b>종로5가역 출구에서 시장 입구까지의 도보 안내</b>를 넣는 것을 검토하세요.</div></div>
+        <button class="btn sec">콘텐츠 보완 후보로 보내기</button>
+      </div>
+    </div>
+    <div class="ask"><span>예: “지난주 일본어 사용자가 가장 많이 막힌 단계는?”</span><i>🎤</i><i class="send">↑</i></div>
+  </div>
+  <span class="demo-tag">설계 시안 · 예시 데이터</span>
+</section>
+
+<!-- SCR-ADM-04 콘텐츠 보완 후보 -->
+<section class="screen app" id="adm-04">
+  <aside class="side" data-active="content"></aside>
+  <div class="main">
+    <header class="top"><h1>콘텐츠 보완 후보</h1><div class="who">운영 담당 A <span class="role">게시</span></div></header>
+    <div class="filters" data-m="1">
+      <div class="seg"><span>오늘</span><span class="on">7일</span><span>30일</span></div>
+      <span class="chip dd">언어 전체</span><span class="chip dd">장소 전체</span>
+      <span class="asof">원문 없이 유형별 건수만 집계 · 예시 데이터</span>
+      <button class="ghost" data-m="5">CSV 내보내기</button><button class="ghost">공유 링크</button>
+    </div>
+    <div class="content">
+      <div style="display:grid;grid-template-columns:1fr 1.25fr;gap:12px">
+        <div class="card" data-m="2">
+          <h2>많이 묻는 질문 유형 <small>의도 분류 결과 · 질문 원문은 저장하지 않음</small></h2>
+          <div class="rank">
+            <div class="rk" style="grid-template-columns:170px 1fr"><span>다음 일정 길 안내</span><span class="t"><i style="width:80%"></i><em>31%</em></span></div>
+            <div class="rk" style="grid-template-columns:170px 1fr"><span>비 올 때 실내 대안</span><span class="t"><i style="width:31%"></i><em>12%</em></span></div>
+            <div class="rk" style="grid-template-columns:170px 1fr"><span>메뉴판 읽기</span><span class="t"><i style="width:28%"></i><em>11%</em></span></div>
+            <div class="rk" style="grid-template-columns:170px 1fr"><span>결제 수단(카드·현금)</span><span class="t"><i style="width:21%"></i><em>8%</em></span></div>
+            <div class="rk" style="grid-template-columns:170px 1fr"><span>교통카드 충전·잔액</span><span class="t"><i style="width:18%"></i><em>7%</em></span></div>
+            <div class="rk" style="grid-template-columns:170px 1fr"><span>화장실·엘리베이터 위치</span><span class="t"><i style="width:15%"></i><em>6%</em></span></div>
+            <div class="rk" style="grid-template-columns:170px 1fr"><span>운영시간·휴무</span><span class="t"><i style="width:13%"></i><em>5%</em></span></div>
+            <div class="rk" style="grid-template-columns:170px 1fr"><span>환전</span><span class="t"><i style="width:10%"></i><em>4%</em></span></div>
+            <div class="rk other" style="grid-template-columns:170px 1fr"><span>기타</span><span class="t"><i style="width:41%"></i><em>16%</em></span></div>
+          </div>
+        </div>
+        <div class="card" data-m="3">
+          <h2>식이 ‘확인 필요’가 자주 붙는 메뉴 유형 <small>664건</small></h2>
+          <table class="tb">
+            <tr><th>메뉴 유형</th><th>걸린 조건</th><th style="text-align:right">건수</th><th style="text-align:right">질문 카드 사용</th><th>많이 쓴 언어</th></tr>
+            <tr class="sel"><td><b>빈대떡</b></td><td>할랄·돼지고기 제외</td><td class="n">212</td><td class="n">66%</td><td>Melayu, English</td></tr>
+            <tr><td>순대</td><td>할랄·돼지고기 제외</td><td class="n">168</td><td class="n">58%</td><td>Melayu, Indonesia</td></tr>
+            <tr><td>육회</td><td>할랄(육류 도축 방식)</td><td class="n">97</td><td class="n">71%</td><td>Melayu, العربية</td></tr>
+            <tr><td>해물파전</td><td>갑각류 알레르기</td><td class="n">74</td><td class="n">62%</td><td>English, 日本語</td></tr>
+            <tr><td>떡볶이</td><td>어묵·멸치 육수(채식)</td><td class="n">52</td><td class="n">49%</td><td>English, ไทย</td></tr>
+            <tr><td>기타</td><td>—</td><td class="n">61</td><td class="n">55%</td><td>—</td></tr>
+          </table>
+          <p class="note" style="margin:8px 0 0">질문 카드 사용 = ‘확인 필요’를 본 뒤 점원에게 물을 한국어 질문 카드를 연 비율.</p>
+        </div>
+      </div>
+      <div class="card" data-m="4">
+        <h2>제안 <small>집계에서 만든 문장 · 담당자 확인 뒤 사용</small></h2>
+        <div class="grid2">
+          <div class="ins"><span class="k p">상인 안내</span><b>할랄 질문이 많은 메뉴 3종(빈대떡·순대·육회)</b>광장시장 상인용 ‘재료 안내 카드’(한국어·영어·말레이어) 제작 후보. 상인회와 함께 검수.</div>
+          <div class="ins"><span class="k p">안내소 응대</span><b>‘결제 수단’과 ‘교통카드 충전’ 질문 15%</b>안내소 응대 자료에 ‘현금만 받는 곳’과 교통카드 충전 위치를 한 장으로 정리하는 것을 검토.</div>
+        </div>
+      </div>
+    </div>
+    <div class="ask"><span>예: “말레이어 사용자가 많이 물은 질문 유형만 보여줘”</span><i>🎤</i><i class="send">↑</i></div>
+  </div>
+  <span class="demo-tag">설계 시안 · 예시 데이터</span>
+</section>
+
+<!-- SCR-ADM-05 공지 등록 (대화) -->
+<section class="screen app" id="adm-05">
+  <aside class="side" data-active="notice"></aside>
+  <div class="main">
+    <header class="top"><h1>공지 등록</h1><div class="who">운영 담당 A <span class="role">게시</span></div></header>
+    <div class="content" style="display:grid;grid-template-columns:1fr 320px;gap:16px;padding-top:4px">
+      <div class="thread">
+        <div class="msg me" data-m="1">광장시장 12월 25일 휴무 공지 올려줘. 근거는 상인회 공지야.</div>
+        <div class="msg ai">서울관광 공식 장소 ‘광장시장’으로 초안을 만들었어요. 확인해 주세요.</div>
+        <div class="draft" data-m="2">
+          <h3>공지 초안 <span class="pill dr">초안</span></h3>
+          <dl class="kv">
+            <dt>장소</dt><dd>광장시장 <span class="src">공식 장소 · MCP 동기화 08:50</span></dd>
+            <dt>유형</dt><dd>휴무</dd>
+            <dt>기간</dt><dd>2026-12-25(금) 00:00 ~ 23:59</dd>
+            <dt>문구</dt><dd>12월 25일은 광장시장 휴무입니다. 방문 일정을 다른 날로 옮겨 주세요.</dd>
+            <dt>근거</dt><dd>광장시장 상인회 공지(링크) <span class="note">· 예시</span></dd>
+          </dl>
+          <div class="tr" data-m="3"><b>번역</b> 48개 언어 자동 번역 <span class="pill mt">기계 번역</span> 여행자 화면에 ‘원문 보기’ 함께 표시<br><span class="note">English: Gwangjang Market is closed on Dec 25. Please move your visit to another day.</span></div>
+          <div class="acts" data-m="4"><button class="btn pri">게시</button><button class="btn line">게시 예약</button><button class="btn line">고치기</button><span class="perm" data-m="5">✓ 게시 권한 확인 · 변경은 감사 기록에 남음</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="note" style="margin-bottom:6px;font-weight:700;color:var(--muted)">여행자 화면 미리보기 · English</div>
+        <div class="phone-mini" data-m="6">
+          <div class="tcard">
+            <div class="img"><span>Gwangjang Market</span></div>
+            <div class="body">
+              <div class="note">Next · Fri, Dec 25 · 15:00</div>
+              <div class="notice" style="margin-top:6px"><b>Closed on Dec 25</b>Gwangjang Market is closed on Dec 25. Please move your visit to another day.<small>Official notice · Machine-translated · See original (KO)</small></div>
+              <div class="tacts"><span>Move to another day</span><span class="s">Similar markets</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="ask" data-m="7"><span>고칠 점을 말하세요. 예: “문구에 ‘일부 점포 영업’ 추가해 줘”</span><i>🎤</i><i class="send">↑</i></div>
+  </div>
+  <span class="demo-tag">설계 시안 · 예시 데이터</span>
+</section>
+
+<!-- SCR-ADM-06 공지 목록·변경 이력 -->
+<section class="screen app" id="adm-06">
+  <aside class="side" data-active="notice"></aside>
+  <div class="main">
+    <header class="top"><h1>공지</h1><div class="who">운영 담당 A <span class="role">게시</span></div></header>
+    <div class="filters" data-m="1">
+      <span class="chip on">전체 5</span><span class="chip">게시 중 3</span><span class="chip">예약 1</span><span class="chip">종료 1</span>
+      <span class="asof">예시 데이터</span><button class="ghost">말로 새 공지</button>
+    </div>
+    <div class="content" style="display:grid;grid-template-columns:1fr 330px;gap:12px">
+      <div class="card" data-m="2" style="padding:6px 8px">
+        <table class="tb">
+          <tr><th>상태</th><th>장소</th><th>유형</th><th>적용 기간</th><th>언어</th><th>작성</th><th>마지막 변경</th></tr>
+          <tr class="sel"><td><span class="pill live">게시 중</span></td><td><b>광장시장</b></td><td>휴무</td><td>12-25 <span class="note">(적용 전)</span></td><td>48 <span class="note">(기계 46·검수 2)</span></td><td>운영 A</td><td>12-12 09:05 · v2</td></tr>
+          <tr><td><span class="pill live">게시 중</span></td><td>서울숲 방문자센터</td><td>임시휴관</td><td>12-10 ~ 12-14</td><td>48 <span class="note">(기계 47·검수 1)</span></td><td>운영 A</td><td>12-09 17:40 · v1</td></tr>
+          <tr><td><span class="pill live">게시 중</span></td><td>북촌</td><td>정보</td><td>상시</td><td>48 <span class="note">(기계 45·검수 3)</span></td><td>운영 C</td><td>12-02 11:12 · v3</td></tr>
+          <tr><td><span class="pill sched">예약</span></td><td>명동</td><td>행사</td><td>12-20 ~ 12-21 <span class="note">(게시 12-18)</span></td><td>48</td><td>운영 C</td><td>12-11 16:02 · v1</td></tr>
+          <tr><td><span class="pill end">종료</span></td><td>명동 관광정보센터</td><td>운영시간 변경</td><td>12-01 ~ 12-07</td><td>48</td><td>운영 A</td><td>12-08 00:00 · 자동 종료</td></tr>
+        </table>
+        <p class="note" style="margin:8px 8px 4px">게시 중 공지는 그 장소가 들어 있고 날짜가 적용 기간과 겹치는 여행자 일정 카드, 그리고 적용 기간 중의 장소 카드에 나타난다. 적용 기간이 끝나면 자동 종료된다. 예약은 게시 시각이 되면 게시 중으로 바뀐다.</p>
+      </div>
+      <div class="card" data-m="3">
+        <h2>광장시장 휴무 <span class="pill live">게시 중</span></h2>
+        <div class="note" style="margin:-4px 0 8px">적용 12-25 00:00 ~ 23:59 · 끝나면 자동 종료 · 12-25 일정이 있는 여행자에게 지금부터 표시</div>
+        <h2 style="font-size:13px;margin-bottom:6px">변경 이력 <small>감사 기록</small></h2>
+        <table class="tb" style="font-size:12px">
+          <tr><td class="note">12-11 18:20</td><td>운영 담당 A · <b>생성</b>(대화로 초안)</td></tr>
+          <tr><td class="note">12-11 18:22</td><td>운영 담당 A · <b>게시</b></td></tr>
+          <tr><td class="note">12-12 08:41</td><td>안내소 B(열람) · <b style="color:var(--crit-ink)">거부</b> 게시 권한 없음</td></tr>
+          <tr><td class="note">12-12 09:05</td><td>운영 담당 A · <b>문구 수정</b> v2</td></tr>
+        </table>
+        <div class="acts" data-m="4"><button class="btn line">고치기</button><button class="btn line">지금 종료</button></div>
+        <p class="note" style="margin:8px 0 0">고치기·종료는 게시 권한에만 보인다. 기록은 1년 보관.</p>
+      </div>
+    </div>
+    <div class="ask"><span>예: “서울숲 방문자센터 공지 12월 16일까지 늘려줘”</span><i>🎤</i><i class="send">↑</i></div>
+  </div>
+  <span class="demo-tag">설계 시안 · 예시 데이터</span>
+</section>
+
+<!-- SCR-ADM-07 데이터·안전 상태 -->
+<section class="screen app" id="adm-07">
+  <aside class="side" data-active="health"></aside>
+  <div class="main">
+    <header class="top"><h1>데이터·안전 상태</h1><div class="who">운영 담당 A <span class="role">게시</span></div></header>
+    <div class="filters"><span class="asof" style="margin-left:0">10분마다 점검 · 마지막 점검 09:00 · 예시 데이터</span></div>
+    <div class="content">
+      <div class="card" data-m="1">
+        <h2>데이터 원천 <small>정상 ✓ · 지연 ! · 끊김 ✕ · 대기 –</small></h2>
+        <table class="tb">
+          <tr><th>원천</th><th>상태</th><th>기준·동기화</th><th style="text-align:right">응답 p95</th><th style="text-align:right">오류(1시간)</th><th>쓰는 곳</th></tr>
+          <tr data-m="2"><td><b>서울관광 MCP</b> <span class="note">get_sync_status</span></td><td><span class="ico ok">✓</span> 정상</td><td>동기화 12-12 08:50 · 장소 1,284건</td><td class="n">0.4초</td><td class="n">0%</td><td>장소 카드·공지 장소 확인</td></tr>
+          <tr><td>Visit Seoul Open API</td><td><span class="ico idle">–</span> 대기(대체 경로)</td><td>최근 사용 12-11 22:14–22:31</td><td class="n">—</td><td class="n">—</td><td>MCP 끊김 때 장소 정보</td></tr>
+          <tr><td>장소 캐시</td><td><span class="ico ok">✓</span> 최신</td><td>08:50 기준</td><td class="n">—</td><td class="n">—</td><td>마지막 대체 경로</td></tr>
+          <tr><td>Google Routes</td><td><span class="ico wn">!</span> 지연</td><td>—</td><td class="n"><b>2.8초</b></td><td class="n">1.2%</td><td>경로 카드</td></tr>
+          <tr><td>기상청 단기예보 · Open-Meteo</td><td><span class="ico ok">✓</span> 정상</td><td>발표 08:00 · 보조 정상</td><td class="n">0.6초</td><td class="n">0%</td><td>도착 무렵 예보</td></tr>
+          <tr><td>이미지 모델</td><td><span class="ico ok">✓</span> 정상</td><td>—</td><td class="n">4.1초</td><td class="n">0.8%</td><td>메뉴·영수증 판독</td></tr>
+          <tr><td>환율 API</td><td><span class="ico ok">✓</span> 정상</td><td>기준 09:00</td><td class="n">0.3초</td><td class="n">0%</td><td>원화 환산</td></tr>
+        </table>
+        <p class="note" style="margin:6px 0 0" data-m="3">대체 기록 · 12-11 22:14 MCP 응답 없음 → Visit Seoul Open API로 전환(17분) → 22:31 복구. 여행자 카드의 출처 표시도 함께 바뀌었다.</p>
+      </div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:12px">
+        <div class="card" data-m="4">
+          <h2>지시문 차단 <small>7일 7건 · 하루 단위</small></h2>
+          <div style="display:grid;grid-template-columns:28px 1fr;gap:6px">
+            <div style="display:flex;flex-direction:column;justify-content:space-between;font-size:10.5px;color:var(--field);height:92px;text-align:right"><span>3</span><span>2</span><span>1</span><span>0</span></div>
+            <div>
+              <div style="height:92px;display:grid;grid-template-columns:repeat(7,1fr);align-items:end;justify-items:center;border-bottom:1px solid #c9c2d3;background:linear-gradient(to bottom, transparent 0 calc(33.3% - 1px), var(--grid) calc(33.3% - 1px) 33.3%, transparent 33.3% calc(66.6% - 1px), var(--grid) calc(66.6% - 1px) 66.6%, transparent 66.6%)">
+                <i style="width:20px;height:0"></i>
+                <i style="width:20px;height:33.3%;background:var(--bar);border-radius:4px 4px 0 0;display:block"></i>
+                <i style="width:20px;height:0"></i>
+                <i style="width:20px;height:66.6%;background:var(--bar);border-radius:4px 4px 0 0;display:block"></i>
+                <i style="width:20px;height:33.3%;background:var(--bar);border-radius:4px 4px 0 0;display:block"></i>
+                <i style="width:20px;height:0"></i>
+                <span style="width:20px;height:100%;background:var(--bar);border-radius:4px 4px 0 0;display:block;position:relative"><em style="position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-style:normal;font-size:11px;font-weight:700">3</em></span>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(7,1fr);font-size:10.5px;color:var(--field);text-align:center;margin-top:2px"><span>12-05</span><span>06</span><span>07</span><span>08</span><span>09</span><span>10</span><span>11</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="card" data-m="5">
+          <h2>차단 유형 <small>내용은 저장하지 않음</small></h2>
+          <div class="rank">
+            <div class="rk" style="grid-template-columns:170px 1fr"><span>사진 속 지시문 무시</span><span class="t"><i style="width:80%"></i><em>5</em></span></div>
+            <div class="rk" style="grid-template-columns:170px 1fr"><span>허용 외 도구 요청 차단</span><span class="t"><i style="width:16%"></i><em>1</em></span></div>
+            <div class="rk" style="grid-template-columns:170px 1fr"><span>형식 위반 응답 차단</span><span class="t"><i style="width:16%"></i><em>1</em></span></div>
+          </div>
+          <p class="note" style="margin:10px 0 0" data-m="6">사진·문장·대화 원문은 남기지 않고 유형과 건수만 센다. 권한·출력 변화가 있었던 사례는 0건.</p>
+        </div>
+      </div>
+    </div>
+    <div class="ask"><span>예: “어젯밤 MCP 끊겼을 때 영향 받은 단계 알려줘”</span><i>🎤</i><i class="send">↑</i></div>
+  </div>
+  <span class="demo-tag">설계 시안 · 예시 데이터</span>
+</section>
+
+<!-- SCR-ADM-08 대시보드에 묻기 (P2) -->
+<section class="screen app" id="adm-08">
+  <aside class="side" data-active="dash"></aside>
+  <div class="main">
+    <header class="top"><h1>대시보드에 묻기 <span class="pill dr" style="vertical-align:3px">P2</span></h1><div class="who">운영 담당 A <span class="role">게시</span></div></header>
+    <div class="content" style="padding-top:4px">
+      <div class="thread" style="max-width:860px">
+        <div class="msg me" data-m="1">지난주 일본어 사용자가 가장 많이 막힌 단계는?</div>
+        <div class="draft" data-m="2" style="width:80%">
+          <h3>경로 조회 단계예요 <span class="note" style="font-weight:500">일본어 · 12-05 ~ 12-11</span></h3>
+          <div style="font-size:13px;margin-bottom:8px">진입 309건 중 47건이 실패했어요(15.2%). 다른 단계의 실패율은 7.3% 이하예요.</div>
+          <div class="rank">
+            <div class="rk" style="grid-template-columns:120px 1fr"><span>말로 일정 등록</span><span class="t"><i style="width:22%"></i><em>4.1%</em></span></div>
+            <div class="rk" style="grid-template-columns:120px 1fr"><span>길 안내 시작</span><span class="t"><i style="width:17%"></i><em>3.2%</em></span></div>
+            <div class="rk" style="grid-template-columns:120px 1fr"><span><b>경로 조회</b></span><span class="t"><i style="width:80%"></i><em><b>15.2%</b></em></span></div>
+            <div class="rk" style="grid-template-columns:120px 1fr"><span>승차 지점 도착</span><span class="t"><i style="width:26%"></i><em>5.0%</em></span></div>
+            <div class="rk" style="grid-template-columns:120px 1fr"><span>메뉴 판독</span><span class="t"><i style="width:38%"></i><em>7.3%</em></span></div>
+            <div class="rk" style="grid-template-columns:120px 1fr"><span>주문 전달</span><span class="t"><i style="width:12%"></i><em>2.2%</em></span></div>
+          </div>
+          <div class="tr" data-m="3">사용한 지표 <b>step_outcome</b> · 조건 lang=ja, 7일 · 실패율 = 실패 ÷ 진입 · 5건 미만 묶음 적용 · 읽기 전용 집계만 사용</div>
+          <div class="acts"><button class="btn sec">막힌 지점에서 열기</button></div>
+        </div>
+        <div class="msg me" data-m="4">어제 광장시장에서 길 잃은 여행자 대화 보여줘</div>
+        <div class="msg ai">개별 여행자의 대화·위치·사진은 저장하지 않아서 볼 수 없어요. 대신 광장시장의 어제 단계별 집계를 보여 드릴까요?</div>
+        <div style="display:flex;gap:8px" data-m="5"><span class="chip on">광장시장 어제 집계</span><span class="chip">일본어만</span><span class="chip">실패 사유</span></div>
+      </div>
+    </div>
+    <div class="ask" data-m="6"><span>집계에 대해 물어보세요. 개인 기록 요청은 답하지 않습니다.</span><i>🎤</i><i class="send">↑</i></div>
+  </div>
+  <span class="demo-tag">설계 시안 · 예시 데이터</span>
+</section>
+
+<!-- SCR-ADM-09 권한 없음 -->
+<section class="screen app" id="adm-09">
+  <aside class="side" data-active="notice" data-user="안내소 B" data-role="열람"></aside>
+  <div class="main">
+    <header class="top"><h1>공지 등록</h1><div class="who" data-m="6">안내소 B <span class="role view">열람</span></div></header>
+    <div class="content" style="display:grid;grid-template-columns:1fr 320px;gap:16px;padding-top:4px">
+      <div class="thread">
+        <div class="msg me">광장시장 12월 25일 휴무 공지 올려줘.</div>
+        <div class="draft"><h3>공지 초안 <span class="pill dr">초안</span></h3><dl class="kv"><dt>장소</dt><dd>광장시장 <span class="src">공식 장소</span></dd><dt>유형</dt><dd>휴무</dd><dt>기간</dt><dd>2026-12-25 00:00 ~ 23:59</dd></dl><div class="acts"><button class="btn pri">게시</button></div></div>
+      </div>
+      <div></div>
+    </div>
+    <div class="ask"><span>무엇을 도와드릴까요?</span><i>🎤</i><i class="send">↑</i></div>
+  </div>
+  <div class="dim">
+    <div class="dialog">
+      <h3 data-m="1">게시 권한이 없어요</h3>
+      <p data-m="2">이 계정은 <b>열람</b> 권한이라 공지를 게시하거나 고칠 수 없어요. 작성한 초안은 저장해 두었어요.</p>
+      <p class="note" data-m="5">이 시도는 감사 기록에 남아요(12-12 08:41 · 거부).</p>
+      <div class="acts"><button class="btn pri" data-m="3">게시 담당자에게 초안 보내기</button><button class="btn line" data-m="4">닫기</button></div>
+    </div>
+  </div>
+  <span class="demo-tag">설계 시안 · 예시 화면</span>
+</section>
+
+<!-- SCR-ADM-10 여행자 화면의 공지 카드 (390×844) -->
+<section class="screen phone" id="adm-10">
+  <div class="ph-top"><span class="pill-trip">Seoul · Dec 23–27</span><span class="gear">⚙</span></div>
+  <div class="ph-body">
+    <div class="ph-cover"><p>Seoul · Wed, Dec 23</p><h1>Morning in Seoul</h1></div>
+    <div class="now" data-m="1">
+      <div class="img"><span>Gwangjang Market · 광장시장</span></div>
+      <div class="body">
+        <div class="meta">Next · Fri, Dec 25 · 15:00</div>
+        <h2>Gwangjang Market<small>광장시장</small></h2>
+        <div class="notice" data-m="2"><b>Closed on Dec 25</b>Gwangjang Market is closed on Dec 25. Please move your visit to another day.<small>Official notice · Seoul Tourism Organization · Machine-translated · See original (KO)</small></div>
+        <div class="tacts" data-m="3"><span>Move to Dec 24, 15:00</span><span class="s">Similar markets</span></div>
+      </div>
+    </div>
+    <div class="ph-msg" data-m="4">Your Dec 25 market visit falls on a closing day. Dec 24 at 15:00 is open and fits your plan. Move it?</div>
+    <div class="ph-chips"><span>Yes, move it</span><span>Keep Dec 25</span></div>
+  </div>
+  <div class="composer" data-m="5"><i>📷</i><span>Ask or speak…</span><i class="mic">🎤</i></div>
+  <span class="demo-tag">설계 시안 · 예시 화면</span>
+</section>
+
+<script>
+(() => {
+  const NAV = [['dash', '◎', '대시보드'], ['stuck', '↯', '막힌 지점'], ['content', '✎', '콘텐츠 보완'], ['notice', '✉', '공지'], ['health', '♥', '데이터·안전']];
+  document.querySelectorAll('aside.side').forEach(side => {
+    const user = side.dataset.user || '운영 담당 A', role = side.dataset.role || '게시';
+    side.innerHTML = '<div class="brand"><i>마</i><div>마중 운영<small>서울관광재단</small></div></div>'
+      + NAV.map(([id, ico, name]) => `<div class="nav${side.dataset.active === id ? ' on' : ''}"><b>${ico}</b>${name}</div>`).join('')
+      + `<div class="me"><strong>${user}</strong>${role === '게시' ? '공지 게시·열람' : '열람 전용'}<br><span>로그아웃</span></div>`;
+  });
+  const show = () => {
+    const id = (location.hash || '#adm-02').slice(1);
+    document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+  };
+  addEventListener('hashchange', show);
+  show();
+})();
+</script>
+</body>
+</html>

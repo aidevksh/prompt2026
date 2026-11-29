@@ -85,6 +85,8 @@ pre.mermaid { margin: 0; background: transparent; font-size: 8pt; }
 .screen { display: grid; grid-template-columns: 62mm 1fr; gap: 5mm; align-items: start; break-inside: avoid; margin: 2mm 0 5mm; }
 .screen img { width: 62mm; border: 1px solid var(--line); border-radius: 8px; display: block; }
 .screen .spec table.t { margin-top: 0; }
+.screen.wide { grid-template-columns: 1fr; gap: 3mm; break-inside: auto; }
+.screen.wide img { width: 100%; break-inside: avoid; }
 .screen-head { display: grid; grid-template-columns: auto 1fr auto; gap: 3mm; align-items: baseline; margin: 0 0 2mm; padding: 2mm 3mm; background: var(--soft); border-radius: 6px; break-after: avoid; }
 .screen-head b { font-size: 11pt; }
 .screen-head code { color: var(--accent); font-weight: 700; }

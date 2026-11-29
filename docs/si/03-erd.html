@@ -15,25 +15,26 @@
   <div class="title">
     <small>SI 표준산출물 · MJ-SI-03</small>
     <h1>ERD (논리 데이터 모델)</h1>
-    <p>브라우저 저장소·서버 파일·번들 데이터셋에 흩어진 데이터를 하나의 논리 모델로</p>
+    <p>브라우저 저장소·서버 파일·번들 데이터셋에 흩어진 데이터를 하나의 논리 모델로. 관리자 영역 설계안 포함</p>
     <table class="meta">
       <tr><th>프로젝트</th><td>마중(Majung) · 2026 서울관광 프롬프톤 Track 1</td></tr>
-      <tr><th>문서 번호·버전</th><td>MJ-SI-03 · v1.0 · 2026-11-29</td></tr>
+      <tr><th>문서 번호·버전</th><td>MJ-SI-03 · v1.1 · 2026-11-29</td></tr>
       <tr><th>대상 버전</th><td><code>legacy/docs/majung</code> · main <code>498d20c</code></td></tr>
-      <tr><th>범위</th><td>논리 엔티티 18개, 관계 31개, 저장소 6종, 번들 데이터셋 2종</td></tr>
+      <tr><th>범위</th><td>논리 엔티티 18개, 관계 31개, 저장소 6종, 번들 데이터셋 2종<br>관리자 영역(8장, 설계안 · 본선 구현 대상): 엔티티 10개, 관계 11개, 서버 SQLite 1종</td></tr>
       <tr><th>작성</th><td>마중 팀</td></tr>
     </table>
   </div>
-  <div class="foot">이 버전에는 중앙 데이터베이스가 없다. 여행 데이터는 기기의 브라우저 저장소에 JSON 한 덩어리로 있고, 실제 DB 테이블은 로컬 서버의 후기 저장소(SQLite) 하나뿐이다. 이 문서는 그 구조를 그대로 논리 모델로 옮긴 것이다.</div>
+  <div class="foot">이 버전에는 중앙 데이터베이스가 없다. 여행 데이터는 기기의 브라우저 저장소에 JSON 한 덩어리로 있고, 실제 DB 테이블은 로컬 서버의 후기 저장소(SQLite) 하나뿐이다. 이 문서는 그 구조를 그대로 논리 모델로 옮긴 것이다. 8장의 관리자 영역은 legacy 코드에 없는 설계안으로, 본선에서 새로 만들 서버 DB다.</div>
 </section>
 
 <h1 class="sec">개정 이력</h1>
 <table class="t"><thead><tr><th class="nw">버전</th><th class="nw">일자</th><th>내용</th><th class="nw">작성</th></tr></thead>
-<tr><td>v1.0</td><td class="nw">2026-11-29</td><td>최초 작성</td><td>마중 팀</td></tr></table>
+<tr><td>v1.0</td><td class="nw">2026-11-29</td><td>최초 작성</td><td>마중 팀</td></tr>
+<tr><td>v1.1</td><td class="nw">2026-11-29</td><td>관리자 영역 추가(설계안 · 본선 구현 대상): 8장 ERD 2종, 엔터티 10개, 관계 11개, 개인정보·보관 기준. 1.1 저장소 인벤토리에 서버 SQLite 추가</td><td>마중 팀</td></tr></table>
 <h2>목차</h2>
 <ol class="toc">
   <li><span>1</span>데이터 저장 구조</li><li><span>2</span>전체 ERD</li><li><span>3</span>도메인별 ERD</li><li><span>4</span>엔터티 정의서</li>
-  <li><span>5</span>관계 정의</li><li><span>6</span>데이터 수명·개인정보</li><li><span>7</span>모델의 한계와 본선 설계 제안</li>
+  <li><span>5</span>관계 정의</li><li><span>6</span>데이터 수명·개인정보</li><li><span>7</span>모델의 한계와 본선 설계 제안</li><li><span>8</span>관리자 영역 (설계안)</li>
 </ol>
 
 <h1 class="sec page">1. 데이터 저장 구조</h1>
@@ -50,6 +51,7 @@
 <tr><td>서버 임시 파일</td><td><code>&lt;tmp&gt;/majung-planner-&lt;uid&gt;/museum.json</code></td><td>서울역사박물관 이름·주소 캐시</td><td>7일마다 갱신</td><td>출처·시각 검증</td></tr>
 <tr><td>서버 메모리</td><td><code>weather_cache</code>, <code>MenuJob</code> 슬롯</td><td>예보 캐시(10분·stale 1시간), Render 메뉴 중계 작업 1건</td><td>프로세스</td><td>—</td></tr>
 <tr><td>번들 데이터셋</td><td><code>server/data/seoul_bus_stops.json.gz</code>, <code>seoul_subway_stops.json.gz</code></td><td>정류장·역 순서(버스 715노선 726패턴 41,831행, 지하철 1–9호선 315패턴 8,540행)</td><td>배포 시점 스냅샷</td><td><code>asOf</code>·<code>published</code></td></tr>
+<tr><td>SQLite(본선 서버) <span class="tag warn">설계안</span></td><td><code>admin.sqlite3</code>(가칭)</td><td>관리자 계정·세션·감사 기록, 공지·번역, QR 채널, 장소 참조, 익명 집계 카운터, 데이터 원천 상태(8장)</td><td>세션 8시간, 감사 기록 1년, 집계는 운영 정책</td><td><code>schemaVersion</code>(설계)</td></tr>
 </table>
 <p class="small muted">IndexedDB·Cache Storage·Service Worker는 쓰지 않는다. 탭 사이 동기화(storage 이벤트)는 없고, 동시 저장은 문자열 비교와 Web Locks로 막는다(planner-save.js:75-92·178-189).</p>
 
@@ -289,6 +291,168 @@ erDiagram
   <li>장소는 서울관광 공식 MCP의 콘텐츠 ID를 외부 키로 두고 동기화 시각을 함께 저장한다(언어별 이름이 바뀌어도 같은 장소를 찾도록).</li>
   <li>복원 실패 시 원본을 별도 키로 백업한 뒤 기본값으로 시작한다.</li>
 </ul></div>
+<h1 class="sec page">8. 관리자 영역 (설계안)</h1>
+<div class="box warn"><b class="t">설계안 · 본선 구현 대상</b>이 장의 엔터티는 legacy 코드에 없다. 신청서 6항의 관리자 대시보드를 위해 본선에서 새로 만들 서버 DB(SQLite) 설계이며, 근거 열은 ‘설계’로 적었다. 여행자 기기의 TravelState와는 연결 키가 없고, 서버는 여행자를 식별하지 않는다. 역할은 열람(viewer)과 게시(editor) 두 가지다.</div>
+<h3>8.1 계정·감사·공지</h3>
+<div class="diagram"><pre class="mermaid">
+erDiagram
+  AdminUser ||--o{ AdminSession : "세션"
+  AdminUser ||--o{ AuditLog : "행위자"
+  AdminUser ||--o{ Notice : "작성 수정"
+  AdminUser |o--o{ NoticeTranslation : "검수"
+  Notice ||--o{ NoticeTranslation : "언어별 문구"
+  PlaceRef ||--o{ Notice : "대상 장소"
+  Notice |o..o{ ConversationTurn : "여행자 공지 카드"
+  AdminUser {
+    string id PK "관리자 ID"
+    string displayName "표시 이름만"
+    string role "viewer editor"
+    string credential "비밀번호 해시 또는 SSO subject"
+    string status "active locked disabled"
+    int failedCount "연속 실패 횟수"
+    datetime lockedUntil "잠금 해제 시각"
+    datetime lastLoginAt "마지막 로그인"
+  }
+  AdminSession {
+    string tokenHash PK "SHA-256"
+    string adminUserId FK "AdminUser"
+    datetime createdAt "생성"
+    datetime expiresAt "생성 후 8시간"
+    datetime revokedAt "로그아웃"
+  }
+  AuditLog {
+    string id PK "UUID"
+    string adminUserId FK "AdminUser"
+    string action "login.ok notice.create 등"
+    string targetType "notice export 등"
+    string targetId "대상 ID"
+    datetime at "기록 시각"
+    string summary "여행자 데이터 금지"
+  }
+  Notice {
+    string id PK "UUID"
+    string placeId FK "PlaceRef"
+    string type "closure temporary_closure event info"
+    string status "draft scheduled live ended"
+    datetime publishAt "게시 시각 미래면 scheduled"
+    datetime startsAt "적용 시작"
+    datetime endsAt "적용 종료"
+    string textKo "한국어 원문"
+    string sourceUrl "근거 링크"
+    int version "수정 회차"
+    string createdBy FK "AdminUser"
+    string updatedBy FK "AdminUser"
+  }
+  NoticeTranslation {
+    string noticeId PK "Notice"
+    string lang PK "언어 코드"
+    string text "번역 문구"
+    boolean machineTranslated "기계 번역 여부"
+    string reviewedBy FK "검수자 AdminUser"
+  }
+  PlaceRef {
+    string contentId PK "서울관광 MCP 콘텐츠 ID"
+    json names "언어별 이름"
+    datetime syncedAt "동기화 시각"
+    string source "mcp visitseoul cache"
+  }
+  ConversationTurn {
+    string id PK "여행자 기기 3.1절"
+  }
+</pre></div>
+
+<h3>8.2 익명 집계·유입 채널·데이터 원천</h3>
+<div class="diagram"><pre class="mermaid">
+erDiagram
+  PlaceRef |o--o{ QrChannel : "설치 장소"
+  PlaceRef |o--o{ EventCounter : "공식 장소"
+  QrChannel |o--o{ EventCounter : "유입 채널"
+  UsageEvent }o..|| EventCounter : "수신 즉시 +1"
+  UsageEvent {
+    string metric "전송 형식 저장 안 함"
+    string step "단계"
+    string outcome "ok fail abandon"
+    string reason "사유 enum"
+    string lang "언어"
+    string placeId "공식 장소 ID"
+    string channel "유입 채널"
+    datetime at "서버가 시 단위로 절삭"
+  }
+  EventCounter {
+    string metric PK "step_outcome intent diet_flag injection_block"
+    string hourBucket PK "YYYY-MM-DDTHH KST"
+    string step PK "단계"
+    string outcome PK "ok fail abandon"
+    string reason PK "사유 enum"
+    string lang PK "언어"
+    string placeId PK, FK "PlaceRef 없으면 빈값"
+    string channel PK, FK "QrChannel code 또는 direct"
+    int count "건수"
+  }
+  QrChannel {
+    string code PK "QR 코드값"
+    string placeId FK "PlaceRef 선택"
+    string label "광장시장 장소 페이지 등"
+    boolean active "사용 중"
+    datetime createdAt "발급"
+  }
+  DataSourceStatus {
+    string source PK "seoul_mcp visitseoul_api 등"
+    datetime checkedAt "점검 시각"
+    string status "ok degraded down"
+    datetime lastSyncAt "MCP 마지막 동기화"
+    float errorRate1h "최근 1시간 오류율"
+    int p95Ms "지연 p95"
+    boolean fallbackActive "대체 경로 사용"
+  }
+</pre></div>
+<p class="small muted">DataSourceStatus는 원천마다 한 행인 독립 엔터티다. 10분마다 갱신한다(MJ-SI-02 P-14). 원천: seoul_mcp · visitseoul_api · cache · google_routes · kma · open_meteo · vision_model · fx_api.</p>
+
+<h3>8.3 엔터티 정의서</h3>
+<p class="small muted">*는 필수. 위치는 모두 본선 서버 SQLite(설계)이며, UsageEvent만 전송 형식으로 저장하지 않는다.</p>
+<table class="t compact">
+<thead><tr><th class="nw">엔터티</th><th>위치</th><th>키</th><th>주요 속성</th><th>근거</th></tr></thead>
+<tr><td><b>AdminUser</b></td><td>서버 SQLite</td><td>PK id</td><td>displayName*, role*(viewer·editor), credential*(시제품: 비밀번호 해시, 운영: SSO subject), status*(active·locked·disabled), failedCount*, lockedUntil, lastLoginAt</td><td>설계</td></tr>
+<tr><td><b>AdminSession</b></td><td>서버 SQLite</td><td>PK tokenHash, FK adminUserId</td><td>createdAt*, expiresAt*(생성 후 8시간), revokedAt. 토큰 원문은 저장하지 않음(SHA-256)</td><td>설계</td></tr>
+<tr><td><b>AuditLog</b></td><td>서버 SQLite</td><td>PK id, FK adminUserId</td><td>action*(login.ok·login.fail·notice.create·notice.update·notice.end·export.csv·query·denied), targetType, targetId, at*, summary(여행자 데이터·비밀번호·토큰 금지)</td><td>설계</td></tr>
+<tr><td><b>PlaceRef</b></td><td>서버 SQLite(서울관광 MCP 사본)</td><td>PK contentId</td><td>names{lang}, syncedAt*, source*(mcp·visitseoul·cache)</td><td>설계 · 7장 제안</td></tr>
+<tr><td><b>Notice</b></td><td>서버 SQLite</td><td>PK id, FK placeId·createdBy·updatedBy</td><td>type*(closure·temporary_closure·event·info), status*(draft·scheduled·live·ended), publishAt(게시 시각, 미래면 scheduled), startsAt*·endsAt*(적용 기간, endsAt은 startsAt보다 뒤), textKo*, sourceUrl, version*, updatedAt*</td><td>설계</td></tr>
+<tr><td><b>NoticeTranslation</b></td><td>서버 SQLite</td><td>PK (noticeId, lang), FK reviewedBy</td><td>text*, machineTranslated*, reviewedBy(검수 전 null)</td><td>설계</td></tr>
+<tr><td><b>QrChannel</b></td><td>서버 SQLite</td><td>PK code, FK placeId</td><td>label*(예: 광장시장 장소 페이지, 서울관광플라자 안내소), active*, createdAt*</td><td>설계</td></tr>
+<tr><td><b>EventCounter</b></td><td>서버 SQLite</td><td>PK (metric, hourBucket, step, outcome, reason, lang, placeId, channel)</td><td>count*. metric은 step_outcome·intent·diet_flag·injection_block, hourBucket은 KST 시 단위</td><td>설계</td></tr>
+<tr><td><b>UsageEvent</b></td><td>전송 형식(저장 안 함)</td><td>—</td><td>metric, step, outcome(ok·fail·abandon), reason, lang, placeId, channel, at. 허용 외 필드(좌표·문장·사진·기기 ID·IP)는 버림</td><td>설계</td></tr>
+<tr><td><b>DataSourceStatus</b></td><td>서버 SQLite</td><td>PK source</td><td>checkedAt*, status*(ok·degraded·down), lastSyncAt(MCP), errorRate1h, p95Ms, fallbackActive*</td><td>설계</td></tr>
+</table>
+<p class="small muted">공지의 게시 시각(publishAt)과 적용 기간(startsAt–endsAt)은 별개다. ‘게시’는 지금 게시(live), ‘게시 예약’은 미래 publishAt(scheduled → 그 시각에 live). 여행자 노출 규칙: status=live, now ≤ endsAt, 장소 일치, 그리고 여행자 일정 날짜가 적용 기간과 겹치거나 오늘이 적용 기간 안. 예: 12-12에 게시한 광장시장 12-25 휴무 공지는 12-25 일정이 있는 여행자에게 12-12부터 보인다. endsAt이 지나면 자동으로 ended가 된다.</p>
+
+<h3>8.4 관계 정의</h3>
+<table class="t compact">
+<thead><tr><th>관계</th><th class="nw">카디널리티</th><th>구분</th><th>비고</th></tr></thead>
+<tr><td>AdminUser – AdminSession</td><td>1 : 0..N</td><td>저장 FK adminUserId</td><td>expiresAt이 지나거나 revokedAt이 있으면 무효</td></tr>
+<tr><td>AdminUser – AuditLog</td><td>1 : 0..N</td><td>저장 FK adminUserId</td><td>계정을 사용 중지해도 기록은 1년 보관</td></tr>
+<tr><td>AdminUser – Notice</td><td>1 : 0..N</td><td>저장 FK createdBy·updatedBy</td><td>게시(editor)만 작성·수정</td></tr>
+<tr><td>AdminUser – NoticeTranslation</td><td>0..1 : 0..N</td><td>저장 FK reviewedBy</td><td>검수 전 null</td></tr>
+<tr><td>Notice – NoticeTranslation</td><td>1 : 0..N</td><td>저장</td><td>언어당 1건, 원문은 Notice.textKo</td></tr>
+<tr><td>PlaceRef – Notice</td><td>1 : 0..N</td><td>저장 FK placeId</td><td>장소를 확인하지 않은 공지는 저장 불가</td></tr>
+<tr><td>PlaceRef – QrChannel</td><td>0..1 : 0..N</td><td>저장 FK placeId</td><td>안내소 QR은 장소 없이도 발급</td></tr>
+<tr><td>PlaceRef – EventCounter</td><td>0..1 : 0..N</td><td>집계 키</td><td>장소와 무관한 단계는 빈값</td></tr>
+<tr><td>QrChannel – EventCounter</td><td>0..1 : 0..N</td><td>집계 키</td><td>직접 접속은 <code>direct</code></td></tr>
+<tr><td>UsageEvent – EventCounter</td><td>N : 1</td><td>파생(수신 즉시 +1)</td><td>원본 이벤트는 저장하지 않음</td></tr>
+<tr><td>Notice – ConversationTurn</td><td>0..1 : 0..N</td><td>파생·여행자 기기</td><td>live·now ≤ endsAt·장소 일치 공지를 <code>GET /api/notices</code>로 받고, 일정 날짜가 적용 기간과 겹치거나 오늘이 적용 기간 안이면 기기에서 대화 카드로 표시. 일정은 서버로 보내지 않고, 서버는 누가 봤는지 모른다</td></tr>
+</table>
+
+<h3>8.5 개인정보와 보관</h3>
+<table class="t">
+<thead><tr><th>데이터</th><th>저장 여부</th><th>처리</th></tr></thead>
+<tr><td>여행자 식별자(기기 ID·계정·IP)</td><td>저장 안 함</td><td>이벤트 허용 필드가 아니다. <code>/api/events</code> 요청 기록에도 IP를 남기지 않는다</td></tr>
+<tr><td>위치·사진·대화 문장</td><td>저장 안 함</td><td>장소는 공식 장소 ID(PlaceRef)로만 집계한다</td></tr>
+<tr><td>시각</td><td>시 단위</td><td>hourBucket(KST)으로 절삭한다</td></tr>
+<tr><td>집계 표시</td><td>5건 미만 묶음</td><td>대시보드·CSV·자연어 질의 답 모두 5건 미만은 ‘기타’로 묶는다</td></tr>
+<tr><td>관리자 정보</td><td>표시 이름만</td><td>비밀번호는 해시, 세션 토큰은 SHA-256 해시만 저장한다</td></tr>
+<tr><td>감사 기록</td><td>1년</td><td>신청 약관의 보유 기간과 같은 1년 뒤 파기. 비밀번호·토큰·여행자 데이터는 기록하지 않는다</td></tr>
+<tr><td>공지·번역</td><td>종료 후 보관</td><td>변경 이력은 감사 기록으로 남긴다. 보관 기간은 운영 정책으로 정한다</td></tr>
+<tr><td>집계 카운터</td><td>운영 정책</td><td>익명 집계라 시제품은 기간 제한 없이 둔다</td></tr>
+</table>
 </main>
 </body>
 </html>
