@@ -244,7 +244,7 @@ test('one mobile trip from the home request through a rainy day and departure', 
   await page.locator('.ma-mobile-brand [data-action="go/home"]').tap();
   await ask(page, rain, true);
   // Today's saved visits are all in Seoul, so the rain report opens Seoul without asking for the city.
-  await page.waitForURL(url => url.hash.includes('report=rain') && url.hash.includes('city=seoul'));
+  await page.locator('#planner-result .planner-tag').first().waitFor();
   assert.equal(await page.locator('.planner-city-links').count(), 0);
   assert.match(await page.locator('.planner-day').innerText(), /그대로\s+18:00\s+성수 저녁 예약/);
   await page.locator('[data-planner=save]').tap();
@@ -280,12 +280,15 @@ for (const [locale, words] of [
     const page = await openApp(t, { locale, mobile: true });
     await ask(page, words, true);
     await expectTrip(page);
-    await page.locator('.planner-settings > summary').tap();
-    const choice = value => page.locator('[data-planner=companion][data-value=' + value + ']');
+    // The draft's companion chips under the card in the chat.
+    const choice = value => page.locator('#planner-result [data-planner=quick][data-value=' + value + ']');
     await choice('kids').tap();
     await choice('parents').tap();
     assert.equal(await choice('parents').getAttribute('aria-pressed'), 'true');
     assert.equal(await choice('kids').getAttribute('aria-pressed'), 'false');
+    // A changed draft shows what changed first; the same card opens the whole plan.
+    const whole = page.locator('#planner-result [data-planner=view]');
+    if (await whole.count()) await whole.tap();
     await expectTrip(page);
   });
 }
@@ -307,7 +310,7 @@ test('reported rain preserves a manually entered stop and the 18:00 booking afte
   assert.match(originalDinner, /18:00/);
   await ask(page, rain);
   await page.locator('.planner-day').waitFor();
-  assert.match(await page.locator('.planner-source').innerText(), /여행자가 알려준 비/);
+  assert.match(await page.locator('#planner-result .ma-day-why').innerText(), /알려준 비/);
   const day = await page.locator('.planner-day').innerText();
   assert.match(day, /17:10\s+수동 약속/);
   assert.match(day, /18:00\s+성수 저녁 약속/);
@@ -467,7 +470,7 @@ test('rain without a location asks for the city, then uses the spoken answer', a
   const stops = page.locator('.planner-day li');
   await stops.first().waitFor();
   assert.match((await stops.allInnerTexts()).join(' '), /제주/);
-  assert.match(await page.locator('.planner-source').innerText(), /여행자가 알려준 비/);
+  assert.match(await page.locator('#planner-result .ma-day-why').innerText(), /알려준 비/);
 });
 
 test('Gwangalli rain on a phone shows Busan stops that fit the afternoon', async t => {
@@ -587,7 +590,7 @@ test('a saved trip keeps its return date and separate inbound and outbound airpo
   await page.locator('.ma-scroll[data-page=home]').waitFor();
   await ask(page, '11월 29일부터 3일간 일정 짜줘', true);
   const save = page.locator('[data-planner=save]');
-  assert.equal(await save.innerText(), '이 일정 저장');
+  assert.equal(await save.innerText(), '일정 저장 · 11월 29일~12월 1일');
   await save.tap();
   await page.locator('#planner-result a[href="#plan"]').tap();
   await page.reload();
@@ -689,8 +692,9 @@ test('홈에서 말한 내일 00:35 귀국편을 오늘 공항 이동 안내에 
   await ask(page, '今日何しよう？', true);
   await page.locator('.planner-day').first().getByText(/00:35.*20:35/).waitFor();
 
-  await page.locator('.ma-nav [data-action="go/mytrip"]').tap();
-  await page.locator('.ma-trip-cover [data-action="go/trip"]').tap();
+  // The answer stays in the chat, so the trip opens from the chat's own trip button.
+  await page.locator('[data-action="chat-trip"]').tap();
+  await page.locator('[data-action="go/trip"]:visible').first().tap();
   assert.equal(await trip.locator('[name=departure]').inputValue(), '2026-12-02');
   assert.equal(await trip.locator('[name=departureTime]').inputValue(), '19:50');
 });

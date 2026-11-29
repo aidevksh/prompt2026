@@ -78,7 +78,19 @@ function afternoonChange(targetId = "", reason = "") {
       .replace("{time}", anchor.time) : t("오후에는 실내에서 보내는 건 어때요?", "How about an indoor afternoon?"),
     date: now.date, target: { ...target }, place: choice.place, duration: choice.minutes,
     anchor: anchor && { ...anchor }, original: JSON.stringify(rows), reason, reportedAt: now.time,
+    ...(reason ? { outlook: homeRainOutlook() } : {}),
   };
+}
+
+// The chance of rain the home weather card already has for central Seoul, from this hour on.
+// Without a forecast value nothing is kept, and the card says only where the rain came from.
+function homeRainOutlook() {
+  const sample = typeof chatWeatherSample === "function" ? chatWeatherSample() : null;
+  if (sample?.status !== "ok" || !Number.isFinite(sample.rainChance)) return undefined;
+  const now = currentHour();
+  const hours = [{ ...sample, at: now }, ...(sample.hours || []).filter(hour => hour.at > now)]
+    .map(hour => ({ hour: hour.at.slice(11, 16), chance: hour.rainChance }));
+  return { source: sample.source === "kma" ? "kma" : sample.source === "ecmwf" ? "ecmwf" : "", hours };
 }
 
 function manualIndoorPreview(original, closedIds = []) {
@@ -182,6 +194,31 @@ function itineraryRequest(q, pending) {
   return null;
 }
 
+// "기상청 예보 강수확률 80% · 18:00까지": the chance of rain this hour and, while it stays at 50% or
+// more, until when. Hours come in order from now ({ hour: "HH:00", chance }); without a value for
+// this hour nothing is said, and a run that reaches the last known hour gives no end time.
+function rainOutlook(hours, source) {
+  if (!hours?.length || !Number.isFinite(hours[0].chance)) return "";
+  const percent = value => new Intl.NumberFormat(state.lang, { style: "percent" }).format(value / 100);
+  const name = { kma: t("기상청", "KMA"), ecmwf: "ECMWF", "open-meteo": "Open-Meteo" }[source] || t("예보", "Forecast");
+  const run = [];
+  for (const hour of hours) {
+    if (!Number.isFinite(hour.chance) || hour.chance < 50) break;
+    run.push(hour);
+  }
+  const value = run.length ? Math.max(...run.map(hour => hour.chance)) : hours[0].chance;
+  const until = run.length && run.length < hours.length ? hours[run.length].hour : "";
+  return (until ? t("{source} 예보 강수확률 {p} · {time}까지", "{source} forecast: {p} chance of rain until {time}")
+    : t("{source} 예보 강수확률 {p}", "{source} forecast: {p} chance of rain"))
+    .replace("{source}", name).replace("{p}", percent(value)).replace("{time}", until);
+}
+
+// "이유: 15:40에 알려준 비 · 기상청 예보 강수확률 80% · 18:00까지 · 오늘 일정만 바뀌어요"
+function rainWhyLine(...parts) {
+  const why = parts.filter(Boolean).join(" · ");
+  return why ? t("이유: {why} · 오늘 일정만 바뀌어요", "Why: {why} · only today changes").replace("{why}", why) : "";
+}
+
 function itineraryCard(row) {
   const text = '<h3>' + esc(row.text) + '</h3>';
   const replan = row.kind === "itinerary-change" && row.reason ? t("다시 짜기", "Replan") + " · " : "";
@@ -220,9 +257,11 @@ function itineraryCard(row) {
     : t("이동·관람 예상", "Estimated visit with travel") + " · " + row.duration + t("분", " min");
   const source = row.manual && directory[row.place]?.source
     ? external(row.place, directory[row.place].source, t("공식 홈페이지", "Official website")) : "";
-  // Why the plan changes, where the rain came from, and that other days stay as they are.
-  const why = row.reason === "reported" ? t("이유: {time}에 알려준 비 · 오늘 일정만 바뀌어요", "Why: rain you reported at {time} · only today changes")
-      .replace("{time}", row.reportedAt || "") : row.reason === "forecast" ? t("이유: 비 예보 · 오늘 일정만 바뀌어요", "Why: rain in the forecast · only today changes") : "";
+  // Why the plan changes, where the rain came from, what the forecast says, and that other days stay as they are.
+  const outlook = row.outlook ? rainOutlook(row.outlook.hours, row.outlook.source) : "";
+  const why = !row.reason ? "" : rainWhyLine(row.reason === "reported"
+    ? t("{time}에 알려준 비", "rain you reported at {time}").replace("{time}", row.reportedAt || "")
+    : outlook ? "" : t("비 예보", "rain in the forecast"), outlook);
   return open + diff + '<small>' + esc(timing) +
     '</small>' + anchor + (why ? '<p class="ma-day-why">' + esc(why) + '</p>' : '') + '<div class="ma-day-actions">' + controls + source + '</div></div>';
 }

@@ -27,7 +27,7 @@ async function ask(page, text) {
 
 const settled = page => page.waitForFunction(() => plannerSession?.pending === false && !plannerSession.awaitingConditions);
 
-test('“27일부터 사흘 서울 여행”은 플래너를 바로 열고, 0일은 열지 않아요', async t => {
+test('“27일부터 사흘 서울 여행”은 대화 안에 사흘 초안을 열고, 0일은 열지 않아요', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
   const page = await phone(t, browser);
@@ -39,42 +39,50 @@ test('“27일부터 사흘 서울 여행”은 플래너를 바로 열고, 0일
     assert.equal(await page.evaluate(q => plannerChatRequest(q), words), null, words);
 
   await ask(page, '27일부터 사흘 서울 여행');
-  await page.waitForURL(url => url.hash.includes('start=2026-11-27') && url.hash.includes('end=2026-11-29'));
-  await page.locator('.planner-day').first().waitFor();
-  assert.equal(await page.locator('.planner-day').count(), 3);
+  await page.locator('.ma-plan .planner-day').first().waitFor();
+  // The draft is a card in the conversation, not a separate planner screen (mockup 6-1).
+  assert.equal(new URL(page.url()).hash, '#assistant');
+  assert.equal(await page.locator('.ma-plan .planner-day').count(), 3);
 });
 
-test('처음 열린 일정은 날짜·시간·장소와 저장 버튼 하나만 보이고 나머지는 펼쳐 봐요', async t => {
+test('처음 열린 초안은 하루 한 줄의 짧은 표와 저장 버튼 하나, 출처 한 줄과 칩으로 보여요', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
-  for (const [width, height] of [[360, 740], [375, 812]]) {
+  for (const [width, height, large] of [[360, 740, false], [375, 812, false], [360, 740, true]]) {
     const page = await phone(t, browser, { width, height });
+    if (large) await page.evaluate(() => { state.large = true; persist(); render(); });
     await ask(page, '나 27일부터 3일간 서울 여행 일정 짜줘');
     await page.locator('.planner-day li time').first().waitFor();
     await settled(page);
     const result = page.locator('#planner-result');
-    const first = await result.locator('.planner-day li time').first().boundingBox();
-    // Before this change the first visit started 388px down and the result read 239 characters.
-    assert.ok(first.y < 260, 'first visit at ' + first.y);
-    const text = await result.innerText();
-    assert.ok(text.replace(/\s/g, '').length < 180, text);
+    const card = result.locator('.ma-plan-card');
     assert.match(await result.locator('.planner-range').innerText(), /^11월 27일 \(금\)\s*~\s*29일 \(일\) · 3일 · 서울$/);
-    for (const hidden of ['한국 시각 기준', '규칙 기반 초안', '정규시간', '도착 시각 미정', '시연', '계획 다시 짜기'])
-      assert.doesNotMatch(text, new RegExp(hidden), hidden);
-    // One primary action; the draft is tuned with three choices under the stops (mockup 6-1).
-    assert.deepEqual(await result.locator('.planner-primary button:visible').allInnerTexts(), ['여행 날짜와 일정 저장']);
-    assert.deepEqual(await result.locator('.planner-quick button').allInnerTexts(), ['부모님과', '아이와', '더 알차게']);
-    assert.equal(await page.locator('.planner-journey-fold[open]').count(), 0);
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-
-    await result.locator('.planner-sources > summary').tap();
-    const details = await result.locator('.planner-sources').innerText();
-    for (const shown of ['한국 시각 기준 · 2026-11-25', '규칙 기반 초안', '도착 시각 미정 · 오후 가정', '계획 다시 짜기'])
-      assert.ok(details.includes(shown), shown);
+    assert.equal(await card.locator('.ma-plan-badge').innerText(), '저장 안 함');
+    // One line per day with start times, as in the mockup's short table.
+    assert.equal(await result.locator('.ma-plan-card.ma-plan-compact').count(), 1);
     const firstStop = await result.locator('.planner-day li').first().innerText();
+    assert.match(firstStop, /^13:40\s+경복궁$/);
+    // One primary action that names the dates, then the source line, then three tweaks under the card (mockup 6-1).
+    assert.deepEqual(await result.locator('.planner-primary button:visible').allInnerTexts(), ['여행 저장 · 11월 27일~29일']);
+    assert.deepEqual(await result.locator('.planner-quick button').allInnerTexts(), ['부모님과', '아이와', '더 알차게']);
+    const sources = await card.locator('.ma-plan-src').innerText();
+    for (const shown of ['규칙 기반 초안', '정규시간 기준', '이동 시간은 추정치'])
+      assert.ok(sources.includes(shown), shown);
+    // The planner page stays one tap away, with a full-size target.
+    const more = card.locator('.ma-plan-more');
+    assert.equal(await more.innerText(), '플래너에서 자세히');
+    assert.ok((await more.boundingBox()).height >= 44);
+    assert.match(await card.innerText(), /11월 27일 \(금\) · 도착 시각 미정 · 오후 가정/);
+    // Saving stays on the first screen, above the composer, even with large text.
+    const { save, floor } = await page.evaluate(() => ({
+      save: document.querySelector('#planner-result .planner-save').getBoundingClientRect().bottom,
+      floor: Math.min(document.querySelector('.ma-scroll').getBoundingClientRect().bottom,
+        document.querySelector('.ma-compose-wrap').getBoundingClientRect().top) }));
+    assert.ok(save <= floor, width + (large ? ' large' : '') + ': save ends at ' + save + ', screen at ' + floor);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await result.locator('[data-planner=save]').tap();
     await result.locator('[role=status] a[href="#plan"]').waitFor();
-    assert.match(firstStop, /13:40–14:45\s+경복궁/);
+    assert.equal(await card.locator('.ma-plan-badge').innerText(), '저장함');
   }
 });
 
@@ -100,12 +108,14 @@ test('비 변경안은 빠지는 방문, 새 방문, 그대로인 예약을 글�
   await page.goto(app + '#home');
   await page.reload();
   await ask(page, '오늘 비 와서 다시 짜줘');
-  await page.waitForURL(url => url.hash.includes('report=rain') && url.hash.includes('city=seoul'));
+  await page.locator('#planner-result .planner-tag').first().waitFor();
   await settled(page);
   const result = page.locator('#planner-result');
   assert.match(await result.locator('.planner-range').innerText(), /^오늘 11월 28일 \(토\) · 서울$/);
-  assert.equal(await result.locator('.planner-source').innerText(), '여행자가 알려준 비 · 실내 우선');
-  assert.equal(await result.locator('.planner-day h3').count(), 0);
+  // The rain is named once, in the card's reason line.
+  assert.equal(await result.locator('.planner-source').innerText(), '');
+  assert.equal(await result.locator('.ma-day-why').innerText(), '이유: 09:00에 알려준 비 · 오늘 일정만 바뀌어요');
+  assert.equal(await result.locator('.planner-day :is(h3, h4)').count(), 0);
   const rows = (await result.locator('.planner-day li').allInnerTexts()).map(row => row.replace(/\s+/g, ' ').trim());
   const tags = rows.map(row => row.split(' ')[0]);
   for (const tag of tags) assert.ok(['새', '빠짐', '당김', '미룸', '그대로'].includes(tag), rows.join(' | '));
@@ -113,7 +123,8 @@ test('비 변경안은 빠지는 방문, 새 방문, 그대로인 예약을 글�
   const palace = before.find(([, name]) => name === '창덕궁');
   assert.ok(palace, JSON.stringify(before));
   assert.ok(rows.includes('빠짐 ' + palace[0] + ' 창덕궁'), rows.join(' | '));
-  assert.ok(rows.includes('그대로 18:00 성수 저녁 예약 고정 약속'), rows.join(' | '));
+  // The booking also says when to leave the stop before it.
+  assert.ok(rows.some(row => /^그대로 18:00 성수 저녁 예약 고정 약속 · .+에서 \d\d:\d\d까지 출발$/.test(row)), rows.join(' | '));
   const starts = rows.map(row => (row.includes('→') ? row.split('→')[1] : row).match(/\d\d:\d\d/)[0]);
   assert.deepEqual(starts, [...starts].sort());
   assert.equal(await result.locator('.planner-change').count(), 0);
@@ -128,13 +139,13 @@ test('비 변경안은 빠지는 방문, 새 방문, 그대로인 예약을 글�
   assert.ok(!saved.some(([, name]) => name === '창덕궁'));
 });
 
-test('영어·일본어·중국어도 같은 짧은 일정표와 번역된 펼치기를 보여줘요', async t => {
+test('영어·일본어·중국어도 같은 짧은 일정표와 번역된 출처 줄을 보여줘요', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
   for (const [locale, words, summary, save] of [
-    ['en-US', 'Plan my trip from the 27th for 3 days.', 'Reasons & sources', 'Save trip dates and itinerary'],
-    ['ja-JP', '27日から3日間の旅行プランを作って', '理由・出典', '旅行期間と予定を保存'],
-    ['zh-CN', '27号开始玩三天，帮我安排行程', '原因与来源', '保存旅行日期和行程'],
+    ['en-US', 'Plan my trip from the 27th for 3 days.', 'Rule-based draft', /^Save trip · Nov 27\s*[–-]\s*29$/],
+    ['ja-JP', '27日から3日間の旅行プランを作って', '移動時間は目安', /^旅行を保存 · 11月27日～29日$/],
+    ['zh-CN', '27号开始玩三天，帮我安排行程', '交通时间为估算', /^保存旅行 · 11月27日至29日$/],
   ]) {
     const page = await phone(t, browser, { locale, width: 360, height: 740 });
     await ask(page, words);
@@ -143,8 +154,10 @@ test('영어·일본어·중국어도 같은 짧은 일정표와 번역된 펼�
     const result = page.locator('#planner-result');
     assert.equal(await page.locator('.planner-day').count(), 3, locale);
     assert.match(await result.locator('.planner-range').innerText(), /27\D[^]*29/, locale);
-    assert.equal(await result.locator('.planner-sources > summary').innerText(), summary);
-    assert.deepEqual(await result.locator('.planner-primary button:visible').allInnerTexts(), [save]);
+    assert.ok((await result.locator('.ma-plan-src').innerText()).includes(summary), locale);
+    const buttons = await result.locator('.planner-primary button:visible').allInnerTexts();
+    assert.equal(buttons.length, 1, locale);
+    assert.match(buttons[0], save);
     assert.doesNotMatch(await result.innerText(), /[가-힣]/, locale);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), locale);
   }

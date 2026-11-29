@@ -32,6 +32,8 @@ async function ask(page, text) {
 
 const settled = page => page.waitForFunction(() => plannerSession?.pending === false && !plannerSession.awaitingConditions);
 const lastTurn = page => page.evaluate(() => state.conversation.at(-1)?.text || '');
+// The itinerary card keeps its result line on its own row in the conversation.
+const cardLine = page => page.evaluate(() => state.conversation.findLast(row => row.kind === 'chat-plan')?.statusText || '');
 const afternoon = [
   { id: 'forest', place: 'seoulForestWalk', date, time: '16:00', cost: 0 },
   { id: 'dinner', name: '성수 저녁 예약', date, time: '18:00', cost: 0, locked: true },
@@ -47,10 +49,11 @@ test('6-1 “4일부터 4일간 서울, 짜 줘” opens a four-day draft with a
   assert.equal(await page.evaluate(q => plannerChatRequest(q), '4일부터 4일간 서울 날씨 어때'), null);
   await ask(page, '4일부터 4일간 서울, 짜 줘');
   await settled(page);
-  assert.match(await page.locator('.planner-range').innerText(), /^12월 4일 \(금\)\s*~\s*7일 \(월\) · 4일 · 서울$/);
+  assert.match(await page.locator('#planner-result .planner-range').innerText(), /^12월 4일 \(금\)\s*~\s*7일 \(월\) · 4일 · 서울$/);
+  assert.match((await page.locator('#planner-result .ma-day-label').innerText()).replace(/\s+/g, ' '), /^초안 · /);
 });
 
-test('6-2 a companion or pace tap updates the same draft, marks what changed and can be undone', async t => {
+test('6-2 a companion tap is said in the chat, updates the same card, marks what changed and can be undone', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
   const page = await phone(t, browser, { width: 360, height: 740 });
@@ -60,16 +63,22 @@ test('6-2 a companion or pace tap updates the same draft, marks what changed and
   // The save button comes before the tweaks, so the tweaks never push it down.
   assert.ok(await result.evaluate(node => node.querySelector('.planner-primary').compareDocumentPosition(node.querySelector('.planner-quick')) & Node.DOCUMENT_POSITION_FOLLOWING));
   const before = await result.locator('.planner-day li').allInnerTexts();
+  const card = await page.evaluate(() => plannerSession.chat);
   await result.locator('[data-planner=quick][data-group=companion][data-value=parents]').tap();
   await settled(page);
   assert.equal(await page.evaluate(() => plannerPreferences.companion), 'parents');
+  // The chip joins the conversation as the traveler's words, and the same card follows them.
+  assert.deepEqual(await page.evaluate(() => state.conversation.slice(-2).map(row => [row.role, row.kind, row.text || row.id])),
+    [['user', 'text', '부모님과'], ['assistant', 'chat-plan', card]]);
+  assert.equal(await page.locator('.ma-plan').count(), 1);
+  assert.equal(await result.locator('.ma-plan-badge').innerText(), '바뀜');
   assert.equal(await result.locator('[data-planner=quick][data-value=parents]').getAttribute('aria-pressed'), 'true');
   // Either rows carry words for what moved, or one sentence says nothing did.
   const tags = await result.locator('.planner-tag').allInnerTexts();
-  const sentence = await result.locator('.planner-change').allInnerTexts();
+  const sentence = await result.locator('.planner-change, .ma-plan-title').allInnerTexts();
   assert.ok(tags.length > 0 || /같아요/.test(sentence.join(' ')), JSON.stringify({ tags, sentence }));
   for (const tag of tags) assert.ok(['새 일정', '빠짐', '당김', '미룸', '그대로'].includes(tag), tag);
-  assert.deepEqual(await result.locator('.planner-primary button:visible').allInnerTexts(), ['여행 날짜와 일정 저장', '바꾸기 전으로']);
+  assert.deepEqual(await result.locator('.planner-primary button:visible').allInnerTexts(), ['여행 저장 · 12월 4일~7일', '바꾸기 전으로']);
   await result.locator('[data-planner=undo]').tap();
   await settled(page);
   assert.equal(await page.evaluate(() => plannerPreferences.companion), 'any');
@@ -77,11 +86,12 @@ test('6-2 a companion or pace tap updates the same draft, marks what changed and
   assert.equal(await result.locator('[data-planner=undo]').count(), 0);
   assert.deepEqual(await result.locator('.planner-day li').allInnerTexts(), before);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  // Saving leaves one line in the conversation.
+  // Saving turns the card into its result line.
   await result.locator('[data-planner=save]').tap();
   await result.locator('[role=status] a[href="#plan"]').waitFor();
   assert.doesNotMatch(await result.locator('[role=status]').innerText(), /·\s*내 일정 보기/);
-  assert.match(await lastTurn(page), /^일정을 저장했어요 · 12월 4일 \(금\)\s*~\s*7일 \(월\) · 방문 \d+곳$/);
+  assert.match(await cardLine(page), /^일정을 저장했어요 · 12월 4일 \(금\)\s*~\s*7일 \(월\) · 방문 \d+곳$/);
+  assert.equal(await result.locator('.ma-plan-badge').innerText(), '저장함');
 });
 
 for (const [locale, words, header, title, why, apply] of [
@@ -108,7 +118,7 @@ for (const [locale, words, header, title, why, apply] of [
   });
 }
 
-test('8-2 the planner change offers “Keep my plan”, and both choices are recorded in the chat', async t => {
+test('8-2 the rain preview in the chat offers “Keep my plan”, and each card keeps its choice', async t => {
   const browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER });
   t.after(() => browser.close());
   const rows = [
@@ -119,19 +129,23 @@ test('8-2 the planner change offers “Keep my plan”, and both choices are rec
   await ask(page, '오늘 비 와서 다시 짜줘');
   await settled(page);
   const result = page.locator('#planner-result');
+  assert.equal(new URL(page.url()).hash, '#assistant');
+  assert.deepEqual(await result.locator('.planner-primary button:visible').allInnerTexts(), ['변경안 적용', '원래대로 둘래']);
   await result.locator('[data-planner=keep]').tap();
-  await page.waitForURL(url => url.hash === '#home');
-  // Wait for the chat home to finish drawing before typing again.
-  await page.locator('.ma-chat-first #askForm textarea').waitFor();
-  await page.waitForLoadState('networkidle');
-  assert.equal(await lastTurn(page), '원래 일정을 유지했어요.');
+  await result.locator('[role=status]').filter({ hasText: '원래 일정을 유지했어요.' }).waitFor();
+  assert.equal(await result.locator('.ma-plan-badge').innerText(), '그대로 둠');
+  assert.equal(await result.locator('.planner-primary button').count(), 0);
+  assert.equal(await cardLine(page), '원래 일정을 유지했어요.');
   assert.deepEqual(await page.evaluate(() => state.itinerary.map(stop => stop.place || stop.name)), ['chang', '성수 저녁 예약']);
 
   await ask(page, '오늘 비 와서 다시 짜줘');
   await settled(page);
+  // The kept card stays in the conversation as it was; the new preview is the live one.
+  assert.equal(await page.locator('.ma-plan-frozen .ma-plan-badge').innerText(), '그대로 둠');
   await result.locator('[data-planner=save]').tap();
   await result.locator('[role=status] a[href="#plan"]').waitFor();
-  assert.match(await lastTurn(page), /^변경안을 적용했어요 · [^]*18:00 성수 저녁 예약 그대로$/);
+  assert.match(await cardLine(page), /^변경안을 적용했어요 · [^]*18:00 성수 저녁 예약 그대로$/);
+  assert.equal(await result.locator('.ma-plan-badge').innerText(), '적용함');
 });
 
 test('8-2 a stop removed with nothing in its place names the free hours and one next step', async t => {
