@@ -152,20 +152,22 @@
 #planner-result.ma-plan { padding: 0; border: 0; border-radius: 0; background: none; gap: .5rem }
 .ma-plan .ma-plan-lead { color: var(--ink); margin: 0 }
 .ma-plan-head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap }
-.ma-plan-card .ma-day-label { margin: 0; gap: 4px }
+/* The kind, dates and start time read as one line that wraps like text. */
+.ma-plan-card .ma-day-label { display: block; margin: 0 }
+.ma-plan-card .ma-day-label svg { vertical-align: -3px; margin-inline-end: 4px }
 .ma-plan-card .ma-day-label .planner-range { font-size: inherit; font-weight: 650; color: inherit }
 .ma-plan-badge { padding: .1rem .55rem; border: 1px solid var(--line); border-radius: 999px; font-size: .78rem; color: var(--ink) }
 .ma-answer .ma-plan-card .ma-plan-title { margin: .4rem 0 .2rem }
 .ma-plan-card .ma-day-why { margin-top: .5rem }
 .ma-plan-card .ma-plan-src, .ma-plan-card .ma-plan-note { margin: .5rem 0 0; font-size: .8rem; color: var(--muted) }
-.ma-plan-more { display: inline-flex; align-items: center; min-height: 24px }
+.ma-plan-more { display: inline-flex; align-items: center; min-height: 44px; font-size: .85rem }
 .ma-plan :is(.planner-other, [data-planner=demo]) { width: 100%; margin-top: .4rem; min-height: 44px }
 .ma-plan .planner-day > .chip { display: inline-flex; align-items: center }
 .ma-answer .ma-plan-frozen { border-inline-start-color: var(--line) }
 .ma-plan-frozen .ma-plan-done { margin: .5rem 0 0; color: var(--ink) }
 .ma-plan-frozen .ma-plan-done a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .35rem }
 /* 6-1: an untouched multi-day draft is one line per day, so saving stays near the first screen. */
-.ma-plan-compact .planner-day { display: grid; grid-template-columns: 5.4em minmax(0, 1fr); column-gap: .6rem; align-items: baseline }
+.ma-plan-compact .planner-day { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: .75rem; align-items: baseline }
 .ma-plan-compact .planner-day > h4 { grid-column: 1; grid-row: 1 / span 2; margin: 0; font-size: .85rem }
 .ma-plan-compact .planner-day > :not(h4) { grid-column: 2; margin: 0 }
 .ma-plan-compact .planner-day ol { display: block; line-height: 1.55 }

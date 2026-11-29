@@ -66,8 +66,12 @@ test('처음 열린 초안은 하루 한 줄의 짧은 표와 저장 버튼 하�
     assert.deepEqual(await result.locator('.planner-primary button:visible').allInnerTexts(), ['여행 저장 · 11월 27일~29일']);
     assert.deepEqual(await result.locator('.planner-quick button').allInnerTexts(), ['부모님과', '아이와', '더 알차게']);
     const sources = await card.locator('.ma-plan-src').innerText();
-    for (const shown of ['규칙 기반 초안', '정규시간 기준', '이동 시간은 추정치', '플래너에서 자세히'])
+    for (const shown of ['규칙 기반 초안', '정규시간 기준', '이동 시간은 추정치'])
       assert.ok(sources.includes(shown), shown);
+    // The planner page stays one tap away, with a full-size target.
+    const more = card.locator('.ma-plan-more');
+    assert.equal(await more.innerText(), '플래너에서 자세히');
+    assert.ok((await more.boundingBox()).height >= 44);
     assert.match(await card.innerText(), /11월 27일 \(금\) · 도착 시각 미정 · 오후 가정/);
     // Saving stays on the first screen, above the composer, even with large text.
     const { save, floor } = await page.evaluate(() => ({

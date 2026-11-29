@@ -149,6 +149,14 @@ function chatPlanLeaveBy(session, views) {
   }
 }
 
+function chatPlanShortDay(date) {
+  try {
+    return new Intl.DateTimeFormat(state.lang, { weekday: "short", day: "numeric", timeZone: "UTC" }).format(new Date(date + "T12:00:00Z"));
+  } catch {
+    return "";
+  }
+}
+
 function chatPlanSaveLabel(session) {
   const mode = chatPlanMode(session);
   if (mode === "replan") return t("변경안 적용", "Apply changes");
@@ -180,8 +188,8 @@ function chatPlanSources(session, notes) {
   const more = '<a class="ma-plan-more" href="#planner?' + esc(new URLSearchParams(findTurn(session.chat)?.params || {}).toString()) + '">' +
     esc(t("플래너에서 자세히", "Open in planner")) + '</a>';
   return '<p class="ma-plan-src">' + [mode, hours].filter(Boolean).map(esc).join(" · ") + ' · ' + plannerEvidence(session) +
-    ' · ' + esc(t("이동 시간은 추정치", "Travel times are estimates")) + ' · ' + more + '</p>' +
-    notes.map(note => '<p class="ma-plan-note">' + esc(note) + '</p>').join("");
+    ' · ' + esc(t("이동 시간은 추정치", "Travel times are estimates")) + '</p>' +
+    notes.map(note => '<p class="ma-plan-note">' + esc(note) + '</p>').join("") + more;
 }
 
 // The kind and dates above, then the title with the card's state beside it.
@@ -203,8 +211,12 @@ function chatPlanInner(session, row) {
   const why = chatPlanWhy(session, row);
   // A multi-day draft with nothing marked reads as a short table: one line per day (6-1).
   const compact = mode === "draft" && multi && !session.preview.days.some(day => plannerDayChanged(session, day));
-  // The short table gives start times, as in the mockup; the rows with change tags keep the full hours.
-  if (compact) for (const view of views) for (const entry of view.entries) if (entry.at) entry.time = entry.at;
+  // The short table gives a short day and start times, as in the mockup ("Fri 4");
+  // the rows with change tags keep the full date and hours.
+  if (compact) for (const view of views) {
+    view.label = chatPlanShortDay(view.date) || view.label;
+    for (const entry of view.entries) if (entry.at) entry.time = entry.at;
+  }
   const kept = row.status === "kept";
   const saved = !!session.saveResult?.ok;
   // Today's suggestion offers one other choice: new stops, or the first ones again when none is left.
