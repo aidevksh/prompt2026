@@ -317,6 +317,8 @@ function renderReply(row) {
     }
     case "itinerary-change":
       return itineraryCard(row);
+    case "itinerary-move":
+      return itineraryMoveCard(row);
     case "decision":
       return renderDecision(row);
     case "builder":
@@ -1131,7 +1133,7 @@ function answerItinerary(q, pending) {
     const conflict = plannerStorageConflict();
     if (conflict) return { ok: false, message: conflict };
   }
-  const reply = itineraryRequest(q, pending);
+  const reply = itineraryMoveRequest(q, pending) || itineraryRequest(q, pending);
   if (!reply) return null;
   if (reply.chooseManual) {
     const conflict = plannerStorageConflict();
@@ -1406,6 +1408,11 @@ document.addEventListener("click", (e) => {
     const row = findTurn(key);
     if (row?.kind === "itinerary-change" && !row.saved && !row.dismissed)
       sendTurn(action === "save-plan" ? t("그걸로 해", "Use it") : t("원래대로 둘래", "Keep my plan"), undefined, row);
+  }
+  if (action === "undo-move" || action === "move") {
+    const row = findTurn(key);
+    if (row?.kind === "itinerary-move" && (action === "undo-move" ? row.state === "moved" : row.state === "blocked" && row.suggest && !row.done))
+      sendTurn(action === "undo-move" ? t("실행 취소", "Undo") : moveSuggestLabel(row), undefined, row);
   }
   if (action === "trip") {
     studio.inspector = !studio.inspector;

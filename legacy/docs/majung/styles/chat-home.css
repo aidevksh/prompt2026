@@ -322,3 +322,15 @@ button.ma-photo-badge { min-block-size: 44px; cursor: pointer; }
 .ma-camera-note { margin: 0; color: #e6ddf2; font-size: .78rem; line-height: 1.4; text-align: center; }
 .contrast .ma-photo-card :is(.ma-photo-phrase, .ma-photo-warn, .ma-photo-guard, .ma-photo-flag, .ma-photo-badge, .ma-photo-lines > li) { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
 @media (prefers-reduced-motion: reduce) { .ma-photo-progress { animation: none; } }
+
+/* Moved stop (mockup 4-2): before, after and the bookings that stay, in words. */
+.ma-move-diff { display: grid; gap: .5rem; margin-block: 12px 8px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.ma-move-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem; margin: 0; }
+.ma-move-row b { font-size: .75rem; padding: 0 .35rem; border: 1px solid var(--line); border-radius: .4rem; }
+.ma-move-row[data-change="before"] b { border-style: dashed; }
+.ma-move-row time { font-variant-numeric: tabular-nums; font-weight: 650; white-space: nowrap; }
+.ma-move-row del { color: var(--muted); }
+.ma-move-row small { flex-basis: 100%; color: var(--muted); }
+.ma-move-why { margin: .25rem 0 0; color: var(--muted); }
+.ma-move-card .ma-day-actions :is(button, a) { min-block-size: 44px; }
+.contrast .ma-move-diff { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
