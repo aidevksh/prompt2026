@@ -451,6 +451,9 @@ test('비 변경안은 제보한 도시의 그날 오후만 바꾸고, 자정 �
   const protectedRow = row => row.date !== '2026-11-25' || row.time < '12:00' || row.time >= '18:00' || row.locked;
   const unaffected = original.filter(protectedRow);
   await ask('서울에 비 와. 오후만 다시 짜줘');
+  // The preview opens in the chat; its planner link keeps every route option.
+  await page.locator('#planner-result .ma-plan-more').tap();
+  await settled();
   const rainLink = page.url();
   await page.locator('.planner-settings > summary').tap();
   await page.locator('[data-planner=scope][data-value=trip]').tap();
@@ -506,6 +509,8 @@ test('일반 프로필에서 지난 날짜의 낮 시연을 눌러도 내 일정
   const original = await saved();
   await page.locator('#askForm textarea').fill('오늘 뭐 할까?');
   await page.locator('#askForm [type=submit]').tap();
+  // The daytime demo is a planner setting: the chat card's planner link opens it with the same request.
+  await page.locator('#planner-result .ma-plan-more').tap();
   await page.locator('.planner-settings > summary').tap();
   await page.locator('.planner-details > summary').tap();
   await page.locator('.planner-details [data-planner=demo]').tap();
