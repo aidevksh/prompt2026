@@ -17,7 +17,26 @@ let browser;
 before(async () => { browser = await chromium.launch({ channel: process.env.MAJUNG_BROWSER }); });
 after(async () => { await browser?.close(); });
 
-async function phone(t, { locale = 'ko-KR', width = 375, height = 812, time = date + 'T20:14:00+09:00', itinerary, large = false } = {}) {
+// A forecast for the day: -1° at 09:00 warming to 5° by 15:00, and an 80–90% chance of rain from 09:00 until 18:00.
+// Open-Meteo stamps the chance and the amount at the end of their hour.
+function forecast(day) {
+  const time = [], temperature = [], precipitation = [], chance = [];
+  for (let hour = 0; hour < 48; hour++) {
+    const at = new Date(day + 'T00:00:00Z');
+    at.setUTCHours(hour);
+    time.push(at.toISOString().slice(0, 16));
+    temperature.push(hour < 24 ? -2 + Math.min(Math.max(hour - 8, 0), 7) : 0);
+    const wet = hour >= 10 && hour <= 18;
+    precipitation.push(wet ? 1.2 : 0);
+    chance.push(wet ? (hour === 12 ? 90 : 80) : 10);
+  }
+  const hourly = { time, temperature_2m: temperature, precipitation, precipitation_probability: chance, weather_code: time.map(() => 61) };
+  for (const model of ['best_match', 'ecmwf_ifs025']) Object.assign(hourly, { ['temperature_2m_' + model]: temperature,
+    ['precipitation_' + model]: precipitation, ['precipitation_probability_' + model]: chance, ['weather_code_' + model]: time.map(() => 61) });
+  return { hourly };
+}
+
+async function phone(t, { locale = 'ko-KR', width = 375, height = 812, time = date + 'T20:14:00+09:00', itinerary, large = false, weather = null } = {}) {
   const context = await browser.newContext({ locale, timezoneId: 'Asia/Seoul', viewport: { width, height }, isMobile: true, hasTouch: true });
   t.after(() => context.close());
   const page = await context.newPage();
@@ -26,7 +45,7 @@ async function phone(t, { locale = 'ko-KR', width = 375, height = 812, time = da
   page.on('pageerror', error => errors.push(error.message));
   t.after(() => assert.deepEqual(errors, []));
   await page.route('**/api/**', route => route.fulfill({ status: 503, body: '{}' }));
-  await page.route('https://api.open-meteo.com/**', route => route.fulfill({ status: 503, body: '{}' }));
+  await page.route('https://api.open-meteo.com/**', route => weather ? route.fulfill({ json: weather }) : route.fulfill({ status: 503, body: '{}' }));
   await page.clock.setFixedTime(new Date(time));
   if (itinerary) await page.addInitScript(rows => {
     if (!localStorage.getItem('majung.travel.v1'))
@@ -86,6 +105,69 @@ test('6-1, 6-2 a spoken companion or pace change updates the open draft, and a s
   await result.locator('[data-planner=save]').tap();
   await result.locator('[role=status] a[href="#plan"]').waitFor();
   assert.notEqual(await records(page), original);
+});
+
+test('6-2 a changed draft shows what changed or the whole plan in the same card, and names the taste it kept', async t => {
+  const page = await phone(t, { time: '2026-11-26T10:00:00+09:00' });
+  // The night view the traveler asked for is their own choice.
+  await ask(page, '27일부터 3일간 야경 위주로 여행 일정 짜줘');
+  await page.locator('#planner-result .planner-day li').first().waitFor();
+  await settled(page);
+  assert.deepEqual(await page.evaluate(() => plannerPreferences.interests), ['view']);
+  const result = page.locator('#planner-result');
+  const draft = (await result.locator('.planner-day li').allInnerTexts()).map(flat);
+  assert.ok(draft.some(row => /^19:30 덕수궁$/.test(row)), draft.join(' | '));
+  assert.equal(await result.locator('[data-planner=view]').count(), 0);
+  assert.equal(await result.locator('.ma-plan-kept').count(), 0);
+
+  await result.locator('[data-planner=quick][data-value=parents]').tap();
+  await settled(page);
+  // What changed: only the rows that moved, and one line for the taste that stayed.
+  const changes = (await result.locator('.planner-day li').allInnerTexts()).map(flat);
+  assert.ok(changes.length > 0 && changes.every(row => /^(빠짐|새 일정|당김|미룸) /.test(row)), changes.join(' | '));
+  assert.equal(await result.locator('.ma-plan-kept').innerText(), '고른 취향 그대로 · 전망·야경 · 27일 (금) 19:30 덕수궁');
+  const view = result.locator('[data-planner=view]');
+  assert.equal(await view.innerText(), '전체 일정 보기');
+  await view.tap();
+  // The whole plan in the same card, with every row marked.
+  const all = (await result.locator('.planner-day li').allInnerTexts()).map(flat);
+  assert.equal(await result.locator('.planner-day').count(), 3);
+  assert.ok(all.length > changes.length && all.some(row => row.startsWith('그대로 19:30')), all.join(' | '));
+  assert.equal(await view.innerText(), '바뀐 점만 보기');
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset.planner), 'view');
+  assert.equal(await page.evaluate(() => state.conversation.filter(row => row.role === 'user').length), 2);
+  await view.tap();
+  assert.deepEqual((await result.locator('.planner-day li').allInnerTexts()).map(flat), changes);
+  // Saving the changed draft keeps the taste line on the saved card.
+  await result.locator('[data-planner=save]').tap();
+  await result.locator('[role=status] a[href="#plan"]').waitFor();
+  assert.equal(await result.locator('[data-planner=view]').count(), 0);
+  await page.reload();
+  assert.equal(await page.locator('.ma-plan-frozen .ma-plan-kept').innerText(), '고른 취향 그대로 · 전망·야경 · 27일 (금) 19:30 덕수궁');
+});
+
+test('8-1, 8-2 show the temperature and the chance of rain only when the forecast gives them', async t => {
+  const palace = { id: 'palace', place: 'chang', name: '창덕궁', date, time: '10:00', end: '11:05', cost: 0, source: 'majung-planner',
+    plannerOriginal: JSON.stringify(['chang', date, '10:00', '11:05', '창덕궁', 0]) };
+  const page = await phone(t, { time: date + 'T09:00:00+09:00', itinerary: [palace, dinner], weather: forecast(date) });
+  await ask(page, '오늘 뭐 할까?');
+  await page.locator('#planner-result .planner-day li').first().waitFor();
+  await settled(page);
+  assert.equal(await page.locator('#planner-result .ma-plan-badge').innerText(), '비 · -1° → 5°');
+  await ask(page, '오늘 비 와서 다시 짜줘');
+  await page.locator('#planner-result .planner-tag').first().waitFor();
+  await settled(page);
+  assert.equal(await page.locator('#planner-result .ma-day-why').innerText(),
+    '이유: 09:00에 알려준 비 · Open-Meteo 예보 강수확률 90% · 18:00까지 · 오늘 일정만 바뀌어요');
+
+  // The single-stop swap uses the chance the home weather card already has; four known hours give no end time.
+  const walk = { id: 'forest', place: 'seoulForestWalk', date, time: '16:00', cost: 0 };
+  const later = await phone(t, { time: date + 'T15:40:00+09:00', itinerary: [walk, dinner], weather: forecast(date) });
+  await later.waitForFunction(() => chatWeatherSample()?.status === 'ok');
+  await ask(later, '비 와서 망했어. 저녁 전 산책 못 하겠어');
+  const card = later.locator('.ma-day-card').last();
+  await card.waitFor();
+  assert.equal(await card.locator('.ma-day-why').innerText(), '이유: 15:40에 알려준 비 · ECMWF 예보 강수확률 80% · 오늘 일정만 바뀌어요');
 });
 
 test('8-1 “오늘 뭐 할까?” suggests the rest of the day around the fixed booking, with one other choice', async t => {
@@ -178,7 +260,7 @@ test('a rain report without a city asks once, and the tapped city opens the prev
   assert.equal(new URL(page.url()).hash, '#assistant');
   assert.equal(await page.evaluate(() => state.conversation.filter(row => row.role === 'user').at(-1).text), '제주');
   assert.match((await page.locator('#planner-result .planner-day li').allInnerTexts()).join(' '), /제주/);
-  assert.match(await page.locator('#planner-result .planner-source').innerText(), /여행자가 알려준 비/);
+  assert.match(await page.locator('#planner-result .ma-day-why').innerText(), /알려준 비/);
 });
 
 test('the planner page still opens directly, and its own “keep my plan” returns to the chat', async t => {

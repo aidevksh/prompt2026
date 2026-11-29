@@ -112,7 +112,9 @@ test('비 변경안은 빠지는 방문, 새 방문, 그대로인 예약을 글�
   await settled(page);
   const result = page.locator('#planner-result');
   assert.match(await result.locator('.planner-range').innerText(), /^오늘 11월 28일 \(토\) · 서울$/);
-  assert.equal(await result.locator('.planner-source').innerText(), '여행자가 알려준 비 · 실내 우선');
+  // The rain is named once, in the card's reason line.
+  assert.equal(await result.locator('.planner-source').innerText(), '');
+  assert.equal(await result.locator('.ma-day-why').innerText(), '이유: 09:00에 알려준 비 · 오늘 일정만 바뀌어요');
   assert.equal(await result.locator('.planner-day :is(h3, h4)').count(), 0);
   const rows = (await result.locator('.planner-day li').allInnerTexts()).map(row => row.replace(/\s+/g, ' ').trim());
   const tags = rows.map(row => row.split(' ')[0]);

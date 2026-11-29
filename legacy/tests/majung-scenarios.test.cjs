@@ -286,6 +286,9 @@ for (const [locale, words] of [
     await choice('parents').tap();
     assert.equal(await choice('parents').getAttribute('aria-pressed'), 'true');
     assert.equal(await choice('kids').getAttribute('aria-pressed'), 'false');
+    // A changed draft shows what changed first; the same card opens the whole plan.
+    const whole = page.locator('#planner-result [data-planner=view]');
+    if (await whole.count()) await whole.tap();
     await expectTrip(page);
   });
 }
@@ -307,7 +310,7 @@ test('reported rain preserves a manually entered stop and the 18:00 booking afte
   assert.match(originalDinner, /18:00/);
   await ask(page, rain);
   await page.locator('.planner-day').waitFor();
-  assert.match(await page.locator('.planner-source').innerText(), /여행자가 알려준 비/);
+  assert.match(await page.locator('#planner-result .ma-day-why').innerText(), /알려준 비/);
   const day = await page.locator('.planner-day').innerText();
   assert.match(day, /17:10\s+수동 약속/);
   assert.match(day, /18:00\s+성수 저녁 약속/);
@@ -467,7 +470,7 @@ test('rain without a location asks for the city, then uses the spoken answer', a
   const stops = page.locator('.planner-day li');
   await stops.first().waitFor();
   assert.match((await stops.allInnerTexts()).join(' '), /제주/);
-  assert.match(await page.locator('.planner-source').innerText(), /여행자가 알려준 비/);
+  assert.match(await page.locator('#planner-result .ma-day-why').innerText(), /알려준 비/);
 });
 
 test('Gwangalli rain on a phone shows Busan stops that fit the afternoon', async t => {
