@@ -421,7 +421,8 @@ function plannerChange(previous, days, group = "companion") {
     : t("동행을 바꿔도 방문 장소와 시간은 같아요.", "The stops and times also fit this companion choice.");
 }
 
-function plannerEvidence(session) {
+// `link: false` names the weather source as text; the chat card links it on its own full-size line.
+function plannerEvidence(session, { link = true } = {}) {
   const c = session.conditions;
   if (c.sample && c.rain) return t("시연용 비 · 실내 우선", "Sample rain · indoors first");
   if (c.sample && c.closedIds.length) return t("시연용 임시휴무", "Sample closure") + ' · ' +
@@ -446,7 +447,7 @@ function plannerEvidence(session) {
     const outlook = [];
     if (!periods || c.rain !== true) outlook.push(current + " " + (c.forecastAt || "").slice(11, 16) + " KST");
     if (periods) outlook.push(t("강수 예보", "Rain forecast") + " " + periods + " KST");
-    return '<a target="_blank" rel="noopener noreferrer" href="' + esc(c.sourceUrl) + '">Open-Meteo</a> · ' +
+    return (link ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(c.sourceUrl) + '">Open-Meteo</a>' : 'Open-Meteo') + ' · ' +
       esc(outlook.join(" · ")) + ' · ' + esc(t("조회", "Checked") + " " + time);
   }
   return t("날씨 미확인", "Weather unverified");

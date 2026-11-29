@@ -154,6 +154,12 @@ test('8-1, 8-2 show the temperature and the chance of rain only when the forecas
   await page.locator('#planner-result .planner-day li').first().waitFor();
   await settled(page);
   assert.equal(await page.locator('#planner-result .ma-plan-badge').innerText(), '비 · -1° → 5°');
+  // With a forecast the weather source is a link too, as large to tap as every other control on the card.
+  assert.equal(await page.locator('#planner-result .ma-plan-src a').count(), 0);
+  assert.equal(await page.locator('#planner-result a[href^="https://open-meteo.com"]').innerText(), '날씨 출처 · Open-Meteo');
+  const small = await page.locator('#planner-result').evaluate(card => [...card.querySelectorAll('button, a[href], summary')]
+    .filter(node => node.getClientRects().length && node.getBoundingClientRect().height < 44).map(node => node.textContent.trim()));
+  assert.deepEqual(small, []);
   await ask(page, '오늘 비 와서 다시 짜줘');
   await page.locator('#planner-result .planner-tag').first().waitFor();
   await settled(page);
