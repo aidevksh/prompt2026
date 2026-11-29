@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>마중 프로세스 흐름도</title>
+<link rel="stylesheet" href="../../../shared/assets/doc.css">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js"></script>
+<script src="../../../shared/assets/mermaid-init.js"></script>
+</head>
+<body>
+<main>
+<section class="cover">
+  <div class="brand"><i>마</i>마중 Majung</div>
+  <div class="title">
+    <small>SI 표준산출물 · MJ-SI-02</small>
+    <h1>프로세스 흐름도</h1>
+    <p>여행 단계별 업무 흐름과 세부 프로세스 14종(관리자 영역 4종 설계안 포함)의 분기·예외</p>
+    <table class="meta">
+      <tr><th>프로젝트</th><td>마중(Majung) · 2026 서울관광 프롬프톤 Track 1</td></tr>
+      <tr><th>문서 번호·버전</th><td>MJ-SI-02 · v1.1 · 2026-11-29</td></tr>
+      <tr><th>대상 버전</th><td><code>track1/legacy/docs/majung</code> · main <code>498d20c</code><br>P-11~P-14 관리자 영역: 설계안 · 본선 구현 대상(legacy 코드 없음)</td></tr>
+      <tr><th>관련 문서</th><td>화면설계서 MJ-SI-01 · ERD MJ-SI-03 · 시퀀스 다이어그램 MJ-SI-04 · 통합테스트 시나리오 MJ-SI-06</td></tr>
+      <tr><th>작성</th><td>마중 팀</td></tr>
+    </table>
+  </div>
+  <div class="foot">각 프로세스의 판단 기준은 해당 소스 위치(파일:줄)를 근거로 정리했다. 경로는 <code>track1/legacy/docs/majung/</code> 기준. 관리자 영역(P-11~P-14)은 legacy 코드에 없는 설계안이라 근거를 ‘설계’로 적었다.</div>
+</section>
+
+<h1 class="sec">개정 이력</h1>
+<table class="t"><thead><tr><th class="nw">버전</th><th class="nw">일자</th><th>내용</th><th class="nw">작성</th></tr></thead>
+<tr><td>v1.0</td><td class="nw">2026-11-29</td><td>최초 작성(전체 흐름 1, 세부 프로세스 10, 공통 예외 1)</td><td>마중 팀</td></tr>
+<tr><td>v1.1</td><td class="nw">2026-11-29</td><td>관리자 영역 추가(설계안 · 본선 구현 대상): P-11 익명 이용 집계, P-12 공지 등록·게시·종료, P-13 관리자 접근·권한, P-14 데이터·안전 상태 점검. 전체 흐름에 운영(관리자) 흐름, 공통 예외에 관리자 예외 추가</td><td>마중 팀</td></tr></table>
+<h2>목차</h2>
+<ol class="toc">
+  <li><span>1</span>개요와 기호</li><li><span>2</span>전체 업무 흐름</li><li><span>P-01</span>일정 생성·저장</li><li><span>P-02</span>입국: 공항 → 숙소</li>
+  <li><span>P-03</span>길 안내</li><li><span>P-04</span>내 주변 날씨</li><li><span>P-05</span>메뉴 주문</li><li><span>P-06</span>영수증 확인 → 여행 지갑</li>
+  <li><span>P-07</span>비 재계획</li><li><span>P-08</span>공항 출발 시각</li><li><span>P-09</span>도슨트</li><li><span>P-10</span>광장시장 3분 체험</li>
+  <li><span>P-11</span>익명 이용 집계 (설계안)</li><li><span>P-12</span>공지 등록·게시·종료 (설계안)</li><li><span>P-13</span>관리자 접근·권한 (설계안)</li><li><span>P-14</span>데이터·안전 상태 점검 (설계안)</li>
+  <li><span>3</span>공통 예외 처리</li>
+</ol>
+
+<h1 class="sec page">1. 개요와 기호</h1>
+<p>마중의 업무 흐름은 여행자가 말하거나 누른 요청에서 시작해 대화 카드 하나로 끝난다. 판단은 두 층으로 나뉜다. 언어 모델은 요청 해석·값 추출·장소 순서 제안을 맡고, 규칙 코드는 날짜·시각·이동·고정 약속·저장 가능 여부를 정한다. P-11~P-14는 재단·관광안내소 담당자가 쓰는 운영(관리자) 흐름이며, 본선에서 새로 만드는 설계안이다.</p>
+<table class="t">
+<thead><tr><th class="nw">기호</th><th>의미</th><th class="nw">기호</th><th>의미</th></tr></thead>
+<tr><td>둥근 상자</td><td>시작·종료(여행자 행동 또는 결과 카드)</td><td>마름모</td><td>분기(조건 판단)</td></tr>
+<tr><td>사각형</td><td>처리 단계</td><td>원통</td><td>저장소(localStorage·sessionStorage, 관리자 영역은 서버 SQLite)</td></tr>
+<tr><td>평행사변형</td><td>외부 시스템(Google Routes, 기상청, 이미지 모델 등)</td><td>점선</td><td>대체 경로(실패·권한 거부)</td></tr>
+</table>
+<h3>프로세스 목록</h3>
+<table class="t compact">
+<thead><tr><th class="nw">ID</th><th>프로세스</th><th>여행 단계</th><th>시작 화면</th><th>결과</th></tr></thead>
+<tr><td>P-01</td><td>일정 생성·저장</td><td>여행 전</td><td>채팅, 내 여행 시트</td><td>날짜별 일정 저장</td></tr>
+<tr><td>P-02</td><td>공항 → 숙소</td><td>입국</td><td>채팅, 공항 이동 계획</td><td>이동 수단·지도 연결</td></tr>
+<tr><td>P-03</td><td>길 안내</td><td>여행 중</td><td>지금 카드, 채팅</td><td>도착 기록</td></tr>
+<tr><td>P-04</td><td>내 주변 날씨</td><td>전 단계</td><td>채팅 홈</td><td>날씨 카드</td></tr>
+<tr><td>P-05</td><td>메뉴 주문</td><td>여행 중</td><td>카메라</td><td>한국어 주문 문장·음성</td></tr>
+<tr><td>P-06</td><td>영수증 확인</td><td>여행 중</td><td>카메라</td><td>지출 저장</td></tr>
+<tr><td>P-07</td><td>비 재계획</td><td>여행 중</td><td>채팅, 날씨 카드</td><td>당일 일정 교체</td></tr>
+<tr><td>P-08</td><td>공항 출발 시각</td><td>출국</td><td>출국일 홈, 채팅</td><td>숙소 출발 시각</td></tr>
+<tr><td>P-09</td><td>도슨트</td><td>여행 중</td><td>카메라, 도슨트 화면</td><td>해설·음성</td></tr>
+<tr><td>P-10</td><td>광장시장 3분 체험</td><td>시연</td><td><code>?judge=market</code></td><td>체험 완료</td></tr>
+<tr><td>P-11</td><td>익명 이용 집계 <span class="tag warn">설계안</span></td><td>운영(관리자)</td><td>여행자 화면 전 단계 → 대시보드 SCR-ADM-02·03·04</td><td>단계별 건수(개인정보 없음)</td></tr>
+<tr><td>P-12</td><td>공지 등록·게시·종료 <span class="tag warn">설계안</span></td><td>운영(관리자)</td><td>관리자 대화 SCR-ADM-05</td><td>여행자 공지 카드 SCR-ADM-10</td></tr>
+<tr><td>P-13</td><td>관리자 접근·권한 <span class="tag warn">설계안</span></td><td>운영(관리자)</td><td>관리자 로그인 SCR-ADM-01</td><td>역할별 화면, 거부 시 SCR-ADM-09</td></tr>
+<tr><td>P-14</td><td>데이터·안전 상태 점검 <span class="tag warn">설계안</span></td><td>운영(자동)</td><td>서버 예약 작업(10분)</td><td>상태 화면 SCR-ADM-07, 대체 경로</td></tr>
+</table>
+
+<h1 class="sec page">2. 전체 업무 흐름 (여행 단계)</h1>
+<p>여행 단계는 저장된 날짜와 항공편으로 자동 판단하며, 여행자가 직접 단계를 바꿔 볼 수도 있다(<code>stage</code>, <code>contextManualStage</code>).</p>
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  S([여행자가 앱을 연다]) --> L{"시스템 언어·테마 확인"}
+  L --> ST{"여행 단계 판단<br>오늘 vs 입국일·귀국일"}
+  ST -->|오늘이 입국일 전| B["여행 전<br>P-01 일정 생성·저장"]
+  ST -->|입국일| A["입국<br>P-02 공항 → 숙소"]
+  ST -->|입국 후 ~ 귀국 전| D["여행 중<br>P-03 길 안내 · P-04 날씨<br>P-05 메뉴 · P-06 영수증<br>P-07 비 재계획 · P-09 도슨트"]
+  ST -->|귀국일| X["출국<br>P-08 공항 출발 시각"]
+  ST -->|귀국 후| R["귀국 후<br>여행 결산 · 후기"]
+  B --> A --> D --> X --> R
+  D -.->|일정·지출·방문 기록| DB[("localStorage<br>majung.travel.v1")]
+  B -.-> DB
+  X -.-> DB
+</pre></div>
+
+<h3>운영(관리자) 흐름 <span class="tag warn">설계안 · 본선 구현 대상</span></h3>
+<p>여행자 흐름 옆에 재단·관광안내소 담당자의 운영 흐름이 붙는다. 여행자 화면은 단계 결과만 익명으로 보낸다(P-11). 담당자는 대시보드에서 막힌 지점을 보고, 공지를 말로 등록해 여행자 대화 카드에 반영한다(P-12). 접근은 역할로 나누고(P-13), 데이터 원천 상태는 10분마다 점검한다(P-14).</p>
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  T(["여행자 흐름 P-01~P-09"]) -.->|"단계 결과만 익명 전송"| AG[("P-11 익명 이용 집계<br>서버 SQLite EventCounter")]
+  AG --> DASH["관리자 대시보드<br>SCR-ADM-02·03·04"]
+  LOGIN["P-13 로그인·역할 확인"] --> DASH
+  CHK["P-14 원천 점검 10분"] --> DASH
+  DASH -->|"보완할 곳 확인"| NT["P-12 공지 등록·게시"]
+  NT -->|"공지 카드"| T
+  CHK -.->|"MCP 장애 시 대체 경로"| T
+</pre></div>
+
+<h1 class="sec page">P-01. 일정 생성·저장</h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  S(["“27일부터 3일간 서울 일정 짜줘”<br>또는 Plan my whole trip"]) --> N["다국어 발화를 기준 문장으로 정규화"]
+  N --> Q{"기간 인식"}
+  Q -->|아니오| C(["일반 대화: 규칙 → 로컬 모델 → 기기 답변"])
+  Q -->|"‘3일’만"| A1["저장된 도착일부터"] --> CITY
+  Q -->|예| CITY{"도시: 발화 → 저장 여행 → 서울"}
+  CITY --> P["규칙 엔진 초안<br>운영시간·이동·관람·고정 약속"]
+  P --> T{"오늘·서울"}
+  T -->|예| EV[/"예보 · 휴관 공지"/] --> M
+  T -->|아니오| U["‘미확인’ 표시"] --> M
+  M{"로컬 모델"} -->|있음| O[/"장소 순서만 제안"/] --> V(["규칙 재검증 후 초안 표시"])
+  M -->|"없음·바쁨·Render"| V
+</pre></div><p class="small muted" style="margin-top:1mm">(A) 초안 생성</p><div class="diagram"><pre class="mermaid">
+flowchart TD
+  V(["초안 표시"]) --> ADJ{"동행·밀도 조정"}
+  ADJ -->|"부모님과 등"| V2["같은 초안 갱신 · 바뀐 곳 표시 · 되돌리기"] --> SV
+  ADJ -->|그대로| SV{"저장 검사"}
+  SV -->|"다른 탭 변경·날짜 변경·겹침"| RJ(["거부 + 다시 확인 안내"])
+  SV -->|통과| DB[("일정·여행 기간 저장")] --> E(["대화 기록: 일정을 저장했어요 · 방문 n곳"])
+</pre></div><p class="small muted" style="margin-top:1mm">(B) 조정과 저장</p>
+<table class="t compact">
+<thead><tr><th class="nw">단계</th><th>판단 기준</th><th>근거</th></tr></thead>
+<tr><td>기간 인식</td><td>“사흘·3일·2박 3일” 등 다국어 표현, ‘0일’이나 날씨 문장은 제외</td><td>planner-ui.js:99-144, planner-languages.js:383-391</td></tr>
+<tr><td>오늘만 실시간 근거</td><td>날씨·휴관은 오늘·서울일 때만 조회, 그 외는 ‘미확인’</td><td>planner-data.js:29-38</td></tr>
+<tr><td>모델 역할</td><td>후보 ID 순서만. 시각·운영시간·이동·약속은 규칙 엔진</td><td>planner-model.js:104-148, planner-engine.js:280-347</td></tr>
+<tr><td>저장 버튼</td><td>예시 날짜 상태면 “여행 날짜와 일정 저장”, 아니면 “이 일정 저장”</td><td>planner-ui.js:506-508, planner-save.js:62-63</td></tr>
+<tr><td>저장 거부</td><td>다른 탭 변경, 자정 경과, 겹침, 날짜 불일치</td><td>planner-save.js:102-140</td></tr>
+</table>
+
+<h1 class="sec page">P-02. 입국: 공항 → 숙소</h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  S(["“공항에서 호텔까지 가고 싶어요”"]) --> AP{"공항이 정해지나"}
+  AP -->|아니오| CH["인천 · 김포 선택"] --> AP
+  AP -->|예| H{"숙소를 아나"}
+  H -->|아니오| HI["숙소 이름·주소 입력 1칸"] --> H
+  H -->|예| CITY{"공항과 숙소가 같은 도시"}
+  CITY -->|아니오| IC(["도시 간 이동 안내"])
+  CITY -->|예| MODE["수단 제안: 서울은 공항철도 · 제주는 택시<br>계단 없이 → 무단차 미확인 + 직원 질문<br>22시 이후·05시 이전 도착 → 막차 경고"]
+  MODE --> MAP(["지도 앱 연결 · 소요·시간표·요금 ‘미확인’"])
+</pre></div>
+<p class="small muted">근거: planner-journey.js:246-367(공항 선택 42-54·260-262, 숙소 330·335-338, 도시 간 309-310, 수단 279-283·312-318·341, 무단차 332·361-362, 막차 343-346).</p>
+
+<h1 class="sec page">P-03. 길 안내</h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  S(["Get directions · Find a route · “시장 어떻게 가?”"]) --> DST{"목적지"}
+  DST -->|다음 일정| G
+  DST -->|없음| PICK["후보 4개 · 지도에서 고르기"] --> G
+  G{"위치 · 정확도 250m"} -->|예| RQ
+  G -.->|"거부·부정확·HTTPS 아님"| OR["출발지 후보: 숙소 · 최근 도착지 · 역 · 지도 핀"] --> RQ
+  RQ[/"POST /api/transit · Google Routes + 정류장 데이터"/] --> RS{"결과"}
+  RS -->|ok| CARD(["경로 카드: 소요·도착 vs 일정 · 구간 · 도착 무렵 비"])
+  RS -.->|"no_route · unavailable · unconfigured"| FB(["다시 확인 · 다른 출발지 · Google·네이버 지도"])
+</pre></div><p class="small muted" style="margin-top:1mm">(A) 경로 조회</p><div class="diagram"><pre class="mermaid">
+flowchart TD
+  CARD(["경로 카드"]) --> ALT{"덜 걷는 길"}
+  ALT -->|선택| CARD
+  ALT -->|Start| LIVE["단계 안내 + 라이브 바"]
+  LIVE --> NEAR{"승차 지점 45m 안 · 정확도 30m · 2회"}
+  NEAR -->|예| AUTO["승차 안내 자동 진행"] --> RIDE
+  NEAR -.->|아니오| MAN["수동: 타는 곳에 도착했어요"] --> RIDE
+  RIDE["탔어요 → 내릴 역·중간 역 목록"] --> OFF["내렸어요 → 도착했어요"]
+  OFF --> DB[("방문 기록 transitArrived")] --> FOOD{"음식점"}
+  FOOD -->|예| MENU(["메뉴판 찍기 → P-05"])
+  FOOD -->|아니오| E(["다음 일정 안내"])
+</pre></div><p class="small muted" style="margin-top:1mm">(B) 단계 안내와 도착</p>
+<p class="small muted">근거: chat-mobility.js:205-275·399-411·426-431·544-626, transit.js:119-140·1303-1319, transit-live-location.js:56-155, travel.py:462-526, transit_stops.py:85-130.</p>
+
+<h1 class="sec page">P-04. 내 주변 날씨</h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  S(["Weather near me"]) --> G{"위치 허용<br>정확도 3km 이내"}
+  G -->|예| R1["좌표를 소수 둘째 자리로 줄임"] --> P1[/"POST /api/weather"/]
+  G -.->|거부| SB["‘Central Seoul forecast’ 버튼"] --> P2[/"GET /api/weather 서울 도심"/]
+  P1 --> W{"서버 처리"}
+  P2 --> W
+  W -->|"키 있음·한국 범위"| K[/"기상청 단기예보"/]
+  W -->|"없음·실패"| E[/"ECMWF (Open-Meteo)"/]
+  K --> RES{"응답"}
+  E --> RES
+  RES -->|ok| CARD(["날씨 카드<br>기온·강수확률·출처·시각"])
+  RES -.->|"서버 실패"| BR[/"브라우저가 Open-Meteo 직접 조회"/] --> CARD
+  RES -.->|"갱신 실패"| ST["1시간 안의 이전 값 + ‘오래됨’"] --> CARD
+</pre></div>
+<p class="small muted">근거: chat-mobility.js:399-419·462-465, conditions.js:128-131·175-181·379-434, travel.py:182-202·248-278.</p>
+
+<h1 class="sec page">P-05. 메뉴 주문</h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  S(["카메라 · 메뉴판 찍기"]) --> AV{"사진 분석 가능"}
+  AV -.->|아니오| QO(["한국어 주문 카드 ‘이거 하나 주세요’"])
+  AV -->|예| RL{"연결 PC 릴레이 모드"}
+  RL -->|예| CON{"전송 동의"}
+  CON -.->|취소| QO
+  CON -->|동의| UP
+  RL -->|아니오| UP[/"JPEG 2048px · 4MB 이하 · POST /api/photo"/]
+  UP --> RES{"결과"}
+  RES -.->|"409·429·503·읽기 불가"| PB(["문제 카드: 재시도 · 앨범 · 한국어 주문 카드"])
+  RES -->|메뉴| MC(["번역 메뉴·가격·단위 (불분명한 가격은 표시 안 함)"])
+</pre></div><p class="small muted" style="margin-top:1mm">(A) 사진 분석</p><div class="diagram"><pre class="mermaid">
+flowchart TD
+  MC(["번역 메뉴"]) --> DIET{"식단·알레르기를 말했나"}
+  DIET -->|예| FL["메뉴에 인쇄된 단어로만 ‘확인 필요’ + 직원 질문 문장"] --> PICK
+  DIET -->|아니오| PICK["메뉴 선택 · 말로 주문"]
+  PICK --> ORD["주문 카드: 수량 ± · 합계 · 한국어 문장"]
+  ORD --> OUT{"전달"}
+  OUT -->|Play in Korean| TTS["음성 재생"] --> KEEP
+  OUT -->|Show staff| BIG["전체 화면 문장"] --> KEEP
+  KEEP[("주문 목록 orderItems")] --> E(["영수증 대조 대기 → P-06"])
+</pre></div><p class="small muted" style="margin-top:1mm">(B) 식단 확인과 주문</p>
+<p class="small muted">근거: chat-photo.js:42-80·306-505·746-800·1054-1103·1163-1187, menu.js:202-212·413-439, serve.py:772-835.</p>
+
+<h1 class="sec page">P-06. 영수증 확인 → 여행 지갑</h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  S(["영수증 촬영"]) --> UP[/"POST /api/photo (kind=receipt)<br>가게·날짜·품목·조정·합계"/]
+  UP --> N["서버 정규화<br>날짜 ISO · 금액 범위 · 합계 행 제외"]
+  N --> CMP["규칙 대조<br>주문 대 청구 · 품목 계산 차이"]
+  CMP --> D{"결과"}
+  D -->|"합계 없음·검토 필요"| RV["확인하고 저장<br>원본 보며 수정(세션 초안)"]
+  D -->|차이 있음| DF["차이 배지 · 직원에게 보여줄 한국어 문장"]
+  D -->|"일치·주문 없음"| OK["여행 지갑에 저장"]
+  DF --> CH{"여행자 선택"}
+  CH -->|Show staff| BIG["전체 화면 문장"] --> CH
+  CH -->|Save as charged| SAVE
+  RV --> DUP{"같은 내역이 있나"}
+  DUP -->|예| ASK["별도 결제인지 확인"] --> SAVE
+  DUP -->|아니오| SAVE
+  OK --> SAVE[("expenses 추가<br>주문 기록 마무리")]
+  SAVE --> E(["‘여행 지갑에 저장했어요’ + 실행 취소"])
+</pre></div>
+<p class="small muted">근거: serve.py:905-935, records.js:79-95·171-205, chat-photo.js:544-691, app.js:935-989.</p>
+
+<h1 class="sec page">P-07. 비 재계획</h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  S(["“비 와서 망했어” · Swap indoors"]) --> CITY{"비가 온 도시를 아나"}
+  CITY -->|아니오| AQ["도시 한 번 묻기"] --> CITY
+  CITY -->|예| CTX["보존: 고정 약속·지출 연결·직접 고친 일정·지난 일정<br>교체: 오늘 남은 야외 일정"]
+  CTX --> PLAN["규칙 엔진: 실내 후보 · 약속 30분 전 종료 · 휴관 공지 반영"]
+  PLAN --> HAS{"실내 후보"}
+  HAS -->|없음| GAP(["빈 시간 + 실내 장소 찾기"])
+  HAS -->|있음| DIFF["변경안 카드: 빠짐 · 새 일정 · 예약 그대로 · 이유(제보·예보·시연)"]
+  DIFF --> C{"선택"}
+  C -->|Keep my plan| E2(["원래 일정 유지 기록"])
+  C -->|Apply change| CHK{"시간 경과·다른 탭 변경"}
+  CHK -->|예| RE(["다시 확인 안내"])
+  CHK -->|아니오| SAVE[("교체 대상만 저장")] --> E1(["적용 기록 · 18:00 약속 그대로"])
+</pre></div>
+<p class="small muted">근거: planner-ui.js:154-161·288-314·594-653·796-815, planner-save.js:42-73·104-164, itinerary.js:53-82·133-160·209-213.</p>
+
+<h1 class="sec page">P-08. 공항 출발 시각</h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  S(["“공항에 몇 시까지 가야 해?”<br>출국일 홈"]) --> F{"항공편 시각·공항을 아나"}
+  F -->|아니오| QF["항공편 시각과 공항을 묻기"] --> F
+  F -->|"예(새 항공편이면 이전 값 재사용 금지)"| T{"공항 도착 목표·이동 시간을 아나"}
+  T -->|"후보가 둘"| PICK["두 시각 중 고르기"] --> T
+  T -->|아니오| QT["도착 목표·이동 시간 묻기"] --> T
+  T -->|예| B{"여유 시간"}
+  B -->|"말함"| BV["말한 값"]
+  B -->|"‘여유 없이’"| B0["0분"]
+  B -->|"말하지 않음"| BS["계산기 설정값(설정값임을 표시)"]
+  BV --> CALC
+  B0 --> CALC
+  BS --> CALC["출발 = 목표 − 이동 − 여유"]
+  CALC --> NEG{"자정 이전으로 넘어가나"}
+  NEG -->|예| PREV["전날 날짜로 표시"]
+  NEG -->|아니오| OUT
+  PREV --> OUT(["출발 시각 + 계산식 표시<br>탑승권의 터미널·수속 마감 확인 안내"])
+</pre></div>
+<p class="small muted">근거: serve.py:470-534·574-577·648-661·1192-1217, records.js:729-733, chat-home.js:153-166, planner-journey.js:347-352. 예: 02:00 비행, 23:00 도착 목표, 이동 50분 + 여유 30분 → 전날 21:40.</p>
+
+<h1 class="sec page">P-09. 도슨트</h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  S(["전시 설명판 촬영"]) --> UP[/"POST /api/docent 또는 /api/photo"/]
+  UP --> R{"원문을 읽었나"}
+  R -->|아니오| UN(["다시 찍기 안내"])
+  R -->|예| G["해설 생성(선택 언어)"]
+  G --> V{"검증<br>문자 체계 2/3 · 용어 · 충실성"}
+  V -->|통과| OK(["짧은 해설 · 듣기 · 문장별 재생"])
+  V -->|"실패(2회까지 재시도)"| TU(["원문 표시 + 다시 시도"])
+  OK --> L{"해설 언어 변경"}
+  L -->|예| SRC["이미지 없이 sourceText만 다시 전송"] --> G
+</pre></div>
+<p class="small muted">근거: serve.py:842-898·1084-1088, vision.js:329-420. 채팅 카드의 언어 변경은 메뉴 카드에만 있고 사진을 다시 보낸다(chat-photo.js:771-773).</p>
+
+<h1 class="sec page">P-10. 광장시장 3분 체험 (심사용)</h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  S(["/?judge=market#home"]) --> J1["1 다음 일정: 광장시장 15:00"]
+  J1 -->|Get directions| J2["2 비 예보 80% · 덜 걷는 길 / 빠른 길"]
+  J2 --> J3["3 탑승: 승하차 정류장 영문·한글"]
+  J3 -->|Compare routes| J2
+  J3 -->|Simulate arrival| J4{"4 시장 도착"}
+  J4 -->|"사진 분석 가능"| REAL["메뉴판 찍기 → P-05"]
+  J4 -->|"사진 불가"| QO["한국어 주문 카드 · 녹음 음성"]
+  J4 -->|예시 메뉴| SAMPLE["메뉴 선택 · 한국어 듣기"]
+  REAL --> DONE(["Finish visit → 체험 완료"])
+  QO --> DONE
+  SAMPLE --> DONE
+</pre></div>
+<p class="small muted">위치·날씨·경로는 예시 데이터이며 서버 API·GPS를 호출하지 않는다. 진행은 sessionStorage <code>majung.judge-market.v1</code>에만 저장한다(judge-walk.js:12-14·38-159, app.js:2-7).</p>
+
+<h1 class="sec page">P-11. 익명 이용 집계 <span class="tag warn">설계안</span></h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  S(["여행자 화면에서 단계 결과 발생<br>일정 등록 · 길 안내 시작 · 경로 조회 · 메뉴 판독 · 주문 전달"]) --> EV["이벤트 생성<br>metric · step · outcome · reason · lang · placeId · channel · at"]
+  EV --> P[/"POST /api/events<br>최대 20건씩 묶어 전송"/]
+  P --> V{"허용 필드·값 검사"}
+  V -.->|"허용 외 필드<br>좌표 · 문장 · 사진 · 기기 ID · IP"| DROP["해당 필드 버림"] --> H
+  V -.->|"형식 오류"| REJ(["그 건만 거부"])
+  V -->|통과| H["at을 KST 시 단위 hourBucket으로 절삭"]
+  H --> C[("EventCounter 건수 +1 · 원본 이벤트는 저장 안 함<br>응답 204")]
+</pre></div><p class="small muted" style="margin-top:1mm">(A) 이벤트 수집과 집계</p><div class="diagram"><pre class="mermaid">
+flowchart TD
+  D(["관리자: 기간 · 언어 · 장소 · 채널 칩<br>GET /api/admin/metrics"]) --> R{"세션 유효<br>열람 이상 역할"}
+  R -.->|"없음 · 만료"| L(["401 → 로그인 SCR-ADM-01 (P-13)"])
+  R -->|통과| AGG["EventCounter 합산<br>단계별 진입 · 완료 · 실패 · 중단 비율"]
+  AGG --> K{"칸별 건수 5건 미만"}
+  K -->|"예: ‘기타’로 묶음"| OUT(["대시보드 · 막힌 지점 SCR-ADM-02 · 03<br>집계 기간 · 기준 시각 표시"])
+  K -->|아니오| OUT
+</pre></div><p class="small muted" style="margin-top:1mm">(B) 대시보드 조회</p>
+<p class="small muted">설계안 · 본선 구현 대상. legacy 코드에 없는 흐름이라 근거를 ‘설계’로 적는다. 관련: 화면 SCR-ADM-02·03·04, 시퀀스 SD-11, ERD MJ-SI-03 8장(EventCounter·UsageEvent).</p>
+<table class="t compact">
+<thead><tr><th class="nw">단계</th><th>판단 기준</th><th class="nw">근거</th></tr></thead>
+<tr><td class="nw">이벤트 생성</td><td>단계 결과만 남긴다. 대화 원문·좌표·사진·기기 ID·IP는 이벤트에 넣지 않는다</td><td class="nw">설계</td></tr>
+<tr><td class="nw">전송</td><td>최대 20건씩 묶어 보내고 응답은 204. 전송에 실패하면 다음 묶음에 합친다</td><td class="nw">설계</td></tr>
+<tr><td class="nw">허용 필드</td><td>metric(step_outcome·intent·diet_flag·injection_block), step, outcome(ok·fail·abandon), reason, lang, placeId, channel, at만 받는다. 나머지 필드는 버린다</td><td class="nw">설계</td></tr>
+<tr><td class="nw">시간 절삭</td><td>KST 시 단위 <code>YYYY-MM-DDTHH</code></td><td class="nw">설계</td></tr>
+<tr><td class="nw">저장</td><td>수신 즉시 EventCounter 건수만 올리고 원본 이벤트는 저장하지 않는다</td><td class="nw">설계</td></tr>
+<tr><td class="nw">표시</td><td>칸별 5건 미만은 ‘기타’로 묶고, 집계 기간과 기준 시각을 함께 보인다</td><td class="nw">설계</td></tr>
+</table>
+
+<h1 class="sec page">P-12. 공지 등록·게시·종료 <span class="tag warn">설계안</span></h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  S(["관리자 대화: “광장시장 12월 25일 휴무 공지 올려줘”"]) --> I[/"POST /api/admin/assist<br>LLM 의도 분류"/]
+  I --> INT{"의도"}
+  INT -->|"metrics.query"| QY(["자연어 질의 → SD-14 · SCR-ADM-08"])
+  INT -.->|"그 밖의 요청"| NO(["할 수 있는 일 두 가지 제안"])
+  INT -->|"notice.draft"| PL[/"장소 확인: 서울관광 MCP<br>search_contents → get_content_detail"/]
+  PL --> PM{"장소가 하나로 정해지나"}
+  PM -->|"후보 여러 개"| CH["후보 칩에서 고르기"] --> PM
+  PM -.->|"MCP 연결 안 됨"| FB[/"Visit Seoul Open API → 캐시"/] --> PM
+  PM -->|예| VAL{"값 검증<br>적용 기간 시작이 종료보다 이전 · 유형 · 문구 길이"}
+  VAL -.->|"빠지거나 틀림"| ASK["한 가지만 되묻기"] --> VAL
+  VAL -->|통과| DR(["초안 카드: 장소(콘텐츠 ID) · 유형 · 적용 기간 · 한국어 문구"])
+</pre></div><p class="small muted" style="margin-top:1mm">(A) 말 한마디에서 초안 카드까지</p><div class="diagram"><pre class="mermaid">
+flowchart TD
+  DR(["초안 카드"]) --> R{"게시 권한(editor)"}
+  R -.->|"열람(viewer)"| DEN(["403 · SCR-ADM-09 권한 없음<br>AuditLog denied"])
+  R -->|예| C{"관리자 선택"}
+  C -->|"말로 고치기"| ED["같은 카드 갱신"] --> C
+  C -->|"게시(지금) · 게시 예약(미래 publishAt)"| SAVE[("LLM 기계 번역 48개 언어 · machineTranslated<br>Notice · NoticeTranslation 저장 · AuditLog notice.create")]
+  SAVE --> SCH{"publishAt이 미래인가"}
+  SCH -->|"예"| WAIT(["scheduled → publishAt에 live → (C)"])
+  SCH -->|아니오| LIVE(["status = live → (C)"])
+</pre></div><p class="small muted" style="margin-top:1mm">(B) 권한 확인과 게시</p><div class="diagram"><pre class="mermaid">
+flowchart TD
+  LIVE(["status = live"]) --> FEED["여행자 앱 GET /api/notices<br>live · now ≤ endsAt · 장소 일치"]
+  FEED --> SHOW{"기기 판단: 일정 날짜<br>또는 오늘이 적용 기간 안"}
+  SHOW -->|예| CARD(["공지 카드 SCR-ADM-10<br>기계 번역 꼬리표 · 원문 보기"])
+  SHOW -->|아니오| HIDE(["표시하지 않음"])
+  LIVE --> EXP{"endsAt 지남<br>또는 관리자 종료"}
+  EXP -->|예| ENDED(["status = ended · AuditLog notice.end<br>여행자 카드에서 사라짐"])
+</pre></div><p class="small muted" style="margin-top:1mm">(C) 여행자 노출과 종료</p>
+<p class="small muted">설계안 · 본선 구현 대상. legacy 코드에 없는 흐름이라 근거를 ‘설계’로 적는다. 관련: 화면 SCR-ADM-05·06·09·10, 시퀀스 SD-12, ERD MJ-SI-03 8장(Notice·NoticeTranslation·AuditLog).</p>
+<table class="t compact">
+<thead><tr><th class="nw">단계</th><th>판단 기준</th><th class="nw">근거</th></tr></thead>
+<tr><td class="nw">의도 분류</td><td>notice.draft와 metrics.query만 받는다. 모델은 허용된 도구 호출만 제안하고, 저장·게시는 서버가 한다</td><td class="nw">설계</td></tr>
+<tr><td class="nw">장소 확인</td><td>서울관광 MCP 콘텐츠 ID로 고정한다. 후보가 여럿이면 고르게 하고 추측하지 않는다. MCP가 안 되면 Visit Seoul Open API → 캐시</td><td class="nw">설계</td></tr>
+<tr><td class="nw">값 검증</td><td>적용 기간(startsAt–endsAt)의 시작이 종료보다 이전, 유형은 closure·temporary_closure·event·info, 문구 길이 제한. 빠진 값은 한 가지만 묻는다</td><td class="nw">설계</td></tr>
+<tr><td class="nw">권한</td><td>게시·수정·종료는 게시(editor)만 한다. 열람(viewer)은 403과 denied 기록</td><td class="nw">설계</td></tr>
+<tr><td class="nw">게시 시각</td><td>‘게시’는 지금 게시(live), ‘게시 예약’은 미래 publishAt을 골라 scheduled로 두고 그 시각에 live로 바꾼다. 적용 기간은 휴무·행사가 해당되는 기간으로, 게시 시각과 별개다</td><td class="nw">설계</td></tr>
+<tr><td class="nw">번역</td><td>48개 언어 기계 번역. 여행자 카드에 ‘기계 번역’ 꼬리표와 원문 보기를 둔다. 사람이 검수하면 reviewedBy를 남긴다</td><td class="nw">설계</td></tr>
+<tr><td class="nw">노출 규칙</td><td>status=live, now ≤ endsAt, 장소 일치인 공지를 받고, 여행자 일정 날짜가 적용 기간과 겹치거나 오늘이 적용 기간 안이면 카드로 보인다. 예: 12-12에 게시한 광장시장 12-25 휴무 공지는 12-25 일정이 있는 여행자에게 12-12부터 보인다. 일정 날짜 비교는 기기에서 하며 일정은 서버로 보내지 않는다</td><td class="nw">설계</td></tr>
+<tr><td class="nw">수정·종료</td><td>수정은 version +1과 notice.update 기록. endsAt이 지나면 자동 ended, 관리자 종료는 notice.end 기록</td><td class="nw">설계</td></tr>
+</table>
+
+<h1 class="sec page">P-13. 관리자 접근·권한 <span class="tag warn">설계안</span></h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  S(["SCR-ADM-01 로그인"]) --> LK{"잠김 · 사용 중지<br>lockedUntil 이전 · disabled"}
+  LK -->|예| LW(["잠금 안내 · 남은 시간"])
+  LK -->|아니오| PW[/"POST /api/admin/login<br>비밀번호 해시 비교"/]
+  PW --> OK{"일치"}
+  OK -->|예| SES[("AdminSession 생성 · failedCount 0 · AuditLog login.ok<br>쿠키 HttpOnly · Secure · SameSite=Strict · 8시간")]
+  SES --> HOME(["SCR-ADM-02 대시보드"])
+  OK -.->|아니오| F["failedCount +1<br>AuditLog login.fail"] --> F5{"5회째 실패"}
+  F5 -->|예| LOCK(["10분 잠금<br>lockedUntil = 지금 + 10분"])
+  F5 -->|아니오| RETRY(["다시 시도 안내 · 남은 횟수"])
+</pre></div><p class="small muted" style="margin-top:1mm">(A) 로그인과 잠금</p><div class="diagram"><pre class="mermaid">
+flowchart TD
+  RQ(["관리자 화면의 요청"]) --> S2{"세션 유효<br>만료 · 로그아웃 아님"}
+  S2 -.->|아니오| L401(["401 → 로그인 화면"])
+  S2 -->|예| ROLE{"필요 권한과 역할"}
+  ROLE -->|"열람 기능 · 또는 editor"| ALLOW(["처리 · 대상 동작은 감사 기록"])
+  ROLE -.->|"게시 기능(공지 POST · PATCH)인데 viewer"| D403(["403 · AuditLog denied<br>SCR-ADM-09 권한 없음"])
+  ALLOW -->|로그아웃| REV(["revokedAt 기록 · 쿠키 삭제<br>로그인 화면"])
+</pre></div><p class="small muted" style="margin-top:1mm">(B) 요청마다 세션과 역할 확인</p>
+<p class="small muted">설계안 · 본선 구현 대상. legacy 코드에 없는 흐름이라 근거를 ‘설계’로 적는다. 관련: 화면 SCR-ADM-01·09, 시퀀스 SD-13, ERD MJ-SI-03 8장(AdminUser·AdminSession·AuditLog).</p>
+<table class="t compact">
+<thead><tr><th class="nw">단계</th><th>판단 기준</th><th class="nw">근거</th></tr></thead>
+<tr><td class="nw">계정</td><td>본선 시제품은 서버 환경변수(관리자 ID·비밀번호 해시·역할), 운영 단계는 재단 SSO로 대체. disabled 계정은 로그인 거부</td><td class="nw">설계</td></tr>
+<tr><td class="nw">잠금</td><td>비밀번호 5회 연속 실패 시 10분 잠금. 성공하면 실패 횟수를 0으로</td><td class="nw">설계</td></tr>
+<tr><td class="nw">세션</td><td>토큰은 SHA-256 해시로만 저장. 쿠키 HttpOnly·Secure·SameSite=Strict, 8시간. 로그아웃하면 revokedAt</td><td class="nw">설계</td></tr>
+<tr><td class="nw">역할</td><td>열람(viewer): 대시보드·막힌 지점·콘텐츠 보완·데이터 상태·공지 목록·자연어 질의·CSV. 게시(editor): 열람 전부 + 공지 등록·수정·종료</td><td class="nw">설계</td></tr>
+<tr><td class="nw">감사 기록</td><td>login.ok·login.fail·notice.create·notice.update·notice.end·export.csv·query·denied. 비밀번호·토큰·여행자 데이터는 남기지 않는다</td><td class="nw">설계</td></tr>
+</table>
+
+<h1 class="sec page">P-14. 데이터·안전 상태 점검 <span class="tag warn">설계안</span></h1>
+<div class="diagram"><pre class="mermaid">
+flowchart TD
+  T[/"10분마다 원천 점검(서버 예약 작업)<br>서울관광 MCP get_sync_status · Visit Seoul Open API · Google Routes<br>기상청 · Open-Meteo · 이미지 모델 · 환율 API"/] --> J{"판정"}
+  J -->|"응답 정상: ok"| ST
+  J -->|"동기화 24시간 초과 · 오류 증가: degraded"| ST
+  J -->|"응답 없음: down"| DN{"장소 원천(MCP)인가"}
+  DN -->|예| ALT["대체 경로: Visit Seoul Open API → 캐시<br>fallbackActive = true"]
+  DN -->|아니오| ALT2["기능별 대체 동작<br>지도 링크 · ECMWF · 한국어 주문 카드"]
+  ALT --> ST[("DataSourceStatus 갱신")]
+  ALT2 --> ST
+  ST --> SCR(["SCR-ADM-07 상태 화면<br>SCR-ADM-02 상태 띠"])
+  ST --> CARD(["여행자 장소 카드 출처가<br>실제로 쓴 원천으로 바뀜"])
+  ST --> REC(["다음 점검에서 회복하면 원래 원천으로<br>fallbackActive = false"])
+</pre></div>
+<p class="small muted">설계안 · 본선 구현 대상. legacy 코드에 없는 흐름이라 근거를 ‘설계’로 적는다. 관련: 화면 SCR-ADM-07·02, 시퀀스 SD-15, ERD MJ-SI-03 8장(DataSourceStatus·PlaceRef).</p>
+<table class="t compact">
+<thead><tr><th class="nw">단계</th><th>판단 기준</th><th class="nw">근거</th></tr></thead>
+<tr><td class="nw">주기</td><td>10분마다 서버 예약 작업으로 돈다. 관리자 화면을 열지 않아도 점검한다</td><td class="nw">설계</td></tr>
+<tr><td class="nw">판정</td><td>ok·degraded·down. 서울관광 MCP는 마지막 동기화가 24시간을 넘으면 degraded, 응답이 없으면 down. 그 밖의 원천은 최근 1시간 오류율·p95 지연이 기준값(설정)을 넘으면 degraded</td><td class="nw">설계</td></tr>
+<tr><td class="nw">대체 경로</td><td>장소: 서울관광 MCP → Visit Seoul Open API → 캐시. 경로·예보·사진은 기존 대체 동작(지도 링크, ECMWF, 한국어 주문 카드)을 그대로 쓴다</td><td class="nw">설계 · 3장</td></tr>
+<tr><td class="nw">표시</td><td>SCR-ADM-07에 원천별 상태와 기준 시각, SCR-ADM-02 상단 띠에 요약. 여행자 장소 카드의 출처 칩은 실제로 쓴 원천과 시각을 보인다</td><td class="nw">설계</td></tr>
+<tr><td class="nw">안전</td><td>사진 속 지시문 차단 건수는 P-11의 injection_block 카운터로 같은 화면에 보인다. 차단된 문구 자체는 저장하지 않는다</td><td class="nw">설계</td></tr>
+</table>
+
+<h1 class="sec page">3. 공통 예외 처리</h1>
+<div class="diagram"><pre class="mermaid">
+flowchart LR
+  A(["요청 처리 중 문제"]) --> K{"종류"}
+  K -->|권한 거부| P["원인 한 문장 + 대체 수단<br>출발지 버튼 · 앨범 · 입력창"]
+  K -->|"제공자 실패·키 없음"| F["대체 결과<br>지도 앱 · ECMWF · 규칙 초안 · 한국어 주문 카드"]
+  K -->|다른 탭 변경| C["저장 거부 + 다시 불러오기 (쓰기 0건)"]
+  K -->|"자정 경과·오래된 미리보기"| T["새 미리보기 요구"]
+  K -->|사진 속 AI 지시문| I["지시 무시 · 경고 표시"]
+  P --> E(["다음 행동 버튼으로 끝남"])
+  F --> E
+  C --> E
+  T --> E
+  I --> E
+</pre></div>
+<table class="t compact">
+<thead><tr><th>예외</th><th>처리</th><th>근거</th></tr></thead>
+<tr><td>위치 거부·HTTPS 아님</td><td>출발지 후보·지도 핀, 서울 도심 날씨</td><td>chat-mobility.js:399-403, transit.js:136-139</td></tr>
+<tr><td>경로 공급자 실패</td><td>다시 확인·다른 출발지·Google/네이버 지도</td><td>chat-mobility.js:404-411·426-431</td></tr>
+<tr><td>사진 409·429·503</td><td>문제 카드 + 재시도·앨범·한국어 주문 카드</td><td>chat-photo.js:1077-1094</td></tr>
+<tr><td>다중 탭 충돌</td><td>저장 거부, 다시 불러오기, 쓰기 없음</td><td>planner-save.js:75-92·114-146</td></tr>
+<tr><td>로컬 모델 없음</td><td>규칙 처리기와 규칙 초안</td><td>dialogue.js:1291·1331-1338, planner-ui.js:344-345</td></tr>
+<tr><td>사진 속 지시문</td><td><code>ignoredInstructions</code> 경고, 지시 미실행</td><td>serve.py:104-106·805·833</td></tr>
+<tr><td>관리자 세션 없음·만료 <span class="tag warn">설계안</span></td><td>401 → 로그인 화면(SCR-ADM-01)</td><td>설계(P-13)</td></tr>
+<tr><td>관리자 권한 부족 <span class="tag warn">설계안</span></td><td>403, 감사 기록 denied, 권한 없음 화면(SCR-ADM-09)</td><td>설계(P-13)</td></tr>
+<tr><td>관리자 로그인 5회 실패 <span class="tag warn">설계안</span></td><td>10분 잠금, 남은 시간 안내</td><td>설계(P-13)</td></tr>
+<tr><td>서울관광 MCP 장애 <span class="tag warn">설계안</span></td><td>Visit Seoul Open API → 캐시, 출처 칩과 상태 화면에 실제 원천 표시</td><td>설계(P-14)</td></tr>
+</table>
+</main>
+</body>
+</html>
